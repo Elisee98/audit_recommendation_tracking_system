@@ -1,0 +1,527 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import '../App.css';
+import { authService } from '../services/api';
+import ForgotPassword from './ForgotPassword';
+import PasswordReset from './PasswordReset';
+import Toast, { useToast } from './Toast';
+
+const IconUser = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="currentColor"
+      d="M12 12a5 5 0 1 0-5-5 5 5 0 0 0 5 5Zm0 2c-4.42 0-8 2-8 4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5C20 16 16.42 14 12 14Z"
+    />
+  </svg>
+);
+
+const IconMail = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="currentColor"
+      d="M4 6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2Zm0 2 8 5 8-5v-.01L12 13 4 8Z"
+    />
+  </svg>
+);
+
+const IconPhone = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="currentColor"
+      d="M16.6 14.2a1.33 1.33 0 0 0-1.88 0l-.6.6a14.75 14.75 0 0 1-5.9-5.9l.6-.6a1.33 1.33 0 0 0 0-1.88l-2-2a1.33 1.33 0 0 0-1.88 0L3.2 4.1a2.83 2.83 0 0 0-.36 3C4.54 12.52 8.49 16.47 12.9 18.16a2.83 2.83 0 0 0 3-.36l1.68-1.68a1.33 1.33 0 0 0 0-1.88Z"
+    />
+  </svg>
+);
+
+const IconLock = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="currentColor"
+      d="M17 8h-1V6a4 4 0 0 0-8 0v2H7a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2Zm-8-2a3 3 0 0 1 6 0v2H9Zm8 12H7v-8h10Z"
+    />
+  </svg>
+);
+
+const IconBuilding = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path
+      fill="currentColor"
+      d="M12 2L2 7v10c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V7l-10-5z"
+    />
+  </svg>
+);
+
+function Login() {
+  const navigate = useNavigate();
+  const { toasts, showToast, removeToast } = useToast();
+  const [mode, setMode] = useState('login'); // 'signup' | 'login' | 'otp' | 'forgot' | 'reset'
+  const [resetEmail, setResetEmail] = useState('');
+  const [pendingEmail, setPendingEmail] = useState('');
+  const [pendingCredentials, setPendingCredentials] = useState(null);
+  const [otpCode, setOtpCode] = useState('');
+  const [formData, setFormData] = useState({
+    userId: '',
+    email: '',
+    phone: '',
+    password: '',
+    department: '',
+    requestedRole: '',
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [userIdError, setUserIdError] = useState('');
+  const [emailError, setEmailError] = useState('');
+
+  // Must start with alphanumeric, then allow letters/digits/underscore/hyphen
+  const USER_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
+  const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+  const departments = [
+    'Commissioner General Office (CG Office)',
+    'Domestic Taxes Department (DTD)',
+    'Customs Services Department (CSD)',
+    'Finance Department (FIND)',
+    'Information Technology & Digital Transformation Department (ITDTD)',
+    'Legal Services and Board Affairs Department (LSBAD)',
+    'Strategy and Risk Analysis Department (SRAD)',
+    'Internal audit and Integrity Department (IAID)',
+    'Administration and Logistics Division (ALD)',
+    'Human Resource (HR)',
+    'Strategic Intelligence and Investigation Division (SIID)',
+    'Taxpayer Service and Communication Division (TPS)',
+    'Taxpayer Audit Division (TAD)',
+    'Provincial and Decentralized Revenue Division (PDRD)',
+    'Debt Management Division (DMD)',
+    'Registration, filing and Payment Division (RFPD)',
+    'Tax Control and Operational Support Division (TCOSD)',
+    'Customs Operations Divisions (COD)',
+    'Customs Operations Support Division (COSD)',
+    'Single Project Implementation Unit (SPIU)',
+    'Compliance Risk Analysis and Data Analytics Division (CRADAD)',
+    'Planning, Research and Statistics Division (PRSD)',
+    'Revenue Accounting Division (RAD)',
+  ];
+
+  const isSignup = mode === 'signup';
+  const isLogin  = mode === 'login';
+  const isOtp    = mode === 'otp';
+  const isForgot = mode === 'forgot';
+  const isReset  = mode === 'reset';
+  const title      = isSignup ? 'Start your signup here' : 'Login to your account';
+  const hint       = isSignup ? 'Please provide your User ID' : 'Please enter your credentials';
+  const buttonText = isSignup ? 'Submit' : 'Login';
+
+  const AUDIT_DEPT = 'Internal audit and Integrity Department (IAID)';
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => {
+      const updated = { ...prev, [name]: value };
+      // Reset role whenever department changes so the selection stays valid
+      if (name === 'department') updated.requestedRole = '';
+      return updated;
+    });
+    setError('');
+    setSuccess('');
+    if (name === 'userId') {
+      if (value && !USER_ID_PATTERN.test(value)) {
+        setUserIdError('User ID must start with a letter or digit, and can only contain letters, digits, underscores (_), and hyphens (-)');
+      } else {
+        setUserIdError('');
+      }
+    }
+    if (name === 'email' && isSignup) {
+      if (value && !EMAIL_PATTERN.test(value)) {
+        setEmailError('Please enter a valid email address');
+      } else {
+        setEmailError('');
+      }
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+    setLoading(true);
+
+    try {
+      let response;
+      if (isOtp) {
+        // OTP verification step
+        response = await authService.verifyOtp(pendingEmail, otpCode);
+        setSuccess('Login successful! Redirecting...');
+      } else if (isSignup) {
+        // Validate department for signup
+        if (!formData.department) {
+          setError('Please select your department');
+          setLoading(false);
+          return;
+        }
+
+        response = await authService.signup({
+          userId: formData.userId,
+          email: formData.email,
+          phone: formData.phone,
+          password: formData.password,
+          department: formData.department,
+          requestedRole: formData.requestedRole || null,
+        });
+
+        // All signups now go through pending approval
+        if (response.message && response.message.includes('Awaiting approval')) {
+          setSuccess('Your signup request has been submitted and is pending approval.');
+          setFormData({ userId: '', email: '', phone: '', password: '', department: '', requestedRole: '' });
+          setLoading(false);
+          return;
+        }
+
+        setSuccess('Signup successful! Redirecting...');
+      } else {
+        response = await authService.login({
+          email: formData.email,
+          password: formData.password,
+        });
+
+        // Credentials verified — OTP sent, switch to OTP screen
+        if (response.message === 'OTP_SENT') {
+          setPendingEmail(response.email);
+          setPendingCredentials({ email: formData.email, password: formData.password });
+          setMode('otp');
+          setOtpCode('');
+          setError('');
+          setLoading(false);
+          return;
+        }
+
+        setSuccess('Login successful! Redirecting...');
+      }
+
+      // Store user information in localStorage
+      if (response.email) {
+        localStorage.setItem('userEmail', response.email);
+      }
+      if (response.role) {
+        localStorage.setItem('userRole', response.role);
+      }
+      if (response.department) {
+        localStorage.setItem('userDepartment', response.department);
+      }
+      if (response.userId) {
+        localStorage.setItem('userId', response.userId);
+      }
+
+      // Check if user has temporary password
+      if (response.isTempPassword) {
+        setResetEmail(response.email);
+        setMode('reset');
+        return;
+      }
+
+      // Clear form
+      setFormData({
+        userId: '',
+        email: '',
+        phone: '',
+        password: '',
+        department: '',
+        requestedRole: '',
+      });
+
+      // Redirect to home page
+      setTimeout(() => {
+        navigate('/home');
+      }, 1500);
+    } catch (err) {
+      setError(err.message || 'An error occurred. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (!pendingCredentials) return;
+    setLoading(true);
+    setError('');
+    try {
+      await authService.resendOtp(pendingCredentials);
+      setOtpCode('');
+      showToast({ type: 'success', message: 'New code sent to your email.' });
+    } catch (err) {
+      setError(err.message || 'Failed to resend code. Please go back and log in again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (isOtp) {
+    return (
+      <div className="page">
+        <Toast toasts={toasts} remove={removeToast} />
+        <div className="card">
+          <img className="logo" src="/Logo.jpeg" alt="RRA logo" />
+          <h2 className="title">Check your email</h2>
+          <div className="meta">
+            <span className="hint">A 6-digit code was sent to <strong>{pendingEmail}</strong></span>
+            <span className="required">Expires in 5 min</span>
+          </div>
+
+          {error && <div className="alert alert-error">{error}</div>}
+          {success && <div className="alert alert-success">{success}</div>}
+
+          <form className="form" onSubmit={handleSubmit}>
+            <label className="field">
+              <span className="icon"><IconMail /></span>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="6-digit verification code*"
+                value={otpCode}
+                onChange={e => { setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
+                maxLength={6}
+                required
+                disabled={loading}
+                autoFocus
+                style={{ letterSpacing: '4px', fontSize: '1.1rem', fontWeight: 600, textAlign: 'center' }}
+              />
+            </label>
+            <button
+              type="submit"
+              className="submit-btn"
+              disabled={loading || otpCode.length !== 6}
+            >
+              {loading ? 'Verifying…' : 'Verify code'}
+            </button>
+          </form>
+
+          <div className="switch-row" style={{ marginTop: '12px' }}>
+            <span className="switch-label">Didn't receive the code?</span>
+            <button type="button" className="switch-btn" disabled={loading} onClick={handleResendOtp}>
+              Resend
+            </button>
+          </div>
+          <div className="switch-row" style={{ marginTop: '4px' }}>
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => { setMode('login'); setOtpCode(''); setError(''); }}
+            >
+              ← Back to login
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isForgot) {
+    return (
+      <ForgotPassword
+        onBack={() => setMode('login')} 
+        onTempPasswordReceived={(email, tempPassword) => {
+          setResetEmail(email);
+          showToast({ type: 'info', message: 'Temporary password sent', subMessage: `Your temporary password is: ${tempPassword} — use it to log in and reset your password.` });
+          setMode('login');
+        }}
+      />
+    );
+  }
+
+  if (isReset) {
+    return (
+      <PasswordReset 
+        email={resetEmail}
+        onBack={() => setMode('login')}
+        onSuccess={() => {
+          showToast({ type: 'success', message: 'Password reset successfully!', subMessage: 'You can now log in with your new password.' });
+          setMode('login');
+        }}
+      />
+    );
+  }
+
+  return (
+    <div className="page">
+      <Toast toasts={toasts} remove={removeToast} />
+      <div className="card">
+        <img className="logo" src="/Logo.jpeg" alt="RRA logo" />
+        <h2 className="title">{title}</h2>
+        <div className="meta">
+          <span className="hint">{hint}</span>
+          <span className="required">Required input*</span>
+        </div>
+
+        {error && (
+          <div className="alert alert-error">
+            {error}
+          </div>
+        )}
+        {success && (
+          <div className="alert alert-success">
+            {success}
+          </div>
+        )}
+
+        <form className="form" onSubmit={handleSubmit}>
+          {isSignup && (
+            <div>
+              <label className="field">
+                <span className="icon"><IconUser /></span>
+                <input
+                  type="text"
+                  name="userId"
+                  placeholder="User ID*"
+                  value={formData.userId}
+                  onChange={handleInputChange}
+                  required
+                  disabled={loading}
+                />
+              </label>
+              {userIdError && (
+                <div style={{ color: '#dc2626', fontSize: '0.75rem', marginTop: '4px', marginBottom: '8px', paddingLeft: '4px' }}>
+                  {userIdError}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div>
+            <label className="field">
+              <span className="icon">
+                <IconMail />
+              </span>
+              <input
+                type="text"
+                name="email"
+                placeholder={isSignup ? "Email*" : "Email or User ID*"}
+                value={formData.email}
+                onChange={handleInputChange}
+                required
+                disabled={loading}
+              />
+            </label>
+            {emailError && isSignup && (
+              <div style={{ color: '#dc2626', fontSize: '0.75rem', marginTop: '4px', marginBottom: '8px', paddingLeft: '4px' }}>
+                {emailError}
+              </div>
+            )}
+          </div>
+
+          {isSignup && (
+            <label className="field">
+              <span className="icon">
+                <IconPhone />
+              </span>
+              <input
+                type="tel"
+                name="phone"
+                placeholder="Phone Number* (e.g. 0783000000)"
+                value={formData.phone}
+                onChange={handleInputChange}
+                required
+                disabled={loading}
+                pattern="^07\d{8}$"
+              />
+            </label>
+          )}
+
+          {isSignup && (
+            <label className="field">
+              <span className="icon">
+                <IconBuilding />
+              </span>
+              <select
+                name="department"
+                value={formData.department}
+                onChange={handleInputChange}
+                required
+                disabled={loading}
+                className="form-select"
+              >
+                <option value="">Select Your Department*</option>
+                {departments.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {isSignup && (
+            <label className="field">
+              <span className="icon"><IconBuilding /></span>
+              <select
+                name="requestedRole"
+                value={formData.requestedRole}
+                onChange={handleInputChange}
+                disabled={loading}
+                required={formData.department === AUDIT_DEPT}
+                className="form-select"
+              >
+                {formData.department === AUDIT_DEPT ? (
+                  <>
+                    <option value="">Select your audit role*</option>
+                    <option value="QMS_AUDITOR">QMS Auditor</option>
+                    <option value="INTERNAL_AUDITOR">Internal Auditor</option>
+                  </>
+                ) : (
+                  <option value="">Departmental Staff</option>
+                )}
+              </select>
+            </label>
+          )}
+
+          <label className="field">
+            <span className="icon">
+              <IconLock />
+            </span>
+            <input
+              type="password"
+              name="password"
+              placeholder="Password*"
+              value={formData.password}
+              onChange={handleInputChange}
+              required
+              disabled={loading}
+              minLength={6}
+            />
+          </label>
+
+          {!isSignup && !isForgot && !isReset && (
+            <div className="helper-row">
+              <button 
+                type="button" 
+                className="text-link"
+                onClick={() => setMode('forgot')}
+              >
+                Forgot password?
+              </button>
+            </div>
+          )}
+
+          <button type="submit" className="submit-btn" disabled={loading || !!userIdError || !!emailError}>
+            {loading ? 'Processing...' : buttonText}
+          </button>
+        </form>
+
+        <div className="switch-row">
+          <span className="switch-label">
+            {isSignup ? 'Already have an account?' : "Don't have an account?"}
+          </span>
+          <button
+            type="button"
+            className="switch-btn"
+            onClick={() => setMode(isSignup ? 'login' : 'signup')}
+          >
+            {isSignup ? 'Go to Login' : 'Go to Signup'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default Login;
+
