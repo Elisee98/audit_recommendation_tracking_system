@@ -1,0 +1,30 @@
+# ── Node / React ──────────────────────────
+node_modules/
+audit-frontend/build/
+audit-frontend/.env
+audit-frontend/.env.local
+audit-frontend/.env.*.local
+
+# ── Maven / Spring Boot ───────────────────
+audit-backend/audit/target/
+*.class
+*.jar
+*.war
+*.nar
+*.ear
+
+# ── IDE / OS ──────────────────────────────
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# ── Backups (may contain database dumps) ──
+backups/
+
+# ── Logs ──────────────────────────────────
+*.log
+logs/
