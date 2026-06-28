@@ -1,0 +1,275 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { auditRecommendationService, evidenceService } from '../services/api';
+import './DirectorReview.css';
+
+// Format enum strings like FULLY_IMPLEMENTED -> Fully Implemented
+const fmt = (str) =>
+  str ? String(str).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '—';
+
+// Format ISO dates
+const fmtDate = (d) => {
+  if (!d) return '—';
+  const date = new Date(d);
+  return isNaN(date) ? d : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+};
+
+const Row = ({ label, value }) => (
+  <div className="info-item">
+    <label>{label}:</label>
+    <span style={{ color: '#1e293b' }}>{value || '—'}</span>
+  </div>
+);
+
+const WideRow = ({ label, value }) => (
+  <div className="info-item full-width" style={{ marginTop: '0.75rem' }}>
+    <label>{label}:</label>
+    <p style={{ whiteSpace: 'pre-wrap', color: '#1e293b' }}>{value || '—'}</p>
+  </div>
+);
+
+const STATUS_COLORS = {
+  FULLY_IMPLEMENTED: { bg: 'var(--success-bg)', fg: 'var(--success-ink)' },
+  PARTIALLY_IMPLEMENTED: { bg: 'var(--warning-bg)', fg: 'var(--warning-ink)' },
+  IN_PROGRESS: { bg: 'var(--info-bg)', fg: 'var(--info-ink)' },
+  NOT_IMPLEMENTED: { bg: 'var(--danger-bg)', fg: 'var(--danger-ink)' },
+  PENDING: { bg: 'var(--warning-bg)', fg: 'var(--warning-ink)' },
+  NOT_APPLICABLE: { bg: 'var(--neutral-status-bg)', fg: 'var(--neutral-status-ink)' },
+  BEYOND_RRA_MANAGEMENT_CONTROL: { bg: 'var(--neutral-status-bg)', fg: 'var(--neutral-status-ink)' },
+};
+
+const Pill = ({ value }) => {
+  if (!value) return <span style={{ color: '#1e293b' }}>—</span>;
+  const c = STATUS_COLORS[value] || { bg: 'var(--neutral-status-bg)', fg: 'var(--neutral-status-ink)' };
+  return (
+    <span style={{ display: 'inline-block', padding: '0.35rem 0.9rem', borderRadius: '20px', background: c.bg, color: c.fg, fontWeight: 600, fontSize: '0.9rem' }}>
+      {fmt(value)}
+    </span>
+  );
+};
+
+const RecommendationDetailPage = () => {
+  const navigate = useNavigate();
+  const { id } = useParams();
+  const [rec, setRec] = useState(null);
+  const [attachments, setAttachments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const load = async () => {
+      try {
+        setLoading(true);
+        setError('');
+        const data = await auditRecommendationService.getRecommendationById(id);
+        setRec(data);
+        try {
+          const files = await evidenceService.getEvidence(id);
+          setAttachments(files || []);
+        } catch {
+          setAttachments([]);
+        }
+      } catch (e) {
+        setError(e.message || 'Failed to load recommendation details.');
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
+  }, [id]);
+
+  return (
+    <div className="director-review-container">
+      <header className="director-header">
+        <div className="header-content">
+          <img
+            src="/Logo.jpeg"
+            alt="RRA Logo"
+            className="header-logo"
+            onClick={() => navigate('/home')}
+            style={{ cursor: 'pointer' }}
+            title="Home"
+          />
+          <div className="header-title">
+            <h1>Recommendation Details</h1>
+            <p>
+              {rec?.recommendationNumber || ''}
+              {rec?.responsibleDepartment ? ` — ${rec.responsibleDepartment}` : ''}
+            </p>
+          </div>
+          <div style={{ marginLeft: 'auto' }}>
+            <button className="btn-back" onClick={() => navigate(-1)}>← Back</button>
+          </div>
+        </div>
+      </header>
+
+      <main className="director-main">
+        {loading && <div className="director-loading">Loading…</div>}
+        {error && <div className="director-error">{error}</div>}
+
+        {!loading && !error && rec && (
+          <>
+            {rec.findingTitle && (
+              <section className="director-section">
+                <h2>{rec.findingTitle}</h2>
+                <div className="info-grid">
+                  <Row label="Finding ID" value={rec.recommendationNumber} />
+                  <Row label="Department" value={rec.responsibleDepartment} />
+                </div>
+              </section>
+            )}
+
+            {rec.validationStatus && (
+              <section className="director-section">
+                <h2>Director's Decision</h2>
+                <div className="info-grid">
+                  <div className="info-item">
+                    <label>Decision:</label>
+                    <span><Pill value={rec.validationStatus} /></span>
+                  </div>
+                  <Row label="Validated By" value={rec.validatedByName} />
+                  <Row label="Date" value={fmtDate(rec.validatedAt)} />
+                </div>
+                {rec.directorComment && <WideRow label="Action Plan / Comment" value={rec.directorComment} />}
+              </section>
+            )}
+
+            <section className="director-section">
+              <h2>Audit Information</h2>
+              <div className="info-grid">
+                <Row label="Finding ID" value={rec.recommendationNumber} />
+                <Row label="Recommendation Type" value={fmt(rec.recommendationType)} />
+                <Row label="Audit Type" value={rec.auditType} />
+                <Row label="Created" value={fmtDate(rec.createdAt)} />
+                <Row label="Submission Date" value={fmtDate(rec.submittedAt)} />
+                <Row label="Initial Impl. Deadline" value={fmtDate(rec.initialDeadline)} />
+                <Row label="Deadline" value={fmtDate(rec.deadline)} />
+                <Row label="Actual Implementation" value={fmtDate(rec.actualImplementationDate)} />
+              </div>
+              <WideRow label="Audit Engagement Title" value={rec.auditEngagementTitle} />
+              <WideRow label="Report Title" value={rec.reportTitle} />
+              <WideRow label="Report Scope" value={rec.reportScope} />
+              <WideRow label="Audit Team" value={rec.auditTeam} />
+              <WideRow label="Auditor Follow-up" value={rec.auditorFollowUp} />
+            </section>
+
+            <section className="director-section">
+              <h2>Finding &amp; Recommendation</h2>
+              <WideRow label="Audit Finding" value={rec.findingTitle} />
+              <WideRow label="Description" value={rec.findingDescription || rec.description} />
+              <WideRow label="Recommendation" value={rec.recommendation} />
+              <WideRow label="Recommendation Detail" value={rec.recommendationDetail} />
+              <div className="info-grid">
+                <Row label="Category" value={rec.category} />
+              </div>
+            </section>
+
+            {(rec.correctiveActions || (rec.activities && rec.activities.length > 0)) && (
+              <section className="director-section">
+                <h2>Corrective Actions</h2>
+                {rec.correctiveActions && <WideRow label="Corrective Actions" value={rec.correctiveActions} />}
+                {rec.activities && rec.activities.length > 0 && (
+                  <div className="info-item full-width" style={{ marginTop: '0.75rem' }}>
+                    <label>Activity List:</label>
+                    <ol style={{ color: '#1e293b', paddingLeft: '1.5rem', lineHeight: 1.7 }}>
+                      {rec.activities.map((a, i) => (
+                        <li key={i}>{a}</li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+              </section>
+            )}
+
+            <section className="director-section">
+              <h2>Responsibility &amp; Timeline</h2>
+              <div className="info-grid">
+                <Row label="Responsible Department" value={rec.responsibleDepartment} />
+                <Row label="Responsible Staff" value={rec.responsibleStaff} />
+              </div>
+              <WideRow label="Implementation Timeline" value={rec.implementationTimeline} />
+            </section>
+
+            <section className="director-section">
+              <h2>Implementation Status</h2>
+              <div className="info-item">
+                <label>Status:</label>
+                <span><Pill value={rec.implementationStatus} /></span>
+              </div>
+              {rec.implementationStatusJustification && (
+                <WideRow label="Justification" value={rec.implementationStatusJustification} />
+              )}
+            </section>
+
+            <section className="director-section">
+              <h2>Attachments</h2>
+              {attachments.length === 0 ? (
+                <p style={{ color: 'var(--color-text-muted)' }}>No attachments uploaded for this recommendation.</p>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                  {attachments.map((att) => (
+                    <div
+                      key={att.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '1rem',
+                        background: 'var(--color-surface)',
+                        border: '1px solid var(--color-border)',
+                        borderRadius: '10px',
+                        padding: '0.85rem 1rem',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          width: 40,
+                          height: 40,
+                          borderRadius: 8,
+                          background: 'var(--brand-50)',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--color-primary)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                          <polyline points="14 2 14 8 20 8"></polyline>
+                        </svg>
+                      </span>
+                      <div style={{ flex: 1, minWidth: '180px' }}>
+                        <div style={{ fontWeight: 600, color: '#1e293b' }}>{att.fileName}</div>
+                        {att.description && (
+                          <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>{att.description}</div>
+                        )}
+                      </div>
+                      <button
+                        onClick={() => evidenceService.openFile(att.id)}
+                        style={{ padding: '0.5rem 1.1rem', borderRadius: '8px', border: 'none', background: 'var(--color-primary)', color: 'var(--color-on-primary)', fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
+                      >
+                        View
+                      </button>
+                      <button
+                        onClick={() => evidenceService.downloadFile(att.id, att.fileName)}
+                        style={{ padding: '0.5rem 1.1rem', borderRadius: '8px', border: '1px solid var(--color-border-strong)', background: 'var(--color-surface)', color: 'var(--color-primary)', fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
+                      >
+                        Download
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '2rem' }}>
+              <button className="btn-back" onClick={() => navigate(-1)}>← Back</button>
+            </div>
+          </>
+        )}
+      </main>
+    </div>
+  );
+};
+
+export default RecommendationDetailPage;
