@@ -1,0 +1,145 @@
+.change-log-container {
+  margin-top: 20px;
+  padding: 20px;
+  background: var(--color-surface);
+  border-radius: 8px;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.change-log-title {
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--color-text);
+  margin-bottom: 16px;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--color-border);
+}
+
+.change-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.change-log-item {
+  padding: 16px;
+  background: var(--color-surface-alt);
+  border-left: 4px solid var(--color-primary);
+  border-radius: 4px;
+  transition: box-shadow 0.2s ease;
+}
+
+.change-log-item:hover {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.change-log-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.change-type-icon {
+  font-size: 20px;
+}
+
+.change-log-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.change-type {
+  font-weight: 600;
+  color: var(--color-text);
+  font-size: 14px;
+}
+
+.change-date {
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.change-log-details {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 32px;
+}
+
+.changed-by {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+}
+
+.changed-by strong {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.field-change {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  padding: 8px;
+  background: var(--color-surface);
+  border-radius: 4px;
+  border: 1px solid var(--color-border);
+}
+
+.field-name {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.old-value {
+  color: var(--danger);
+  text-decoration: line-through;
+}
+
+.arrow {
+  color: var(--color-text-muted);
+  margin: 0 4px;
+}
+
+.new-value {
+  color: var(--success);
+  font-weight: 500;
+}
+
+.justification {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  padding: 10px;
+  background: var(--warning-bg);
+  border-left: 3px solid var(--warning);
+  border-radius: 4px;
+  margin-top: 4px;
+}
+
+.justification strong {
+  color: var(--warning-ink);
+  font-weight: 600;
+}
+
+.loading,
+.error-message,
+.no-changes {
+  text-align: center;
+  padding: 20px;
+  color: var(--color-text-muted);
+  font-size: 14px;
+}
+
+.error-message {
+  color: var(--danger);
+  background: var(--danger-bg);
+  border-radius: 4px;
+  padding: 12px;
+}
+
+.no-changes {
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
