@@ -1,0 +1,205 @@
+package auca.ac.rw.audit.util;
+
+import auca.ac.rw.audit.model.AuditRecommendation;
+import auca.ac.rw.audit.model.AuditRecommendation.RecommendationType;
+import auca.ac.rw.audit.model.Role;
+import auca.ac.rw.audit.model.User;
+
+/**
+ * Central authorization + workflow-routing rules.
+ *
+ * Exactly six roles, two parallel tracks (identical behaviour, separated by recommendation type):
+ *   - AUDIT track : IA / EA       -> auditor = INTERNAL_AUDITOR (also the system admin) , director = DIRECTOR_IA
+ *   - QMS   track : QMS_IA/QMS_EA -> auditor = QMS_AUDITOR (also the system admin)     , director = TEAM_LEADER_QMS
+ *   - Department  : DEPARTMENTAL_STAFF (respond + evidence)
+ *
+ * Both auditors and both directors can manage users and database backups.
+ */
+public class PermissionUtil {
+
+    /** IA or EA — Internal / External Audit (not QMS). */
+    public static boolean isIAEARecommendation(AuditRecommendation rec) {
+        if (rec == null || rec.getRecommendationType() == null) {
+            return false;
+        }
+        RecommendationType t = rec.getRecommendationType();
+        return t == RecommendationType.IA || t == RecommendationType.EA;
+    }
+
+    /** QMS internal or external audit recommendation. */
+    public static boolean isQmsRecommendation(AuditRecommendation rec) {
+        if (rec == null || rec.getRecommendationType() == null) {
+            return false;
+        }
+        RecommendationType t = rec.getRecommendationType();
+        return t == RecommendationType.QMS_IA || t == RecommendationType.QMS_EA;
+    }
+
+    // ----------------------------------------------------------------------
+    // Track routing
+    // ----------------------------------------------------------------------
+
+    /** The auditor role that owns a recommendation type (creates + 1st validation). */
+    public static Role auditorRoleForType(RecommendationType type) {
+        if (type == RecommendationType.QMS_IA || type == RecommendationType.QMS_EA) {
+            return Role.QMS_AUDITOR;
+        }
+        return Role.INTERNAL_AUDITOR; // IA, EA, or null default
+    }
+
+    /** The director role that owns a recommendation type (dispatch + final validation). */
+    public static Role directorRoleForType(RecommendationType type) {
+        if (type == RecommendationType.QMS_IA || type == RecommendationType.QMS_EA) {
+            return Role.TEAM_LEADER_QMS;
+        }
+        return Role.DIRECTOR_IA; // IA, EA, or null default
+    }
+
+    /** True if this user is the auditor responsible for this recommendation's track. */
+    public static boolean isAuditorForRec(User user, AuditRecommendation rec) {
+        if (user == null || rec == null) return false;
+        return user.getRole() == auditorRoleForType(rec.getRecommendationType());
+    }
+
+    /** True if this user is the director responsible for this recommendation's track. */
+    public static boolean isDirectorForRec(User user, AuditRecommendation rec) {
+        if (user == null || rec == null) return false;
+        return user.getRole() == directorRoleForType(rec.getRecommendationType());
+    }
+
+    // ----------------------------------------------------------------------
+    // Capability checks
+    // ----------------------------------------------------------------------
+
+    /** Roles that may create/edit recommendations (track scoping handled elsewhere). */
+    public static boolean canUploadOrEditRecommendations(User user) {
+        Role role = user.getRole();
+        return role == Role.INTERNAL_AUDITOR
+            || role == Role.QMS_AUDITOR
+            || role == Role.DIRECTOR_IA
+            || role == Role.TEAM_LEADER_QMS;
+    }
+
+    /** Roles that can edit any recommendation (the directors). */
+    public static boolean canEditAnyRecommendation(User user) {
+        Role role = user.getRole();
+        return role == Role.DIRECTOR_IA || role == Role.TEAM_LEADER_QMS;
+    }
+
+    /**
+     * Enforce recommendation family on creation:
+     *   INTERNAL_AUDITOR / DIRECTOR_IA -> IA or EA only
+     *   QMS_AUDITOR / TEAM_LEADER_QMS  -> QMS_IA or QMS_EA only
+     */
+    public static void validateRecommendationTypeForCreator(User user, RecommendationType type) {
+        if (type == null) {
+            throw new RuntimeException("Recommendation type is required");
+        }
+        Role role = user.getRole();
+        if (role == Role.INTERNAL_AUDITOR || role == Role.DIRECTOR_IA) {
+            if (type != RecommendationType.IA && type != RecommendationType.EA) {
+                throw new RuntimeException(
+                        "Audit track users can only create Internal Audit (IA) and External Audit (EA) recommendations.");
+            }
+        }
+        if (role == Role.QMS_AUDITOR || role == Role.TEAM_LEADER_QMS) {
+            if (type != RecommendationType.QMS_IA && type != RecommendationType.QMS_EA) {
+                throw new RuntimeException(
+                        "QMS track users can only create Internal QMS (QMS/IA) and External QMS (QMS/EA) recommendations.");
+            }
+        }
+    }
+
+    /**
+     * Can the user view a recommendation? Auditors/directors are scoped to their own track;
+     * departmental users see their own department (pre-dispatch gating is in the service layer).
+     */
+    public static boolean canViewRecommendation(User user, AuditRecommendation recommendation) {
+        Role role = user.getRole();
+        switch (role) {
+            case INTERNAL_AUDITOR:
+            case DIRECTOR_IA:
+                return isIAEARecommendation(recommendation);
+            case QMS_AUDITOR:
+            case TEAM_LEADER_QMS:
+                return isQmsRecommendation(recommendation);
+            case DEPARTMENTAL_STAFF:
+                return user.getDepartment() != null
+                    && recommendation.getResponsibleDepartment() != null
+                    && user.getDepartment().equals(recommendation.getResponsibleDepartment());
+            default:
+                return false;
+        }
+    }
+
+    /** Can the user upload evidence for a recommendation? Same scoping as viewing. */
+    public static boolean canUploadEvidence(User user, AuditRecommendation recommendation) {
+        return canViewRecommendation(user, recommendation);
+    }
+
+    /** Roles that can send reminders. */
+    public static boolean canSendReminders(User user) {
+        Role role = user.getRole();
+        return role == Role.INTERNAL_AUDITOR
+            || role == Role.QMS_AUDITOR
+            || role == Role.DIRECTOR_IA
+            || role == Role.TEAM_LEADER_QMS;
+    }
+
+    /** Roles that can request meetings (the directors). */
+    public static boolean canRequestMeetings(User user) {
+        Role role = user.getRole();
+        return role == Role.DIRECTOR_IA || role == Role.TEAM_LEADER_QMS;
+    }
+
+    /**
+     * Roles that can give FINAL validation (the directors).
+     * Per-recommendation track check is done with isDirectorForRec().
+     */
+    public static boolean canValidateRecommendations(User user) {
+        Role role = user.getRole();
+        return role == Role.DIRECTOR_IA || role == Role.TEAM_LEADER_QMS;
+    }
+
+    /** True if this user is any auditor (audit or QMS). */
+    public static boolean isAuditor(User user) {
+        return user.getRole() == Role.INTERNAL_AUDITOR || user.getRole() == Role.QMS_AUDITOR;
+    }
+
+    /** Check if user is the QMS team leader. */
+    public static boolean isQMSTeamLeader(User user) {
+        return user.getRole() == Role.TEAM_LEADER_QMS;
+    }
+
+    /**
+     * User management and database backups: both auditors (who double as system admins)
+     * and both directors.
+     */
+    public static boolean canManageUsersAndBackups(User user) {
+        Role role = user.getRole();
+        return role == Role.INTERNAL_AUDITOR
+            || role == Role.QMS_AUDITOR
+            || role == Role.DIRECTOR_IA
+            || role == Role.TEAM_LEADER_QMS;
+    }
+
+    /** Departmental users (the single departmental role). */
+    public static boolean isDepartmentalUser(User user) {
+        return user.getRole() == Role.DEPARTMENTAL_STAFF;
+    }
+
+    /** Department users submit evidence without a recommendation; auditors link it later. */
+    public static boolean canUploadStandaloneDepartmentEvidence(User user) {
+        return isDepartmentalUser(user) && user.getDepartment() != null && !user.getDepartment().isBlank();
+    }
+
+    public static boolean canRespondToRecommendation(User user, AuditRecommendation recommendation) {
+        Role role = user.getRole();
+        if (role != Role.DEPARTMENTAL_STAFF) {
+            return false;
+        }
+        return user.getDepartment() != null
+            && recommendation.getResponsibleDepartment() != null
+            && user.getDepartment().equals(recommendation.getResponsibleDepartment());
+    }
+}
