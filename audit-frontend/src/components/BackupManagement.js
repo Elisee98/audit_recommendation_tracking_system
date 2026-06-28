@@ -1,0 +1,347 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { backupService } from '../services/api';
+import { isDirectorIA, canAccessAdminFeatures, getUserRole } from '../utils/roleUtils';
+import NotificationBell from './NotificationBell';
+import Toast, { useToast } from './Toast';
+import Navbar from './Navbar';
+import './BackupManagement.css';
+
+const BackupManagement = () => {
+  const navigate = useNavigate();
+  const { toasts, showToast, removeToast } = useToast();
+  const [confirm, setConfirm] = useState(null); // { message, onConfirm }
+  const [backups, setBackups] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [userRole, setUserRole] = useState(null);
+  const [userEmail, setUserEmail] = useState('');
+  const [creatingBackup, setCreatingBackup] = useState(false);
+  const [restoringBackupId, setRestoringBackupId] = useState(null);
+  const [backupDescription, setBackupDescription] = useState('');
+
+  // Helper: show a custom confirmation dialog instead of window.confirm()
+  const showConfirm = (message, onConfirm) => setConfirm({ message, onConfirm });
+  const resolveConfirm = (yes) => {
+    if (yes && confirm?.onConfirm) confirm.onConfirm();
+    setConfirm(null);
+  };
+
+  useEffect(() => {
+    const role = getUserRole();
+    const email = localStorage.getItem('userEmail');
+    setUserRole(role);
+    setUserEmail(email || '');
+
+    if (role && !canAccessAdminFeatures(role)) {
+      navigate('/home');
+    } else if (role) {
+      fetchBackups();
+    }
+  }, [navigate]);
+
+  const fetchBackups = async () => {
+    try {
+      setLoading(true);
+      setError('');
+      const data = await backupService.getAllBackups();
+      setBackups(data);
+    } catch (err) {
+      setError(err.message || 'Failed to load backups');
+      console.error('Error fetching backups:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCreateBackup = () => {
+    showConfirm('Create a new manual backup? This may take a few moments.', async () => {
+      try {
+        setCreatingBackup(true);
+        setError('');
+        await backupService.createBackup('MANUAL', backupDescription);
+        setBackupDescription('');
+        showToast({ type: 'success', message: 'Backup created successfully!', subMessage: 'Your data has been backed up.' });
+        fetchBackups();
+      } catch (err) {
+        setError(err.message || 'Failed to create backup');
+        showToast({ type: 'error', message: 'Backup failed', subMessage: err.message || 'Please try again.' });
+      } finally {
+        setCreatingBackup(false);
+      }
+    });
+  };
+
+  const handleDownloadBackup = async (id, fileName) => {
+    try {
+      await backupService.downloadBackup(id);
+    } catch (err) {
+      setError(err.message || 'Failed to download backup');
+      console.error('Error downloading backup:', err);
+    }
+  };
+
+  const handleRestoreBackup = (id) => {
+    showConfirm('⚠️ WARNING: Restoring this backup will replace ALL current data. This cannot be undone. Are you absolutely sure?', async () => {
+      try {
+        setRestoringBackupId(id);
+        setError('');
+        await backupService.restoreBackup(id);
+        showToast({ type: 'success', message: 'Backup restored!', subMessage: 'The system may need to restart to apply all changes.' });
+        fetchBackups();
+      } catch (err) {
+        setError(err.message || 'Failed to restore backup');
+        showToast({ type: 'error', message: 'Restore failed', subMessage: err.message || 'Please try again.' });
+      } finally {
+        setRestoringBackupId(null);
+      }
+    });
+  };
+
+  const handleDeleteBackup = (id) => {
+    showConfirm('Delete this backup? This action cannot be undone.', async () => {
+      try {
+        setError('');
+        await backupService.deleteBackup(id);
+        showToast({ type: 'success', message: 'Backup deleted', subMessage: 'The backup has been removed.' });
+        fetchBackups();
+      } catch (err) {
+        setError(err.message || 'Failed to delete backup');
+        showToast({ type: 'error', message: 'Delete failed', subMessage: err.message || 'Please try again.' });
+      }
+    });
+  };
+
+  const formatDate = (dateString) => {
+    if (!dateString) return 'N/A';
+    const date = new Date(dateString);
+    return date.toLocaleString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  };
+
+  const getStatusBadgeClass = (status) => {
+    switch (status) {
+      case 'COMPLETED':
+        return 'status-completed';
+      case 'IN_PROGRESS':
+        return 'status-in-progress';
+      case 'FAILED':
+        return 'status-failed';
+      case 'RESTORED':
+        return 'status-restored';
+      default:
+        return 'status-unknown';
+    }
+  };
+
+  const getBackupTypeLabel = (type) => {
+    switch (type) {
+      case 'SCHEDULED':
+        return 'Scheduled';
+      case 'MANUAL':
+        return 'Manual';
+      case 'FULL':
+        return 'Full';
+      case 'INCREMENTAL':
+        return 'Incremental';
+      default:
+        return type;
+    }
+  };
+
+  if (!userRole) {
+    return <div className="backup-container"><div className="loading">Loading...</div></div>;
+  }
+
+  if (!canAccessAdminFeatures(userRole)) {
+    return (
+      <div className="backup-container">
+        <div className="permission-denied">
+          <h2>Access Denied</h2>
+          <p>Only the Internal Audit Director or QMS Team Leader can access backup management.</p>
+          <button className="btn-primary" onClick={() => navigate('/home')}>
+            Go to Home
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <Navbar activePage="backup">
+    <div className="backup-container">
+      <Toast toasts={toasts} remove={removeToast} />
+
+      {/* Custom Confirm Dialog */}
+      {confirm && (
+        <div className="confirm-overlay">
+          <div className="confirm-dialog">
+            <p className="confirm-message">{confirm.message}</p>
+            <div className="confirm-actions">
+              <button className="confirm-btn confirm-cancel" onClick={() => resolveConfirm(false)}>Cancel</button>
+              <button className="confirm-btn confirm-ok" onClick={() => resolveConfirm(true)}>Confirm</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <header className="backup-header">
+        <div className="header-content">
+          <img src="/Logo.jpeg" alt="RRA Logo" className="header-logo" onClick={() => navigate('/home')} style={{ cursor: 'pointer' }} title="Go to home" />
+          <div className="header-title">
+            <h1>Backup Management</h1>
+            <p>Rwanda Revenue Authority - Database Backup & Recovery</p>
+          </div>
+          <div className="header-actions">
+            <NotificationBell userEmail={userEmail} />
+            <button className="btn-secondary" onClick={() => navigate('/home')}>
+              Back to Home
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="backup-main">
+        {error && (
+          <div className="alert alert-error">
+            {error}
+          </div>
+        )}
+
+        {/* Create Backup Section */}
+        <section className="backup-section">
+          <h2 className="section-title">Create New Backup</h2>
+          <div className="create-backup-form">
+            <div className="form-group">
+              <label htmlFor="backupDescription">Description (Optional)</label>
+              <textarea
+                id="backupDescription"
+                value={backupDescription}
+                onChange={(e) => setBackupDescription(e.target.value)}
+                rows="2"
+                placeholder="Enter a description for this backup..."
+              />
+            </div>
+            <button
+              className="btn-primary"
+              onClick={handleCreateBackup}
+              disabled={creatingBackup}
+            >
+              {creatingBackup ? 'Creating Backup...' : 'Create Backup'}
+            </button>
+          </div>
+        </section>
+
+        {/* Backup List Section */}
+        <section className="backup-section">
+          <div className="section-header">
+            <h2 className="section-title">Backup History</h2>
+            <button className="btn-secondary" onClick={fetchBackups} disabled={loading}>
+              Refresh
+            </button>
+          </div>
+
+          {loading ? (
+            <div className="loading">Loading backups...</div>
+          ) : backups.length === 0 ? (
+            <div className="no-backups">No backups found.</div>
+          ) : (
+            <div className="backup-table-container">
+              <table className="backup-table">
+                <thead>
+                  <tr>
+                    <th>File Name</th>
+                    <th>Type</th>
+                    <th>Size</th>
+                    <th>Status</th>
+                    <th>Created At</th>
+                    <th>Created By</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {backups.map((backup) => (
+                    <tr key={backup.id}>
+                      <td className="file-name">{backup.backupFileName}</td>
+                      <td>{getBackupTypeLabel(backup.backupType)}</td>
+                      <td>{backup.fileSizeFormatted || 'N/A'}</td>
+                      <td>
+                        <span className={`status-badge ${getStatusBadgeClass(backup.status)}`}>
+                          {backup.status}
+                        </span>
+                      </td>
+                      <td>{formatDate(backup.createdAt)}</td>
+                      <td>{backup.createdBy || 'SYSTEM'}</td>
+                      <td className="actions-cell">
+                        {backup.status === 'COMPLETED' && (
+                          <>
+                            <button
+                              className="btn-action btn-download"
+                              onClick={() => handleDownloadBackup(backup.id, backup.backupFileName)}
+                              title="Download Backup"
+                            >
+                              Download
+                            </button>
+                            <button
+                              className="btn-action btn-restore"
+                              onClick={() => handleRestoreBackup(backup.id)}
+                              disabled={restoringBackupId === backup.id}
+                              title="Restore Backup"
+                            >
+                              {restoringBackupId === backup.id ? 'Restoring…' : 'Restore'}
+                            </button>
+                          </>
+                        )}
+                        {backup.status !== 'RESTORED' && (
+                          <button
+                            className="btn-action btn-delete"
+                            onClick={() => handleDeleteBackup(backup.id)}
+                            title="Delete Backup"
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* Information Section */}
+        <section className="backup-section info-section">
+          <h2 className="section-title">Backup Policy Information</h2>
+          <div className="info-content">
+            <div className="info-item">
+              <strong>Automatic Backups:</strong> Daily backups are automatically created at 2:00 AM.
+            </div>
+            <div className="info-item">
+              <strong>Retention Period:</strong> Backups are retained for 30 days, after which they are automatically deleted.
+            </div>
+            <div className="info-item">
+              <strong>Storage Location:</strong> Backups are stored in the configured backup directory on the server.
+            </div>
+            <div className="info-item">
+              <strong>Disaster Recovery:</strong> Use the Restore function to recover from a backup. This will replace all current data.
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer className="backup-footer">
+        <p>&copy; 2026 Rwanda Revenue Authority - Internal Audit and Integrity Department</p>
+      </footer>
+    </div>
+    </Navbar>
+  );
+};
+
+export default BackupManagement;
+
