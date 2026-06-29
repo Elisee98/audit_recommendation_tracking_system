@@ -436,19 +436,17 @@ const Reports = () => {
             <div className="header-actions-compact">
               <NotificationBell userEmail={userEmail} />
               <div className="export-buttons">
-                <button 
-                  className="btn-export btn-excel" 
+                <button
+                  className="btn-export btn-excel"
                   onClick={handleExportExcel}
                   disabled={!!exporting}
-                  title="Export to Excel using the list sort and Audit type filter below"
                 >
                   {exporting === 'excel' ? 'Exporting…' : 'Export Excel'}
                 </button>
-                <button 
-                  className="btn-export btn-pdf" 
+                <button
+                  className="btn-export btn-pdf"
                   onClick={handleExportPDF}
                   disabled={!!exporting}
-                  title="Export to PDF using the list sort and Audit type filter below"
                 >
                   {exporting === 'pdf' ? 'Exporting…' : 'Export PDF'}
                 </button>
