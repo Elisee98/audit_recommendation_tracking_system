@@ -6,7 +6,7 @@ server.port=8080
 # Database Configuration
 spring.datasource.url=jdbc:postgresql://localhost:5432/auditdb?ssl=false&connectTimeout=10&socketTimeout=10
 spring.datasource.username=postgres
-spring.datasource.password=cardine2000
+spring.datasource.password=YOUR_POSTGRES_PASSWORD
 spring.datasource.driver-class-name=org.postgresql.Driver
 spring.datasource.hikari.connection-timeout=20000
 spring.datasource.hikari.maximum-pool-size=5
@@ -19,14 +19,15 @@ spring.jpa.show-sql=true
 spring.jpa.properties.hibernate.format_sql=true
 spring.jpa.properties.hibernate.jdbc.lob.non_contextual_creation=true
 
-# Mail Configuration (Brevo / Sendinblue SMTP) - get these from Brevo -> SMTP & API -> SMTP tab
+# Mail Configuration (Brevo / Sendinblue SMTP)
+# Get credentials from Brevo -> SMTP & API -> SMTP tab
 spring.mail.host=smtp-relay.brevo.com
 spring.mail.port=587
-spring.mail.username=ae0539001@smtp-brevo.com
-spring.mail.password=xsmtpsib-52ceb91b97850ce73d16f3b4654cef239aeaed90491b333af2a3079781b3f700-VYMxoJWpqAkJdRdO
-# Sender address shown to recipients - MUST be a verified sender (or domain) in Brevo:
-app.mail.from=kezacardine09@gmail.com
-# Recipients on these domains get the in-app bell ONLY (no email) - treated as non-real/test addresses.
+spring.mail.username=YOUR_BREVO_SMTP_USERNAME
+spring.mail.password=YOUR_BREVO_SMTP_PASSWORD
+# Sender address (must be verified in Brevo)
+app.mail.from=YOUR_SENDER_EMAIL@example.com
+# Domains that get in-app bell only (no real email)
 app.mail.skip-domains=rra.gov.rw,example.com,example.org,example.net,test,localhost,invalid,local
 spring.mail.properties.mail.smtp.auth=true
 spring.mail.properties.mail.smtp.starttls.enable=true
@@ -47,4 +48,3 @@ backup.retention.days=30
 backup.schedule.cron=0 0 2 * * ?
 # Full path to PostgreSQL bin dir (pg_dump / psql). Windows default shown below.
 backup.pg-bin-path=C:/Program Files/PostgreSQL/18/bin
-
