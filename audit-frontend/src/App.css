@@ -279,3 +279,50 @@
     align-items: center;
   }
 }
+
+/* OTP verification screen overrides */
+.otp-logo {
+  width: 80px;
+  height: 80px;
+  margin-bottom: 10px;
+}
+
+.otp-meta {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  text-align: left;
+}
+
+.otp-input {
+  width: 100%;
+  padding: 16px 12px;
+  border: 1.5px solid var(--color-border-strong);
+  border-radius: 4px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  letter-spacing: 10px;
+  font-size: 1.5rem;
+  font-weight: 700;
+  text-align: center;
+  font-family: monospace;
+  box-sizing: border-box;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  outline: none;
+}
+
+.otp-input:focus {
+  border-color: var(--brand-400);
+  box-shadow: 0 0 0 3px rgba(74, 144, 226, 0.15);
+}
+
+.otp-input::placeholder {
+  color: var(--color-text-muted);
+  letter-spacing: 2px;
+  font-size: 1rem;
+}
+
+.otp-input:disabled {
+  background: var(--color-surface-alt);
+  cursor: not-allowed;
+}
