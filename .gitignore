@@ -13,6 +13,9 @@ audit-backend/audit/target/
 *.nar
 *.ear
 
+# ── Spring Boot secrets (never commit real credentials) ──
+audit-backend/audit/src/main/resources/application.properties
+
 # ── IDE / OS ──────────────────────────────
 .idea/
 *.iml
