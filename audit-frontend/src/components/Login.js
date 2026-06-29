@@ -260,32 +260,29 @@ function Login() {
       <div className="page">
         <Toast toasts={toasts} remove={removeToast} />
         <div className="card">
-          <img className="logo" src="/Logo.jpeg" alt="RRA logo" />
+          <img className="logo otp-logo" src="/Logo.jpeg" alt="RRA logo" />
           <h2 className="title">Check your email</h2>
-          <div className="meta">
+          <div className="meta otp-meta">
             <span className="hint">A 6-digit code was sent to <strong>{pendingEmail}</strong></span>
-            <span className="required">Expires in 5 min</span>
+            <span style={{ fontSize: '12px', color: 'var(--color-text-muted)' }}>Expires in 5 min</span>
           </div>
 
           {error && <div className="alert alert-error">{error}</div>}
           {success && <div className="alert alert-success">{success}</div>}
 
           <form className="form" onSubmit={handleSubmit}>
-            <label className="field">
-              <span className="icon"><IconMail /></span>
-              <input
-                type="text"
-                inputMode="numeric"
-                placeholder="6-digit verification code*"
-                value={otpCode}
-                onChange={e => { setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
-                maxLength={6}
-                required
-                disabled={loading}
-                autoFocus
-                style={{ letterSpacing: '4px', fontSize: '1.1rem', fontWeight: 600, textAlign: 'center' }}
-              />
-            </label>
+            <input
+              className="otp-input"
+              type="text"
+              inputMode="numeric"
+              placeholder="••••••"
+              value={otpCode}
+              onChange={e => { setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6)); setError(''); }}
+              maxLength={6}
+              required
+              disabled={loading}
+              autoFocus
+            />
             <button
               type="submit"
               className="submit-btn"
@@ -296,7 +293,7 @@ function Login() {
           </form>
 
           <div className="switch-row" style={{ marginTop: '12px' }}>
-            <span className="switch-label">Didn't receive the code?</span>
+            <span>Didn't receive the code?</span>
             <button type="button" className="switch-btn" disabled={loading} onClick={handleResendOtp}>
               Resend
             </button>
