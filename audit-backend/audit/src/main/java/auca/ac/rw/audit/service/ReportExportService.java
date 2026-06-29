@@ -316,8 +316,8 @@ public class ReportExportService {
             Map<String, Long> deptData = departmentBreakdown(recommendations, 8);
             long bTotal = summary.total();
 
-            Row bHdrRow = sheet.createRow(rowIdx++); bHdrRow.setHeightInPoints(20);
-            setCell(bHdrRow, 0, "Implementation Status", hdrSt);
+            Row bHdrRow = sheet.createRow(rowIdx++); bHdrRow.setHeightInPoints(30);
+            setCell(bHdrRow, 0, "Impl. Status", hdrSt);
             setCell(bHdrRow, 1, "Count",                 hdrSt);
             setCell(bHdrRow, 2, "%",                     hdrSt);
             setCell(bHdrRow, 4, "Department",            hdrSt);
@@ -417,7 +417,7 @@ public class ReportExportService {
             sheet.createFreezePane(0, headerRowIdx + 1);
             sheet.setRepeatingRows(CellRangeAddress.valueOf((headerRowIdx + 1) + ":" + (headerRowIdx + 1)));
 
-            sheet.setColumnWidth(0, 1500);
+            sheet.setColumnWidth(0, 3800);
             int[] widths = {0, 3500, 4500, 5000, 6000, 5000, 8000, 8000, 6000, 4500, 4000,
                             3500, 4500, 4000, 4500, 6000, 4000, 4000, 3800, 3800, 3800, 3800, 3800, 3500};
             for (int i = 1; i < widths.length; i++) sheet.setColumnWidth(i, widths[i]);
