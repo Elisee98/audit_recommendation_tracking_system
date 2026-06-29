@@ -55,20 +55,18 @@ public class MeetingRequestService {
         
         // Send email
         try {
-            String subject = "Meeting Request: " + request.getMeetingSubject();
-            String body = String.format(
-                "You have received a meeting request.\n\n" +
-                "Subject: %s\n" +
-                "Description: %s\n" +
-                "Type: %s\n" +
-                "Proposed Date/Time: %s\n\n" +
-                "Please respond to this request.",
+            String proposedDt = request.getProposedDateTime() != null
+                ? request.getProposedDateTime().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm"))
+                : "To be determined";
+            emailService.sendMeetingRequestEmail(
+                request.getRecipientEmail(),
+                meetingRequest.getRecipientName(),
+                user.getUserId() != null ? user.getUserId() : userEmail,
                 request.getMeetingSubject(),
-                request.getMeetingDescription() != null ? request.getMeetingDescription() : "N/A",
-                request.getMeetingType(),
-                request.getProposedDateTime() != null ? request.getProposedDateTime().toString() : "To be determined"
+                request.getMeetingDescription(),
+                request.getMeetingType() != null ? request.getMeetingType().name() : "PHYSICAL",
+                proposedDt
             );
-            emailService.sendEmail(request.getRecipientEmail(), subject, body);
             meetingRequest.setEmailSent(true);
         } catch (Exception e) {
             meetingRequest.setEmailSent(false);
