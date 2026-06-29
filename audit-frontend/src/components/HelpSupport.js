@@ -6,305 +6,363 @@ import './HelpSupport.css';
 
 const HelpSupport = () => {
   const navigate = useNavigate();
-  const [activeSection, setActiveSection] = useState('getting-started');
+  const [openSections, setOpenSections] = useState({ 'getting-started': true });
+  const [openItems, setOpenItems] = useState({});
+  const [search, setSearch] = useState('');
   const userEmail = localStorage.getItem('userEmail') || '';
+
+  const toggleSection = (id) => setOpenSections(prev => ({ ...prev, [id]: !prev[id] }));
+  const toggleItem = (key) => setOpenItems(prev => ({ ...prev, [key]: !prev[key] }));
 
   const faqSections = [
     {
       id: 'getting-started',
       title: 'Getting Started',
-      icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><polygon points="10 8 16 12 10 16 10 8"></polygon></svg>,
       content: [
         {
           question: 'How do I log in to the system?',
-          answer: 'Use your registered email and password to log in. If you don\'t have an account, contact your system administrator to create one for you.'
+          answer: 'Use your registered email and password. If you don\'t have an account, contact your system administrator to create one for you.'
         },
         {
           question: 'What are the different user roles?',
-          answer: 'The system has several roles: System Administrator (full access), Internal Auditor (can upload/edit recommendations), Director/Team Leader (can edit any recommendation), Commissioner (can edit any recommendation), and Departmental Staff (view-only for their department).'
+          answer: 'System Administrator (full access), Internal Auditor/QMS Auditor (upload and manage recommendations), Director IA / Team Leader QMS (validate and dispatch), and Departmental Staff (submit evidence for their department).'
         },
         {
           question: 'How do I navigate the system?',
-          answer: 'Use the navigation menu on the left side (or top menu on mobile) to access different sections: Home (dashboard), Reports (statistics), Audit Entry (create recommendations), User Management (Internal Audit Director or QMS Team Leader), and Backup Management (Internal Audit Director or QMS Team Leader).'
+          answer: 'Use the sidebar navigation to access Home, Reports, Audit Entry, Validation Queue, User Management, Meeting Requests, and Settings. The Help page is always accessible from the sidebar.'
         }
       ]
     },
     {
       id: 'recommendations',
       title: 'Managing Recommendations',
-      icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>,
       content: [
         {
           question: 'How do I create a new audit recommendation?',
-          answer: 'Click on "New Recommendation" button (if you have permission) or navigate to Audit Entry. Fill in all required fields marked with an asterisk (*), then click "Save Recommendation". A unique Finding ID will be generated automatically.'
+          answer: 'Navigate to Audit Entry in the sidebar. Fill in all required fields marked with (*) including Audit Team, Audit Type, Report Title, Finding Title, Description, and Responsible Department, then click "Save Recommendation". A unique Finding ID is generated automatically.'
         },
         {
-          question: 'What are the required fields?',
-          answer: 'Required fields include: Audit Team, Audit Type, Report Title, Finding Title, Description, Recommendation, Recommendation Type, and Responsible Department. These must be filled before submitting for validation.'
-        },
-        {
-          question: 'How do I update the implementation status?',
-          answer: 'When updating the implementation status, you must provide a justification explaining why the status changed. This helps maintain an audit trail of all changes.'
+          question: 'What happens after I create a recommendation?',
+          answer: 'The recommendation enters Draft status. A director will review it and dispatch it to the responsible department. The department focal person then assigns it to staff for evidence submission.'
         },
         {
           question: 'How do I search for recommendations?',
-          answer: 'Use the search bar to search by Finding ID, finding title, or department. You can also filter by department and implementation status using the dropdown filters.'
+          answer: 'Use the search bar to find by Finding ID, title, or department name. Use the filter dropdowns to narrow by workflow status, department, or implementation status.'
         },
         {
           question: 'What is a Finding ID?',
-          answer: 'A Finding ID (also called Recommendation Number) is a unique identifier automatically generated for each recommendation. It follows the format "AR-{timestamp}" and is used for tracking purposes.'
+          answer: 'A Finding ID is a unique identifier automatically generated for each recommendation (format: AR-{timestamp}). Use it to quickly locate a specific recommendation.'
         }
       ]
     },
     {
       id: 'workflow',
       title: 'Workflow & Status',
-      icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M23 4v6h-6"></path><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>,
       content: [
         {
-          question: 'What are the workflow statuses?',
-          answer: 'Workflow statuses include: Draft, Assigned to Focal Person, Assigned to Staff, Returned to Focal Person, Submitted for Validation, Returned by Auditor, Proposed to Director, and Validated by Director.'
+          question: 'What are the workflow stages?',
+          answer: 'Draft → Assigned to Focal Person → Assigned to Staff → Submitted for Validation → Auditor Validation → Proposed to Director → Director Validation (Fully Implemented, Partially Implemented, Not Applicable, or Beyond RRA Management Control).'
         },
         {
-          question: 'How do I submit a recommendation for validation?',
-          answer: 'Ensure all required fields are filled, select a validation auditor, then click "Submit for Validation". The system will validate that all required fields are complete before allowing submission.'
+          question: 'What happens when a director returns a recommendation to the auditor?',
+          answer: 'If the director returns a recommendation that was already dispatched, the auditor is taken back to the Validation Queue — not the full entry form. This ensures step-by-step workflow: you only go one step back, not all the way to the beginning.'
         },
         {
-          question: 'What happens when I submit for validation?',
-          answer: 'The recommendation is sent to the assigned validation auditor. Notifications are automatically sent to relevant stakeholders including the auditor, QMS Team Leader, Director, Assistant to Commissioner, and Commissioner.'
+          question: 'How do I submit evidence as department staff?',
+          answer: 'Open your assigned recommendation, add your implementation evidence (description and file), then click Submit. The auditor will review your evidence and either validate it or return it for corrections.'
         },
         {
           question: 'Can I edit a recommendation after submission?',
-          answer: 'Depending on your role, you may be able to edit recommendations. Directors, Team Leaders, Commissioners, and System Administrators can edit any recommendation. Auditors can edit their own recommendations.'
+          answer: 'Directors, Team Leaders, and System Administrators can edit any recommendation. Auditors can edit recommendations in early stages. Once dispatched to a department, further edits follow the return-and-resubmit workflow.'
         }
       ]
     },
     {
       id: 'evidence',
-      title: 'Evidence & Comments',
-      icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path></svg>,
+      title: 'Evidence & Files',
       content: [
         {
           question: 'How do I upload evidence?',
-          answer: 'Navigate to a recommendation detail page and use the "Upload Evidence" feature. Select a file and provide a description explaining what the evidence demonstrates and its purpose.'
+          answer: 'Open a recommendation, scroll to the Evidence section, choose a file, provide a description explaining what the evidence demonstrates, and click Upload.'
         },
         {
           question: 'What file types are supported?',
-          answer: 'The system supports various file types including PDF, Word documents, Excel files, images, and more. Maximum file size is 10MB per file.'
+          answer: 'PDF, Word (.docx), Excel (.xlsx), images (PNG, JPG, GIF), and most common document formats. Maximum file size is 10MB per file.'
         },
         {
-          question: 'How do I add comments?',
-          answer: 'Use the comments section on a recommendation detail page. Comments can describe actions taken, explain document purposes, or request clarification.'
+          question: 'Who can see uploaded evidence?',
+          answer: 'Evidence is visible to the assigned auditor, director, and system administrators. Department staff can see and manage their own submissions.'
         },
         {
-          question: 'Who can see my comments and evidence?',
-          answer: 'Comments and evidence are visible to all users who have access to view the recommendation. This includes auditors, directors, and departmental staff assigned to the recommendation.'
+          question: 'How do I add a comment?',
+          answer: 'Use the comments section on a recommendation detail page to describe actions taken, explain evidence, or request clarification from the auditor.'
         }
       ]
     },
     {
       id: 'notifications',
-      title: 'Notifications',
-      icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.73 21a2 2 0 0 1-3.46 0"></path></svg>,
+      title: 'Notifications & Emails',
       content: [
         {
           question: 'How do notifications work?',
-          answer: 'The system automatically sends email and in-app notifications when recommendations are uploaded, submitted for validation, updated, or when workflow status changes.'
+          answer: 'The system sends in-app and email notifications whenever a recommendation is dispatched, submitted for validation, returned, or validated by the director.'
         },
         {
           question: 'Who receives notifications?',
-          answer: 'Notifications are sent to responsible staff, department heads, auditors in charge, QMS Team Leaders, Directors, Assistant to Commissioner, and Commissioners based on the recommendation status and workflow.'
+          answer: 'Notifications go to relevant stakeholders at each stage: the department focal person and staff (on dispatch), the auditor (on evidence submission), the director (on proposal), and management (on final validation).'
         },
         {
           question: 'How do I view my notifications?',
-          answer: 'Click the notification bell icon in the header to view all notifications. Unread notifications are highlighted, and you can mark them as read individually or all at once.'
+          answer: 'Click the bell icon in the top header bar. Unread notifications are highlighted. You can mark individual notifications as read or clear all at once.'
         }
       ]
     },
     {
       id: 'reports',
-      title: 'Reports & Analytics',
-      icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>,
+      title: 'Reports & Exports',
       content: [
         {
           question: 'What reports are available?',
-          answer: 'The Reports page shows implementation statistics including status distribution, implementation rates, and department-wise breakdowns. You can filter by department and view overall or department-specific metrics.'
+          answer: 'The Reports page shows implementation statistics, department-wise breakdowns, status distributions, and a detailed recommendation table. Filter by department, date range, or status.'
         },
         {
-          question: 'Can I export reports?',
-          answer: 'Currently, reports are displayed in the dashboard. Export functionality may be added in future updates. Contact your administrator for custom reports.'
+          question: 'How do I export to Excel or PDF?',
+          answer: 'On the Reports page, use the "Export Excel" or "Export PDF" buttons. The export includes all current filter settings, a formatted header with RRA branding, and a colour-coded summary table.'
         },
         {
-          question: 'How do I filter reports by department?',
-          answer: 'Use the department dropdown filter at the top of the Reports page. Non-admin users automatically see only their department\'s data.'
+          question: 'Can non-admin users see all reports?',
+          answer: 'All users can access the Reports page, but department staff see only their own department\'s data. Auditors and administrators see all departments.'
+        }
+      ]
+    },
+    {
+      id: 'meetings',
+      title: 'Meeting Requests',
+      content: [
+        {
+          question: 'Who can send meeting requests?',
+          answer: 'Director IA and Team Leader QMS can send meeting requests to one or multiple departments using the Meeting Requests page in the sidebar.'
+        },
+        {
+          question: 'How do I schedule a meeting?',
+          answer: 'Go to Meeting Requests, select recipients from the user list (or enter a custom email), choose In-Person or Virtual format, add subject, description and proposed date/time, then click Send Request. Recipients receive an email notification.'
+        },
+        {
+          question: 'How do I track sent meeting requests?',
+          answer: 'The right column of the Meeting Requests page shows all sent requests with their current status (Pending, Accepted, Rejected, Rescheduled, Completed, or Cancelled).'
         }
       ]
     },
     {
       id: 'troubleshooting',
       title: 'Troubleshooting',
-      icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path></svg>,
       content: [
         {
           question: 'I forgot my password. What should I do?',
-          answer: 'Contact your system administrator to reset your password. Password reset functionality may be added in future updates.'
+          answer: 'Contact your system administrator who can reset your password and send you temporary credentials by email.'
         },
         {
-          question: 'I can\'t access a feature I need. Why?',
-          answer: 'Access to features is based on your user role. Contact your system administrator if you believe you need additional permissions.'
+          question: 'I can\'t access a feature I need.',
+          answer: 'Access is role-based. If you believe you need additional permissions, contact your system administrator with a description of what you need.'
         },
         {
-          question: 'The page is not loading. What should I do?',
-          answer: 'Try refreshing the page, clearing your browser cache, or checking your internet connection. If the problem persists, contact your IT support team.'
+          question: 'The page is not loading correctly.',
+          answer: 'Try a hard refresh (Ctrl+F5 or Cmd+Shift+R), clear your browser cache, or try a different browser. Chrome, Firefox, and Edge are fully supported.'
         },
         {
-          question: 'I\'m getting an error message. What does it mean?',
-          answer: 'Error messages are designed to be clear and actionable. Read the message carefully - it usually explains what went wrong and what you need to do. If you\'re unsure, contact support.'
-        },
-        {
-          question: 'The system seems slow. Is this normal?',
-          answer: 'Performance can vary based on server load and your internet connection. If the system is consistently slow, contact your IT support team.'
-        }
-      ]
-    },
-    {
-      id: 'mobile',
-      title: 'Mobile Access',
-      icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect><line x1="12" y1="18" x2="12.01" y2="18"></line></svg>,
-      content: [
-        {
-          question: 'Can I use the system on my mobile device?',
-          answer: 'Yes! The system is designed to be mobile-friendly and responsive. You can access all features from your smartphone or tablet using a web browser.'
-        },
-        {
-          question: 'Which browsers are supported?',
-          answer: 'The system works best with modern browsers including Chrome, Firefox, Safari, and Edge. Make sure your browser is up to date for the best experience.'
-        },
-        {
-          question: 'Do I need to install an app?',
-          answer: 'No, the system is web-based and can be accessed through any browser. No installation is required.'
+          question: 'I\'m getting an error when submitting.',
+          answer: 'Check that all required fields are filled, file sizes are under 10MB, and your internet connection is stable. If the error persists, note the exact error message and contact support.'
         }
       ]
     }
   ];
 
+  const filtered = search.trim()
+    ? faqSections
+        .map(s => ({
+          ...s,
+          content: s.content.filter(
+            i =>
+              i.question.toLowerCase().includes(search.toLowerCase()) ||
+              i.answer.toLowerCase().includes(search.toLowerCase())
+          )
+        }))
+        .filter(s => s.content.length > 0)
+    : faqSections;
+
   return (
     <Navbar activePage="help">
-    <div className="help-support-container">
-      <header className="help-header">
-        <div className="header-content">
-          <img src="/Logo.jpeg" alt="RRA Logo" className="header-logo" onClick={() => navigate('/home')} style={{ cursor: 'pointer' }} title="Go to home" />
-          <div className="header-title">
-            <h1>Help & Support</h1>
-            <p>Rwanda Revenue Authority - User Guide</p>
-          </div>
-          <div className="header-actions">
-            <NotificationBell userEmail={userEmail} />
-            <button className="btn-secondary" onClick={() => navigate('/home')}>
-              Back to Home
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="help-main">
-        <div className="help-layout">
-          {/* Sidebar Navigation */}
-          <aside className="help-sidebar">
-            <nav className="help-nav">
-              {faqSections.map((section) => (
-                <button
-                  key={section.id}
-                  className={`help-nav-item ${activeSection === section.id ? 'active' : ''}`}
-                  onClick={() => setActiveSection(section.id)}
-                >
-                  <span className="nav-icon">{section.icon}</span>
-                  <span className="nav-label">{section.title}</span>
-                </button>
-              ))}
-            </nav>
-          </aside>
-
-          {/* Content Area */}
-          <div className="help-content">
-            {faqSections
-              .filter((section) => section.id === activeSection)
-              .map((section) => (
-                <div key={section.id} className="help-section">
-                  <h2 className="section-title">
-                    <span className="title-icon">{section.icon}</span>
-                    {section.title}
-                  </h2>
-                  <div className="faq-list">
-                    {section.content.map((item, index) => (
-                      <div key={index} className="faq-item">
-                        <h3 className="faq-question">{item.question}</h3>
-                        <p className="faq-answer">{item.answer}</p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-          </div>
-        </div>
-
-        {/* Quick Links Section */}
-        <section className="quick-links-section">
-          <h2 className="section-title">Quick Links</h2>
-          <div className="quick-links-grid">
-            <button className="quick-link-card" onClick={() => navigate('/home')}>
-              <span className="link-icon">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-                  <polyline points="9 22 9 12 15 12 15 22"></polyline>
-                </svg>
-              </span>
-              <span className="link-label">Homepage</span>
-            </button>
-            <button className="quick-link-card" onClick={() => navigate('/reports')}>
-              <span className="link-icon">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="18" y1="20" x2="18" y2="10"></line>
-                  <line x1="12" y1="20" x2="12" y2="4"></line>
-                  <line x1="6" y1="20" x2="6" y2="14"></line>
-                </svg>
-              </span>
-              <span className="link-label">Reports</span>
-            </button>
-            <button className="quick-link-card" onClick={() => navigate('/audit-entry')}>
-              <span className="link-icon">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                  <polyline points="14 2 14 8 20 8"></polyline>
-                  <line x1="16" y1="13" x2="8" y2="13"></line>
-                  <line x1="16" y1="17" x2="8" y2="17"></line>
-                  <polyline points="10 9 9 9 8 9"></polyline>
-                </svg>
-              </span>
-              <span className="link-label">New Recommendation</span>
-            </button>
-            <div className="quick-link-card contact-card">
-              <span className="link-icon">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
-                  <polyline points="22 6 12 13 2 6"></polyline>
-                </svg>
-              </span>
-              <span className="link-label">Contact Support</span>
-              <span className="contact-info">support@rra.gov.rw</span>
+      <div className="hs-page">
+        <header className="hs-header">
+          <div className="hs-header-inner">
+            <img
+              src="/Logo.jpeg"
+              alt="RRA"
+              className="hs-logo"
+              onClick={() => navigate('/home')}
+            />
+            <div className="hs-header-text">
+              <h1 className="hs-header-title">Help & Support</h1>
+              <p className="hs-header-sub">Rwanda Revenue Authority — User Guide</p>
+            </div>
+            <div className="hs-header-right">
+              <NotificationBell userEmail={userEmail} />
+              <button className="hs-btn-home" onClick={() => navigate('/home')}>Home</button>
             </div>
           </div>
-        </section>
-      </main>
+        </header>
 
-      <footer className="help-footer">
-        <p>&copy; 2026 Rwanda Revenue Authority - Internal Audit and Integrity Department</p>
-        <p className="footer-note">For additional support, contact your system administrator or IT support team.</p>
-      </footer>
-    </div>
+        <main className="hs-main">
+          <div className="hs-search-wrap">
+            <svg className="hs-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input
+              className="hs-search"
+              type="text"
+              placeholder="Search questions and answers…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+            {search && (
+              <button className="hs-search-clear" onClick={() => setSearch('')}>×</button>
+            )}
+          </div>
+
+          <div className="hs-accordion">
+            {filtered.length === 0 ? (
+              <div className="hs-no-results">No results found for "{search}"</div>
+            ) : (
+              filtered.map(section => (
+                <div key={section.id} className="hs-section">
+                  <button
+                    className={`hs-section-btn${openSections[section.id] ? ' hs-section-btn--open' : ''}`}
+                    onClick={() => toggleSection(section.id)}
+                  >
+                    <span className="hs-section-title">{section.title}</span>
+                    <span className="hs-section-count">{section.content.length} topics</span>
+                    <svg
+                      className={`hs-chevron${openSections[section.id] ? ' hs-chevron--up' : ''}`}
+                      width="16" height="16" viewBox="0 0 24 24"
+                      fill="none" stroke="currentColor" strokeWidth="2"
+                    >
+                      <polyline points="6 9 12 15 18 9"/>
+                    </svg>
+                  </button>
+
+                  {openSections[section.id] && (
+                    <div className="hs-items">
+                      {section.content.map((item, idx) => {
+                        const key = `${section.id}-${idx}`;
+                        return (
+                          <div key={key} className="hs-item">
+                            <button
+                              className={`hs-item-btn${openItems[key] ? ' hs-item-btn--open' : ''}`}
+                              onClick={() => toggleItem(key)}
+                            >
+                              <svg className="hs-item-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <circle cx="12" cy="12" r="10"/>
+                                <line x1="12" y1="8" x2="12" y2="12"/>
+                                <line x1="12" y1="16" x2="12.01" y2="16"/>
+                              </svg>
+                              <span className="hs-item-q">{item.question}</span>
+                              <svg
+                                className={`hs-item-chevron${openItems[key] ? ' hs-item-chevron--up' : ''}`}
+                                width="13" height="13" viewBox="0 0 24 24"
+                                fill="none" stroke="currentColor" strokeWidth="2"
+                              >
+                                <polyline points="6 9 12 15 18 9"/>
+                              </svg>
+                            </button>
+                            {openItems[key] && (
+                              <div className="hs-item-answer">{item.answer}</div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="hs-quick-wrap">
+            <h2 className="hs-quick-title">Quick Navigation</h2>
+            <div className="hs-quick-grid">
+              {[
+                {
+                  label: 'Home',
+                  path: '/home',
+                  icon: (
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                      <polyline points="9 22 9 12 15 12 15 22"/>
+                    </svg>
+                  )
+                },
+                {
+                  label: 'Reports',
+                  path: '/reports',
+                  icon: (
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <line x1="18" y1="20" x2="18" y2="10"/>
+                      <line x1="12" y1="20" x2="12" y2="4"/>
+                      <line x1="6" y1="20" x2="6" y2="14"/>
+                    </svg>
+                  )
+                },
+                {
+                  label: 'New Recommendation',
+                  path: '/audit-entry',
+                  icon: (
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                      <polyline points="14 2 14 8 20 8"/>
+                      <line x1="12" y1="18" x2="12" y2="12"/>
+                      <line x1="9" y1="15" x2="15" y2="15"/>
+                    </svg>
+                  )
+                },
+                {
+                  label: 'Settings',
+                  path: '/settings',
+                  icon: (
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <circle cx="12" cy="12" r="3"/>
+                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+                    </svg>
+                  )
+                }
+              ].map(({ label, path, icon }) => (
+                <button key={label} className="hs-quick-card" onClick={() => navigate(path)}>
+                  <span className="hs-quick-icon">{icon}</span>
+                  <span className="hs-quick-label">{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="hs-contact-wrap">
+            <div className="hs-contact-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
+                <polyline points="22 6 12 13 2 6"/>
+              </svg>
+            </div>
+            <div className="hs-contact-text">
+              <p className="hs-contact-label">Need more help? Contact support</p>
+              <p className="hs-contact-value">support@rra.gov.rw</p>
+            </div>
+          </div>
+        </main>
+
+        <footer className="hs-footer">
+          <p>&copy; 2026 Rwanda Revenue Authority — Internal Audit and Integrity Department</p>
+        </footer>
+      </div>
     </Navbar>
   );
 };
 
 export default HelpSupport;
-

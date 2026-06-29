@@ -569,12 +569,17 @@ const Home = () => {
               {/* Hero — title above the grid, stats left / chart right aligned */}
               <div className="hero-title-section" style={{ padding: '1.5rem 2rem 0' }}>
                 <h1 className="hero-main-title">
-                  {isAdmin ? 'AUDIT RECOMMENDATION' : 'DEPARTMENT DASHBOARD'}
+                  {isAdmin ? 'AUDIT RECOMMENDATION' : isAuditor(userRole) ? 'AUDITOR DASHBOARD' : 'DEPARTMENT DASHBOARD'}
                 </h1>
                 <p className="hero-subtitle">
-                  {isAdmin ? 'Tracking System (ARTS)' : 'Audit Recommendation Tracking'}
+                  {isAdmin ? 'Tracking System (ARTS)' : isAuditor(userRole) ? 'Recommendation Tracking System' : 'Audit Recommendation Tracking'}
                 </p>
-                {!isAdmin && (
+                {!isAdmin && isAuditor(userRole) && (
+                  <p className="hero-description">
+                    Validate department evidence, manage audit findings, and track implementation across all recommendations.
+                  </p>
+                )}
+                {!isAdmin && !isAuditor(userRole) && (
                   <p className="hero-description">
                     Track and manage audit recommendations for <strong>{userDepartment || 'your department'}</strong>.
                     Monitor implementation status and ensure timely compliance.
