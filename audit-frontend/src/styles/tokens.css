@@ -109,3 +109,26 @@
   --text-xl: 1.5rem;
   --text-2xl: 1.875rem;
 }
+
+/* ── Dark mode overrides ── */
+[data-theme="dark"] {
+  --color-bg: #111827;
+  --color-surface: #1f2937;
+  --color-surface-alt: #243040;
+  --color-border: #374151;
+  --color-border-strong: #4b5563;
+  --color-text: #f9fafb;
+  --color-text-secondary: #d1d5db;
+  --color-text-muted: #9ca3af;
+  --color-heading: #f3f4f6;
+
+  --shadow-1: 0 1px 2px rgba(0,0,0,.3), 0 1px 3px rgba(0,0,0,.4);
+  --shadow-2: 0 2px 8px rgba(0,0,0,.35);
+  --shadow-3: 0 8px 24px rgba(0,0,0,.5);
+
+  --success-bg: #052e16;
+  --warning-bg: #1c1108;
+  --danger-bg:  #1f0707;
+  --info-bg:    #0c1a2e;
+  --neutral-status-bg: #1e293b;
+}

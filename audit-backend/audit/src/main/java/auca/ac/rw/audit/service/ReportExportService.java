@@ -224,8 +224,9 @@ public class ReportExportService {
             secSt.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
             XSSFFont hdrFont = wb.createFont(); hdrFont.setBold(true);
+            hdrFont.setColor(new XSSFColor(new byte[]{(byte) 255, (byte) 255, (byte) 255}, null));
             XSSFCellStyle hdrSt = wb.createCellStyle(); hdrSt.setFont(hdrFont);
-            hdrSt.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 214, (byte) 222, (byte) 240}, null));
+            hdrSt.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 255, (byte) 192, (byte) 0}, null));
             hdrSt.setFillPattern(FillPatternType.SOLID_FOREGROUND);
             hdrSt.setBorderTop(BorderStyle.THIN);    hdrSt.setBorderBottom(BorderStyle.THIN);
             hdrSt.setBorderLeft(BorderStyle.THIN);   hdrSt.setBorderRight(BorderStyle.THIN);
@@ -252,6 +253,20 @@ public class ReportExportService {
             redSt.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 255, (byte) 235, (byte) 238}, null));
             redSt.setFillPattern(FillPatternType.SOLID_FOREGROUND);
             redSt.setFont(redFont);
+
+            XSSFCellStyle greenSt = wb.createCellStyle();
+            greenSt.setWrapText(true); greenSt.setVerticalAlignment(VerticalAlignment.TOP);
+            greenSt.setBorderTop(BorderStyle.THIN);  greenSt.setBorderBottom(BorderStyle.THIN);
+            greenSt.setBorderLeft(BorderStyle.THIN); greenSt.setBorderRight(BorderStyle.THIN);
+            greenSt.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 220, (byte) 252, (byte) 231}, null));
+            greenSt.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+
+            XSSFCellStyle yellowSt = wb.createCellStyle();
+            yellowSt.setWrapText(true); yellowSt.setVerticalAlignment(VerticalAlignment.TOP);
+            yellowSt.setBorderTop(BorderStyle.THIN); yellowSt.setBorderBottom(BorderStyle.THIN);
+            yellowSt.setBorderLeft(BorderStyle.THIN);yellowSt.setBorderRight(BorderStyle.THIN);
+            yellowSt.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 254, (byte) 243, (byte) 199}, null));
+            yellowSt.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
             XSSFFont kpiFont = wb.createFont(); kpiFont.setBold(true); kpiFont.setFontHeightInPoints((short) 16);
             XSSFCellStyle kpiSt = wb.createCellStyle(); kpiSt.setFont(kpiFont);
@@ -360,7 +375,12 @@ public class ReportExportService {
             for (AuditRecommendationResponse rec : recommendations) {
                 Row row = sheet.createRow(rowIdx++); row.setHeightInPoints(22);
                 boolean red = hasRedFlag(rec);
-                XSSFCellStyle rs = red ? redSt : (alternate ? altSt : dataSt);
+                String valStatus = nullToEmpty(rec.getValidationStatus());
+                XSSFCellStyle rs;
+                if (red) rs = redSt;
+                else if (valStatus.contains("FULLY_IMPLEMENTED")) rs = greenSt;
+                else if (valStatus.contains("PARTIALLY_IMPLEMENTED")) rs = yellowSt;
+                else rs = alternate ? altSt : dataSt;
                 alternate = !alternate;
 
                 int c = 0;
