@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import Login from './components/Login';
 import Home from './components/Home';
@@ -15,10 +16,16 @@ import DraftRecommendationsPage from './components/DraftRecommendationsPage';
 import AuditorValidation from './components/AuditorValidation';
 import Settings from './components/Settings';
 import Dashboard from './components/Dashboard';
+import MeetingRequestPage from './components/MeetingRequestPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import './App.css';
 
 function App() {
+  useEffect(() => {
+    const saved = localStorage.getItem('theme');
+    if (saved) document.documentElement.setAttribute('data-theme', saved);
+  }, []);
+
   return (
     <Router>
       <Routes>
@@ -157,6 +164,14 @@ function App() {
           element={
             <ProtectedRoute>
               <Dashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/meeting-requests"
+          element={
+            <ProtectedRoute>
+              <MeetingRequestPage />
             </ProtectedRoute>
           }
         />

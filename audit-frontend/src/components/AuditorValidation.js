@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { auditRecommendationService, departmentResponseService } from '../services/api';
+import { auditRecommendationService, departmentResponseService, userManagementService } from '../services/api';
 import EvidenceUpload from './EvidenceUpload';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
@@ -62,7 +62,10 @@ const AuditorValidation = () => {
       setError('');
       const data = await auditRecommendationService.getAllRecommendations();
       const filtered = (data || [])
-        .filter((r) => r.workflowStatus === 'SUBMITTED_FOR_VALIDATION')
+        .filter((r) =>
+          r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' ||
+          (r.workflowStatus === 'RETURNED_TO_AUDITOR' && r.dispatchedAt != null)
+        )
         .sort((a, b) => (b.id || 0) - (a.id || 0));
       setRecs(filtered);
       setValPage(1);
@@ -119,6 +122,30 @@ const AuditorValidation = () => {
     }
   };
 
+  const rePropose = async () => {
+    if (!comment.trim()) {
+      showToast({ type: 'warning', message: 'Comment required', subMessage: 'Add a note explaining the re-submission.' });
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await auditRecommendationService.updateWorkflowStatus(selected.id, {
+        workflowStatus: 'PROPOSED_TO_DIRECTOR',
+        comment,
+        validationAuditor: userEmail,
+      }, userEmail);
+      showToast({ type: 'success', message: 'Re-submitted to Director', subMessage: 'The director will give final validation.' });
+      setSelected(null);
+      fetchRecs();
+    } catch (e) {
+      showToast({ type: 'error', message: 'Failed to re-submit', subMessage: e.message });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const isReturnedByDirector = selected?.workflowStatus === 'RETURNED_TO_AUDITOR' && selected?.dispatchedAt != null;
+
   const trackLabel = trackForRole(userRole) === 'QMS' ? 'QMS' : 'Internal Audit';
 
   if (!userRole) {
@@ -145,6 +172,24 @@ const AuditorValidation = () => {
         </header>
 
         <main className="director-main">
+          {isReturnedByDirector && (
+            <section style={{ background: 'var(--warning-bg)', border: '1px solid var(--warning-border)', borderLeft: '4px solid var(--warning)', borderRadius: '10px', padding: '1rem 1.25rem', marginBottom: '1.25rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.4rem' }}>
+                <span style={{ fontSize: '1.1rem' }}>⚠</span>
+                <strong style={{ color: 'var(--warning-ink)', fontSize: '0.95rem' }}>Returned by Director — Re-validation Required</strong>
+              </div>
+              <p style={{ color: 'var(--warning-ink)', margin: 0, fontSize: '0.88rem' }}>
+                The director has reviewed and returned this recommendation. Please re-assess the evidence and re-submit to the director.
+              </p>
+              {selected.directorComment && (
+                <div style={{ marginTop: '0.75rem', padding: '0.7rem 1rem', background: 'var(--color-surface)', borderRadius: '7px', borderLeft: '3px solid var(--warning)' }}>
+                  <span style={{ fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--warning-ink)' }}>Director's Comment</span>
+                  <p style={{ margin: '0.3rem 0 0', color: 'var(--color-text)', fontSize: '0.88rem' }}>{selected.directorComment}</p>
+                </div>
+              )}
+            </section>
+          )}
+
           <section className="director-section">
             <h2>Finding</h2>
             <div className="info-grid">
@@ -183,11 +228,12 @@ const AuditorValidation = () => {
             <EvidenceUpload recommendationId={selected.id} readOnly={true} onUploadSuccess={() => {}} />
           </section>
 
-          {response && (
           <section className="director-section status-selection">
-            <h2>Your Validation (1st level)</h2>
+            <h2>{isReturnedByDirector ? 'Re-validate — Returned by Director' : 'Your Validation (1st level)'}</h2>
             <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.5rem' }}>
-              Assess the implementation based on the response and evidence, then approve (sends to the director for final validation) or return to the department.
+              {isReturnedByDirector
+                ? 'Re-assess the implementation status and add a comment, then re-submit to the director for final validation.'
+                : 'Assess the implementation based on the response and evidence, then approve (sends to the director for final validation) or return to the department.'}
             </p>
 
             <div className="validation-options">
@@ -208,23 +254,30 @@ const AuditorValidation = () => {
 
             <div className="comment-field" style={{ marginTop: '1.5rem' }}>
               <label htmlFor="auditorComment">Comment <span style={{ color: 'var(--danger)' }}>*</span></label>
-              <textarea id="auditorComment" value={comment} onChange={(e) => setComment(e.target.value)} className="comment-textarea" rows="4" placeholder="Explain your assessment / what the department must fix…" />
+              <textarea id="auditorComment" value={comment} onChange={(e) => setComment(e.target.value)} className="comment-textarea" rows="4" placeholder={isReturnedByDirector ? 'Explain your updated assessment…' : 'Explain your assessment / what the department must fix…'} />
             </div>
 
             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
-              <button className="btn-submit" onClick={() => submit(true)} disabled={submitting || !implStatus || !comment.trim() || !response}>
-                {submitting ? 'Submitting…' : 'Approve & Send to Director'}
-              </button>
-              <button
-                onClick={() => submit(false)}
-                disabled={submitting || !comment.trim() || !response}
-                style={{ padding: '0.85rem 1.5rem', borderRadius: '8px', border: '2px solid var(--danger)', background: 'var(--color-surface)', color: 'var(--danger)', fontWeight: 700, cursor: 'pointer' }}
-              >
-                {submitting ? '…' : 'Return to Department'}
-              </button>
+              {isReturnedByDirector ? (
+                <button className="btn-submit" onClick={rePropose} disabled={submitting || !implStatus || !comment.trim()}>
+                  {submitting ? 'Submitting…' : 'Re-submit to Director'}
+                </button>
+              ) : (
+                <>
+                  <button className="btn-submit" onClick={() => submit(true)} disabled={submitting || !implStatus || !comment.trim() || !response}>
+                    {submitting ? 'Submitting…' : 'Approve & Send to Director'}
+                  </button>
+                  <button
+                    onClick={() => submit(false)}
+                    disabled={submitting || !comment.trim() || !response}
+                    style={{ padding: '0.85rem 1.5rem', borderRadius: '8px', border: '2px solid var(--danger)', background: 'var(--color-surface)', color: 'var(--danger)', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    {submitting ? '…' : 'Return to Department'}
+                  </button>
+                </>
+              )}
             </div>
           </section>
-          )}
         </main>
       </div>
     );
@@ -289,7 +342,16 @@ const AuditorValidation = () => {
                         <td>{rec.recommendationType}</td>
                         <td>{rec.responsibleDepartment}</td>
                         <td>{rec.deadline ? new Date(rec.deadline).toLocaleDateString() : 'N/A'}</td>
-                        <td><button className="btn-review" onClick={() => openRec(rec)}>Review &amp; Validate</button></td>
+                        <td>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', alignItems: 'flex-start' }}>
+                            {rec.workflowStatus === 'RETURNED_TO_AUDITOR' && (
+                              <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--warning-ink)', background: 'var(--warning-bg)', border: '1px solid var(--warning-border)', borderRadius: '20px', padding: '2px 8px', whiteSpace: 'nowrap' }}>
+                                Returned by Director
+                              </span>
+                            )}
+                            <button className="btn-review" onClick={() => openRec(rec)}>Review &amp; Validate</button>
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
