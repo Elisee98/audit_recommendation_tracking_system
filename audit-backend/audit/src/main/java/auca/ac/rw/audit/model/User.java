@@ -44,6 +44,9 @@ public class User implements UserDetails {
     @Column(name = "is_temp_password")
     private Boolean isTempPassword = false;
 
+    @Column(name = "otp_enabled")
+    private Boolean otpEnabled = true;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
