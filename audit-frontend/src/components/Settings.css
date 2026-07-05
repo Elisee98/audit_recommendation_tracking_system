@@ -323,6 +323,67 @@
   background: var(--color-surface-alt);
 }
 
+/* ── OTP toggle switch ── */
+.sett-otp-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  background: var(--color-border);
+  border: none;
+  border-radius: 999px;
+  padding: 4px 12px 4px 5px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+  min-width: 72px;
+  position: relative;
+}
+.sett-otp-toggle--on {
+  background: var(--color-primary);
+}
+.sett-otp-toggle:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.sett-otp-knob {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0,0,0,.25);
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+.sett-otp-toggle--on .sett-otp-knob {
+  transform: translateX(2px);
+}
+.sett-otp-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #fff;
+  min-width: 20px;
+  text-align: center;
+  mix-blend-mode: normal;
+}
+.sett-otp-toggle:not(.sett-otp-toggle--on) .sett-otp-label {
+  color: var(--color-text-secondary);
+}
+
+/* ── Security warning banner ── */
+.sett-security-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  background: var(--warning-bg, #fef9c3);
+  border: 1px solid var(--warning-border, #fde047);
+  border-radius: 8px;
+  font-size: 0.82rem;
+  color: var(--warning-ink, #713f12);
+  line-height: 1.5;
+}
+
 /* ── Footer ── */
 .sett-footer {
   text-align: center;

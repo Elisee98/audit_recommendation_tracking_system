@@ -110,6 +110,24 @@ export const authService = {
 
     return await response.json();
   },
+
+  async getOtpPreference() {
+    const response = await fetch(`${API_BASE_URL}/auth/otp-preference`, {
+      headers: getHeaders(false),
+    });
+    if (!response.ok) throw new Error('Failed to load OTP preference');
+    return await response.json();
+  },
+
+  async setOtpPreference(enabled) {
+    const response = await fetch(`${API_BASE_URL}/auth/otp-preference`, {
+      method: 'PATCH',
+      headers: getHeaders(),
+      body: JSON.stringify({ otpEnabled: enabled }),
+    });
+    if (!response.ok) throw new Error('Failed to update OTP preference');
+    return await response.json();
+  },
 };
 
 export const dashboardService = {
