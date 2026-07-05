@@ -280,6 +280,37 @@
   }
 }
 
+/* Password show/hide toggle */
+.eye-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--color-text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.eye-btn:hover {
+  color: var(--color-text);
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.eye-btn svg {
+  width: 18px;
+  height: 18px;
+  pointer-events: none;
+}
+
 /* OTP verification screen overrides */
 .otp-logo {
   width: 80px;
