@@ -80,9 +80,6 @@ const AuditorSentEvidencePage = () => {
 
         <section className="dep-evidence-intro">
           <h2>All department submissions</h2>
-          <p className="dep-evidence-hint" style={{ marginBottom: '0.75rem' }}>
-            Includes evidence that is still pending (unlinked) and evidence already linked to a recommendation.
-          </p>
           <div className="dep-evidence-field" style={{ marginBottom: 0 }}>
             <label htmlFor="deptFilter">Filter by department (optional)</label>
             <input

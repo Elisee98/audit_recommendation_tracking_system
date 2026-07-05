@@ -473,10 +473,6 @@ const Reports = () => {
             {userRole && canUploadRecommendations(userRole) && !canSubmitDepartmentEvidence(userRole) && (
               <section className="reports-standalone-inbox-section">
                 <h2 className="section-title">Department evidence (awaiting recommendation)</h2>
-                <p className="reports-inbox-hint">
-                  Evidence submitted by departments before a formal recommendation exists. Use <strong>Create recommendation</strong>{' '}
-                  to open Audit Entry with this evidence linked, or open the same flow from your notification bell.
-                </p>
                 {loadingStandaloneInbox && <p className="reports-inbox-hint">Loading…</p>}
                 {!loadingStandaloneInbox && standaloneInbox.length === 0 && (
                   <p className="reports-inbox-hint">No pending department evidence.</p>
@@ -534,10 +530,6 @@ const Reports = () => {
                   <h2 className="section-title" style={{ color: 'var(--warning-ink)' }}>
                     Rework required ({returnedRecs.length})
                   </h2>
-                  <p className="reports-inbox-hint">
-                    The director returned the following recommendation{returnedRecs.length !== 1 ? 's' : ''} to you for rework.
-                    Open each one, revise as needed, and resubmit for validation.
-                  </p>
                   <div className="reports-inbox-table-wrap">
                     <table className="reports-inbox-table">
                       <thead>
