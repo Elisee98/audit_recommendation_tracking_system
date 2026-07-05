@@ -272,31 +272,6 @@ const DepartmentEvidencePage = () => {
         </header>
 
       <main className="dep-evidence-main">
-        <section className="dep-evidence-intro">
-          <h2>How this works</h2>
-          <ol>
-            <li>
-              {editingId ? (
-                <>Update the <strong>detail description</strong> and <strong>comment</strong> for this evidence item.</>
-              ) : (
-                <>
-                  Pick the <strong>recommendation that was dispatched to your department</strong>, then provide your{' '}
-                  <strong>implementation activities</strong>, <strong>who carried out the work</strong>, a{' '}
-                  <strong>detail description</strong>, a <strong>comment</strong>, and optionally an <strong>evidence file</strong>.
-                </>
-              )}
-            </li>
-            <li>
-              On submit, your response goes to the <strong>responsible auditor</strong> for validation. They either{' '}
-              <strong>forward it to the director</strong> for final validation or <strong>return it</strong> to you to revise.
-            </li>
-            <li>
-              You can only submit evidence for recommendations that have been <strong>assigned to your department</strong>.
-              Track status and history any time in <strong>Reports</strong>.
-            </li>
-          </ol>
-        </section>
-
         {noDepartmentMsg}
 
         {userDepartment && loadingEditEvidence && editingId && (

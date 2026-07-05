@@ -105,10 +105,6 @@ const DraftRecommendationsPage = () => {
         {error && <div className="dep-evidence-banner dep-evidence-banner-error">{error}</div>}
 
         <section className="dep-evidence-intro">
-          <p className="dep-evidence-hint" style={{ marginBottom: '1rem' }}>
-            Open any row to continue editing. When you are ready, use <strong>Submit</strong> on the Audit Entry form to send the
-            recommendation for validation.
-          </p>
           <button type="button" className="dep-evidence-btn-primary" onClick={load} disabled={loading}>
             {loading ? 'Refreshing…' : 'Refresh'}
           </button>
