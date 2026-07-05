@@ -145,6 +145,7 @@ public class EmailService {
     }
 
     /** OTP login verification email. */
+    @Async
     public void sendOtpEmail(String to, String otp) {
         try {
             String html = wrapHtml(
