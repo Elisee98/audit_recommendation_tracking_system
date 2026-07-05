@@ -51,6 +51,18 @@ const IconBuilding = () => (
   </svg>
 );
 
+const IconEye = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path fill="currentColor" d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5C21.27 7.61 17 4.5 12 4.5ZM12 17a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z" />
+  </svg>
+);
+
+const IconEyeOff = () => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path fill="currentColor" d="M12 7a5 5 0 0 1 5 5c0 .64-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75C21.27 7.11 17 4 12 4c-1.27 0-2.49.2-3.64.57l2.17 2.17C11.12 6.63 11.55 7 12 7ZM2 4.27l2.28 2.28.46.46A11.8 11.8 0 0 0 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27ZM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65a3 3 0 0 0 3 3c.22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53a5 5 0 0 1-5-5c0-.79.2-1.53.53-2.2Zm4.31-.78 3.15 3.15.02-.16a3 3 0 0 0-3-3l-.17.01Z" />
+  </svg>
+);
+
 function Login() {
   const navigate = useNavigate();
   const { toasts, showToast, removeToast } = useToast();
@@ -72,6 +84,10 @@ function Login() {
   const [success, setSuccess] = useState('');
   const [userIdError, setUserIdError] = useState('');
   const [emailError, setEmailError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [confirmPasswordError, setConfirmPasswordError] = useState('');
 
   // Must start with alphanumeric, then allow letters/digits/underscore/hyphen
   const USER_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
@@ -160,6 +176,13 @@ function Login() {
           return;
         }
 
+        // Validate password confirmation
+        if (formData.password !== confirmPassword) {
+          setConfirmPasswordError('Passwords do not match');
+          setLoading(false);
+          return;
+        }
+
         response = await authService.signup({
           userId: formData.userId,
           email: formData.email,
@@ -173,6 +196,8 @@ function Login() {
         if (response.message && response.message.includes('Awaiting approval')) {
           setSuccess('Your signup request has been submitted and is pending approval.');
           setFormData({ userId: '', email: '', phone: '', password: '', department: '', requestedRole: '' });
+          setConfirmPassword('');
+          setConfirmPasswordError('');
           setLoading(false);
           return;
         }
@@ -228,6 +253,8 @@ function Login() {
         department: '',
         requestedRole: '',
       });
+      setConfirmPassword('');
+      setConfirmPasswordError('');
 
       // Redirect to home page
       setTimeout(() => {
@@ -475,7 +502,7 @@ function Login() {
               <IconLock />
             </span>
             <input
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               name="password"
               placeholder="Password*"
               value={formData.password}
@@ -483,8 +510,55 @@ function Login() {
               required
               disabled={loading}
               minLength={6}
+              style={{ paddingRight: '42px' }}
             />
+            <button
+              type="button"
+              className="eye-btn"
+              tabIndex={-1}
+              onClick={() => setShowPassword(v => !v)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+            >
+              {showPassword ? <IconEyeOff /> : <IconEye />}
+            </button>
           </label>
+
+          {isSignup && (
+            <div>
+              <label className="field">
+                <span className="icon">
+                  <IconLock />
+                </span>
+                <input
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  name="confirmPassword"
+                  placeholder="Confirm Password*"
+                  value={confirmPassword}
+                  onChange={e => {
+                    setConfirmPassword(e.target.value);
+                    setConfirmPasswordError(e.target.value && formData.password && e.target.value !== formData.password ? 'Passwords do not match' : '');
+                  }}
+                  required
+                  disabled={loading}
+                  style={{ paddingRight: '42px' }}
+                />
+                <button
+                  type="button"
+                  className="eye-btn"
+                  tabIndex={-1}
+                  onClick={() => setShowConfirmPassword(v => !v)}
+                  aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showConfirmPassword ? <IconEyeOff /> : <IconEye />}
+                </button>
+              </label>
+              {confirmPasswordError && (
+                <div style={{ color: '#dc2626', fontSize: '0.75rem', marginTop: '4px', paddingLeft: '4px' }}>
+                  {confirmPasswordError}
+                </div>
+              )}
+            </div>
+          )}
 
           {!isSignup && !isForgot && !isReset && (
             <div className="helper-row">
@@ -498,7 +572,7 @@ function Login() {
             </div>
           )}
 
-          <button type="submit" className="submit-btn" disabled={loading || !!userIdError || !!emailError}>
+          <button type="submit" className="submit-btn" disabled={loading || !!userIdError || !!emailError || !!confirmPasswordError}>
             {loading ? 'Processing...' : buttonText}
           </button>
         </form>
