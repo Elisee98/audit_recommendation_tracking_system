@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { authService } from '../services/api';
 import { getUserRole, getUserEmail, getUserDepartment } from '../utils/roleUtils';
@@ -25,6 +25,15 @@ const NAV_ITEMS = [
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
         <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+      </svg>
+    ),
+  },
+  {
+    id: 'security',
+    label: 'Security',
+    icon: (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
       </svg>
     ),
   },
@@ -58,12 +67,21 @@ const Settings = () => {
   const [theme, setTheme] = useState(
     () => document.documentElement.getAttribute('data-theme') || localStorage.getItem('theme') || 'light',
   );
+  const [otpEnabled, setOtpEnabled] = useState(true);
+  const [otpLoading, setOtpLoading] = useState(false);
 
   const refs = {
     profile:     useRef(null),
     password:    useRef(null),
+    security:    useRef(null),
     preferences: useRef(null),
   };
+
+  useEffect(() => {
+    authService.getOtpPreference()
+      .then(data => setOtpEnabled(data.otpEnabled))
+      .catch(() => {}); // silently keep default true
+  }, []);
 
   const scrollTo = (id) => {
     setActiveSection(id);
@@ -100,6 +118,26 @@ const Settings = () => {
     setTheme(t);
     localStorage.setItem('theme', t);
     document.documentElement.setAttribute('data-theme', t);
+  };
+
+  const handleOtpToggle = async () => {
+    const next = !otpEnabled;
+    setOtpLoading(true);
+    try {
+      await authService.setOtpPreference(next);
+      setOtpEnabled(next);
+      showToast({
+        type: 'success',
+        message: next ? 'OTP verification enabled' : 'OTP verification disabled',
+        subMessage: next
+          ? 'A verification code will be emailed on each login.'
+          : 'You will log in with just your password.',
+      });
+    } catch (err) {
+      showToast({ type: 'error', message: err.message || 'Failed to update setting.' });
+    } finally {
+      setOtpLoading(false);
+    }
   };
 
   return (
@@ -233,6 +271,48 @@ const Settings = () => {
                 </button>
               </div>
             </form>
+          </section>
+
+          {/* ─ Security ─ */}
+          <section ref={refs.security} id="security" className="sett-card">
+            <div className="sett-card-head">
+              <h2 className="sett-card-title">Security</h2>
+              <p className="sett-card-sub">Manage how you verify your identity when logging in</p>
+            </div>
+            <hr className="sett-divider" />
+
+            <div className="sett-pref-row">
+              <div className="sett-pref-info">
+                <p className="sett-pref-label">Two-factor login (OTP)</p>
+                <p className="sett-pref-desc">
+                  {otpEnabled
+                    ? 'A 6-digit code is emailed to you on every login.'
+                    : 'Disabled — you log in with your password only.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                className={`sett-otp-toggle${otpEnabled ? ' sett-otp-toggle--on' : ''}`}
+                onClick={handleOtpToggle}
+                disabled={otpLoading}
+                aria-pressed={otpEnabled}
+              >
+                <span className="sett-otp-knob" />
+                <span className="sett-otp-label">
+                  {otpLoading ? '…' : otpEnabled ? 'On' : 'Off'}
+                </span>
+              </button>
+            </div>
+
+            {!otpEnabled && (
+              <div className="sett-security-warn">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+                  <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                  <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+                </svg>
+                Without OTP, anyone who knows your password can access your account. Make sure your password is strong.
+              </div>
+            )}
           </section>
 
           {/* ─ Preferences ─ */}

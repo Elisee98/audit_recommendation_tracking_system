@@ -14,6 +14,8 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
@@ -83,6 +85,29 @@ public class AuthController {
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                     .body(new ErrorResponse(e.getMessage()));
+        }
+    }
+
+    @GetMapping("/otp-preference")
+    public ResponseEntity<?> getOtpPreference(@RequestHeader("X-User-Email") String email) {
+        try {
+            boolean enabled = authService.getOtpPreference(email);
+            return ResponseEntity.ok(Map.of("otpEnabled", enabled));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponse(e.getMessage()));
+        }
+    }
+
+    @PatchMapping("/otp-preference")
+    public ResponseEntity<?> setOtpPreference(
+            @RequestHeader("X-User-Email") String email,
+            @RequestBody Map<String, Boolean> body) {
+        try {
+            boolean enabled = Boolean.TRUE.equals(body.get("otpEnabled"));
+            authService.setOtpPreference(email, enabled);
+            return ResponseEntity.ok(Map.of("otpEnabled", enabled));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponse(e.getMessage()));
         }
     }
 

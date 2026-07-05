@@ -86,6 +86,12 @@ public class AuthService {
             throw new RuntimeException("Invalid email/userId or password");
         }
 
+        // If user opted out of OTP, log in directly
+        if (Boolean.FALSE.equals(user.getOtpEnabled())) {
+            return new AuthResponse(user.getId(), user.getUserId(), user.getEmail(), user.getPhone(),
+                    user.getDepartment(), user.getRole(), "Login successful", user.getIsTempPassword());
+        }
+
         // Credentials verified — send OTP and wait for second factor
         otpService.sendLoginOtp(user.getEmail());
         return new AuthResponse(null, null, user.getEmail(), null, null, null, "OTP_SENT", false);
@@ -148,6 +154,20 @@ public class AuthService {
             sb.append(chars.charAt(random.nextInt(chars.length())));
         }
         return sb.toString();
+    }
+
+    public boolean getOtpPreference(String email) {
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        return !Boolean.FALSE.equals(user.getOtpEnabled()); // default true if null
+    }
+
+    @Transactional
+    public void setOtpPreference(String email, boolean enabled) {
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        user.setOtpEnabled(enabled);
+        userRepository.save(user);
     }
 }
 
