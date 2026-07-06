@@ -1,18 +1,17 @@
 const API_BASE_URL = 'http://localhost:8080/api';
 
-// Helper function to get headers with user email
+// Returns Authorization: Bearer <token> from localStorage
+const getAuthHeader = () => {
+  const token = localStorage.getItem('jwtToken');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+// Helper function to get headers — uses JWT, not the bare email header
 const getHeaders = (includeBody = true) => {
-  const userEmail = localStorage.getItem('userEmail');
-  const headers = {};
-  
+  const headers = { ...getAuthHeader() };
   if (includeBody) {
     headers['Content-Type'] = 'application/json';
   }
-  
-  if (userEmail) {
-    headers['X-User-Email'] = userEmail;
-  }
-  
   return headers;
 };
 
@@ -212,11 +211,8 @@ export const auditRecommendationService = {
     return await response.json();
   },
 
-  async getRecommendationById(id, userEmail) {
+  async getRecommendationById(id) {
     const headers = getHeaders();
-    if (userEmail) {
-      headers['X-User-Email'] = userEmail;
-    }
     const response = await fetch(`${API_BASE_URL}/audit-recommendations/${id}`, {
       method: 'GET',
       headers: headers,
@@ -244,11 +240,8 @@ export const auditRecommendationService = {
     return await response.json();
   },
 
-  async updateWorkflowStatus(id, workflowData, userEmail) {
+  async updateWorkflowStatus(id, workflowData) {
     const headers = getHeaders();
-    if (userEmail) {
-      headers['X-User-Email'] = userEmail;
-    }
     const response = await fetch(`${API_BASE_URL}/audit-recommendations/${id}/workflow`, {
       method: 'PUT',
       headers: headers,
@@ -509,7 +502,6 @@ export const evidenceService = {
   /** Department: submit evidence before a recommendation exists
    *  @param track  'IA' | 'QMS' — routes notification to the correct audit team */
   async uploadStandaloneDepartmentEvidence(file, implementationActivities, personCarriedOut, description, comment, track) {
-    const userEmail = localStorage.getItem('userEmail');
     const formData = new FormData();
     if (file) {
       formData.append('file', file);
@@ -523,8 +515,7 @@ export const evidenceService = {
     if (track) {
       formData.append('track', track);
     }
-    const headers = {};
-    if (userEmail) headers['X-User-Email'] = userEmail;
+    const headers = getAuthHeader();
     const response = await fetch(`${API_BASE_URL}/evidence/department/upload`, {
       method: 'POST',
       headers,
@@ -539,7 +530,6 @@ export const evidenceService = {
 
   /** Department: update own submission (pending = full update; linked = description/comment only on server). */
   async updateStandaloneDepartmentEvidence(id, file, implementationActivities, personCarriedOut, description, comment) {
-    const userEmail = localStorage.getItem('userEmail');
     const formData = new FormData();
     if (file) {
       formData.append('file', file);
@@ -550,8 +540,7 @@ export const evidenceService = {
     if (comment !== undefined && comment !== null) {
       formData.append('comment', comment);
     }
-    const headers = {};
-    if (userEmail) headers['X-User-Email'] = userEmail;
+    const headers = getAuthHeader();
     const response = await fetch(`${API_BASE_URL}/evidence/standalone/${id}`, {
       method: 'PUT',
       headers,
@@ -631,17 +620,13 @@ export const evidenceService = {
   },
 
   async uploadEvidence(recommendationId, file, description) {
-    const userEmail = localStorage.getItem('userEmail');
     const formData = new FormData();
     formData.append('file', file);
     if (description) {
       formData.append('description', description);
     }
 
-    const headers = {};
-    if (userEmail) {
-      headers['X-User-Email'] = userEmail;
-    }
+    const headers = getAuthHeader();
 
     const response = await fetch(`${API_BASE_URL}/evidence/${recommendationId}/upload`, {
       method: 'POST',
@@ -701,9 +686,7 @@ export const evidenceService = {
   // so we fetch the raw bytes and create a local blob URL instead.
   async downloadFile(evidenceId, fileName) {
     try {
-      const userEmail = localStorage.getItem('userEmail');
-      const headers = {};
-      if (userEmail) headers['X-User-Email'] = userEmail;
+      const headers = getAuthHeader();
 
       const response = await fetch(
         `${API_BASE_URL}/evidence/${evidenceId}/download`,
