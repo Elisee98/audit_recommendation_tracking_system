@@ -25,6 +25,9 @@ Thumbs.db
 *.swp
 *.swo
 
+# ── User uploads (runtime data, not source code) ──
+audit-backend/audit/uploads/
+
 # ── Backups (may contain database dumps) ──
 backups/
 

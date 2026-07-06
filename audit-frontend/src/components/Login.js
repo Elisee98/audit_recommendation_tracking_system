@@ -92,6 +92,7 @@ function Login() {
   // Must start with alphanumeric, then allow letters/digits/underscore/hyphen
   const USER_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
   const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 
   const departments = [
     'Commissioner General Office (CG Office)',
@@ -152,6 +153,13 @@ function Login() {
         setEmailError('Please enter a valid email address');
       } else {
         setEmailError('');
+      }
+    }
+    if (name === 'password' && isSignup) {
+      if (value && !PASSWORD_PATTERN.test(value)) {
+        setConfirmPasswordError('Password must be 8+ characters with an uppercase letter, a lowercase letter, and a number');
+      } else if (!value || PASSWORD_PATTERN.test(value)) {
+        setConfirmPasswordError('');
       }
     }
   };
@@ -224,6 +232,9 @@ function Login() {
       }
 
       // Store user information in localStorage
+      if (response.token) {
+        localStorage.setItem('jwtToken', response.token);
+      }
       if (response.email) {
         localStorage.setItem('userEmail', response.email);
       }
