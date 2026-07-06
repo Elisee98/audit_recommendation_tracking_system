@@ -6,6 +6,7 @@ import auca.ac.rw.audit.dto.LoginRequest;
 import auca.ac.rw.audit.dto.OtpVerifyRequest;
 import auca.ac.rw.audit.dto.ResetPasswordRequest;
 import auca.ac.rw.audit.dto.SignupRequest;
+import auca.ac.rw.audit.security.JwtUtil;
 import auca.ac.rw.audit.service.AuthService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -19,9 +20,9 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/auth")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class AuthController {
     private final AuthService authService;
+    private final JwtUtil jwtUtil;
 
     @PostMapping("/signup")
     public ResponseEntity<?> signup(@Valid @RequestBody SignupRequest request) {
@@ -36,7 +37,6 @@ public class AuthController {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<?> handleValidationErrors(MethodArgumentNotValidException ex) {
-        // Return the first validation error message in a clean format
         String message = ex.getBindingResult().getFieldErrors().stream()
                 .findFirst()
                 .map(fe -> fe.getDefaultMessage())
@@ -48,6 +48,7 @@ public class AuthController {
     public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
         try {
             AuthResponse response = authService.login(request);
+            attachToken(response);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -59,6 +60,7 @@ public class AuthController {
     public ResponseEntity<?> verifyOtp(@RequestBody OtpVerifyRequest request) {
         try {
             AuthResponse response = authService.verifyLoginOtp(request.getEmail(), request.getOtp());
+            attachToken(response);
             return ResponseEntity.ok(response);
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
@@ -80,7 +82,7 @@ public class AuthController {
     @PostMapping("/forgot-password")
     public ResponseEntity<?> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
         try {
-            String tempPassword = authService.forgotPassword(request.getEmail());
+            authService.forgotPassword(request.getEmail());
             return ResponseEntity.ok(new SuccessResponse("Temporary password sent to your email"));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)
@@ -122,36 +124,25 @@ public class AuthController {
         }
     }
 
+    /** Attaches a JWT token to the response when authentication succeeds (not OTP_SENT). */
+    private void attachToken(AuthResponse response) {
+        if (response.getEmail() != null && !"OTP_SENT".equals(response.getMessage())) {
+            String role = response.getRole() != null ? response.getRole().name() : "";
+            response.setToken(jwtUtil.generateToken(response.getEmail(), role));
+        }
+    }
+
     private static class SuccessResponse {
         private String message;
-
-        public SuccessResponse(String message) {
-            this.message = message;
-        }
-
-        public String getMessage() {
-            return message;
-        }
-
-        public void setMessage(String message) {
-            this.message = message;
-        }
+        public SuccessResponse(String message) { this.message = message; }
+        public String getMessage() { return message; }
+        public void setMessage(String message) { this.message = message; }
     }
 
     private static class ErrorResponse {
         private String message;
-
-        public ErrorResponse(String message) {
-            this.message = message;
-        }
-
-        public String getMessage() {
-            return message;
-        }
-
-        public void setMessage(String message) {
-            this.message = message;
-        }
+        public ErrorResponse(String message) { this.message = message; }
+        public String getMessage() { return message; }
+        public void setMessage(String message) { this.message = message; }
     }
 }
-

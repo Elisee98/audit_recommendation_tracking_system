@@ -19,6 +19,10 @@ const Navbar = ({ children, activePage }) => {
 
   return (
     <div className="home-container-with-sidebar">
+      {/* Mobile overlay — closes sidebar when clicked */}
+      {!sidebarHidden && (
+        <div className="sidebar-overlay" onClick={() => setSidebarHidden(true)} aria-hidden="true" />
+      )}
       {/* ── Sidebar ── */}
       <aside className={`home-sidebar${sidebarHidden ? ' hidden' : ''}`}>
         <div className="sidebar-header">

@@ -22,7 +22,6 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/backups")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class BackupController {
     private final BackupService backupService;
     private final UserRepository userRepository;

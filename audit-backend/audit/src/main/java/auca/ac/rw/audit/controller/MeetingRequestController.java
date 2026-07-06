@@ -13,7 +13,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/meeting-requests")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class MeetingRequestController {
     private final MeetingRequestService meetingRequestService;
     

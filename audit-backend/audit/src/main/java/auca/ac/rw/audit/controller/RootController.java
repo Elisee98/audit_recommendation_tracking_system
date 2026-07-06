@@ -9,7 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
-@CrossOrigin(origins = "*")
 public class RootController {
 
     @GetMapping({"/", "/api"})

@@ -19,7 +19,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/audit-recommendations")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class AuditRecommendationController {
     private final AuditRecommendationService auditRecommendationService;
 

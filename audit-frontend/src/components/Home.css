@@ -2636,3 +2636,44 @@
   font-weight: 600;
 }
 
+/* ── Sidebar mobile overlay ───────────────────────────────────────────────── */
+.sidebar-overlay {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  /* Sidebar overlays content instead of pushing it */
+  .home-sidebar {
+    transition: transform 0.25s ease;
+  }
+
+  /* Content always full-width on mobile */
+  .home-content-wrapper {
+    margin-left: 0 !important;
+  }
+
+  /* Dim backdrop when sidebar is open */
+  .sidebar-overlay {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    z-index: 999;
+    animation: fadeIn 0.2s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; }
+    to   { opacity: 1; }
+  }
+
+  /* Floating hamburger — always visible on mobile */
+  .sidebar-show-btn {
+    display: flex !important;
+    top: 14px;
+    left: 14px;
+    width: 40px;
+    height: 40px;
+  }
+}
+

@@ -1,0 +1,71 @@
+stages:
+  - test
+  - build
+  - docker
+
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2"
+
+# ── Backend ──────────────────────────────────────────────────────────────────
+backend:test:
+  stage: test
+  image: eclipse-temurin:21-jdk-alpine
+  cache:
+    paths: [.m2/]
+  script:
+    - cd audit-backend/audit
+    - ./mvnw test -q
+  only: [main, merge_requests]
+
+backend:build:
+  stage: build
+  image: eclipse-temurin:21-jdk-alpine
+  cache:
+    paths: [.m2/]
+  script:
+    - cd audit-backend/audit
+    - ./mvnw package -DskipTests -q
+  artifacts:
+    paths: [audit-backend/audit/target/*.jar]
+    expire_in: 1 hour
+  only: [main]
+
+# ── Frontend ─────────────────────────────────────────────────────────────────
+frontend:test:
+  stage: test
+  image: node:20-alpine
+  cache:
+    paths: [audit-frontend/node_modules/]
+  script:
+    - cd audit-frontend
+    - npm ci --silent
+    - npm test -- --watchAll=false --passWithNoTests
+  only: [main, merge_requests]
+
+frontend:build:
+  stage: build
+  image: node:20-alpine
+  cache:
+    paths: [audit-frontend/node_modules/]
+  script:
+    - cd audit-frontend
+    - npm ci --silent
+    - npm run build
+  artifacts:
+    paths: [audit-frontend/build/]
+    expire_in: 1 hour
+  only: [main]
+
+# ── Docker images ─────────────────────────────────────────────────────────────
+docker:build:
+  stage: docker
+  image: docker:24
+  services:
+    - docker:24-dind
+  script:
+    - docker build -t $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA audit-backend/audit
+    - docker build -t $CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA audit-frontend
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - docker push $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA
+    - docker push $CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA
+  only: [main]

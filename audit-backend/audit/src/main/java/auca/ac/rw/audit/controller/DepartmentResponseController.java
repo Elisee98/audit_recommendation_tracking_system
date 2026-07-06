@@ -14,7 +14,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/department-responses")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class DepartmentResponseController {
     private final DepartmentResponseService responseService;
 

@@ -123,9 +123,11 @@ export const getDirectorTitle = (role) => {
  * @param {Function} navigateFn – react-router-dom's navigate() function
  */
 export const logout = (navigateFn) => {
+  localStorage.removeItem('jwtToken');
   localStorage.removeItem('userEmail');
   localStorage.removeItem('userRole');
   localStorage.removeItem('userDepartment');
+  localStorage.removeItem('userId');
   navigateFn('/login', { replace: true });
 };
 

@@ -22,7 +22,10 @@ public class SignupRequest {
     private String phone;
 
     @NotBlank(message = "Password is required")
-    @Size(min = 6, message = "Password must be at least 6 characters")
+    @Pattern(
+        regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{8,}$",
+        message = "Password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a number"
+    )
     private String password;
 
     private String department; // Optional - Department/Division/Unit
