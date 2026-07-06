@@ -19,7 +19,6 @@ import org.springframework.format.annotation.DateTimeFormat;
 @RequestMapping("/api/reports")
 @RequiredArgsConstructor
 @Slf4j
-@CrossOrigin(origins = "*")
 public class ReportExportController {
     private final ReportExportService reportExportService;
 

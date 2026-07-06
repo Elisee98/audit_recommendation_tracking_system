@@ -12,7 +12,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/reminders")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class ReminderController {
     private final ReminderService reminderService;
     

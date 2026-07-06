@@ -1,13 +1,11 @@
 package auca.ac.rw.audit.dto;
 
 import auca.ac.rw.audit.model.Role;
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Data
 @NoArgsConstructor
-@AllArgsConstructor
 public class AuthResponse {
     private Long id;
     private String userId;
@@ -17,5 +15,18 @@ public class AuthResponse {
     private Role role;
     private String message;
     private Boolean isTempPassword;
-}
+    private String token;
 
+    /** Backward-compatible constructor used by AuthService (no token — caller sets it). */
+    public AuthResponse(Long id, String userId, String email, String phone,
+                        String department, Role role, String message, Boolean isTempPassword) {
+        this.id = id;
+        this.userId = userId;
+        this.email = email;
+        this.phone = phone;
+        this.department = department;
+        this.role = role;
+        this.message = message;
+        this.isTempPassword = isTempPassword;
+    }
+}

@@ -27,7 +27,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/evidence")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class EvidenceController {
     private final EvidenceService evidenceService;
 

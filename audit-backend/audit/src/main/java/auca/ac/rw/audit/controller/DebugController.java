@@ -10,7 +10,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/debug")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class DebugController {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
