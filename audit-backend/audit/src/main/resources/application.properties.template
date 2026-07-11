@@ -1,5 +1,9 @@
 spring.application.name=audit-management-system
 
+# Active profiles: use "dev" to seed demo users on startup (EnsureDemoUsersRunner + DataInitializer).
+# Remove or set to "prod" in production — demo seeding will not run.
+spring.profiles.active=dev
+
 # Server Configuration
 server.port=8080
 
@@ -38,8 +42,8 @@ spring.mail.properties.mail.smtp.writetimeout=5000
 
 # File Upload Configuration
 spring.servlet.multipart.enabled=true
-spring.servlet.multipart.max-file-size=10MB
-spring.servlet.multipart.max-request-size=10MB
+spring.servlet.multipart.max-file-size=50MB
+spring.servlet.multipart.max-request-size=55MB
 spring.servlet.multipart.file-size-threshold=2KB
 
 # JWT Configuration

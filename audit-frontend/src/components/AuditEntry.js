@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { auditRecommendationService, evidenceService } from '../services/api';
-import { canCreateRecommendation, getUserRole, ROLES } from '../utils/roleUtils';
+import { canCreateRecommendation, getUserRole, ROLES, isDirector } from '../utils/roleUtils';
 import Toast, { useToast } from './Toast';
 import Navbar from './Navbar';
 import './AuditEntry.css';
@@ -14,8 +14,10 @@ const AuditEntry = () => {
   const appliedStandaloneFromUrl = useRef(false);
   const prevDeptRef = useRef('');
   const restoredRef = useRef(false);
+  const fileInputRef = useRef(null);
   const DRAFT_STORAGE_KEY = 'arts_new_audit_entry_v1';
 
+  const initRole = getUserRole();
   const [formData, setFormData] = useState({
     auditTeam: '',
     auditType: '',
@@ -36,7 +38,7 @@ const AuditEntry = () => {
     implementationStatus: 'Pending',
     implementationStatusJustification: '',
     auditorFollowUp: '',
-    recommendationType: 'IA',
+    recommendationType: (initRole === ROLES.QMS_AUDITOR || initRole === ROLES.TEAM_LEADER_QMS) ? 'QMS/IA' : 'IA',
     attachment: null,
     attachmentDescription: '',
   });
@@ -53,14 +55,12 @@ const AuditEntry = () => {
   }]);
 
   const departments = [
-    'Commissioner General Office (CG Office)',
     'Domestic Taxes Department (DTD)',
     'Customs Services Department (CSD)',
     'Finance Department (FIND)',
     'Information Technology & Digital Transformation Department (ITDTD)',
     'Legal Services and Board Affairs Department (LSBAD)',
     'Strategy and Risk Analysis Department (SRAD)',
-    'Internal audit and Integrity Department (IAID)',
     'Administration and Logistics Division (ALD)',
     'Human Resource (HR)',
     'Strategic Intelligence and Investigation Division (SIID)',
@@ -86,7 +86,7 @@ const AuditEntry = () => {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [loadingData, setLoadingData] = useState(isEditMode); // true while fetching existing rec
-  const [userRole, setUserRole] = useState(null);
+  const [userRole, setUserRole] = useState(() => getUserRole());
   const [previousImplementationStatus, setPreviousImplementationStatus] = useState('Pending');
   const [linkedEvidenceIds, setLinkedEvidenceIds] = useState([]);
   const [pendingStandaloneEvidence, setPendingStandaloneEvidence] = useState([]);
@@ -405,6 +405,9 @@ const AuditEntry = () => {
       newErrors.attachment = 'Final Audit Report is required';
     }
 
+    const hasAuditor = auditorFollowUpList.some((a) => a.value.trim() !== '');
+    if (!hasAuditor) newErrors.auditorFollowUp = 'At least one auditor responsible for follow-up is required';
+
     return newErrors;
   };
 
@@ -412,7 +415,8 @@ const AuditEntry = () => {
     e.preventDefault();
     setLoading(true);
 
-    const isSubmit = action === 'submit';
+    const isSubmit = action === 'submit' || action === 'submit-dispatch';
+    const isDispatch = action === 'submit-dispatch';
 
     // Basic validation
     const newErrors = validateRequiredFields(isSubmit);
@@ -433,6 +437,15 @@ const AuditEntry = () => {
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
       setLoading(false);
+      showToast({
+        type: 'error',
+        message: 'Please fill in all required fields',
+        subMessage: `${Object.keys(newErrors).length} field${Object.keys(newErrors).length > 1 ? 's are' : ' is'} missing or incomplete.`,
+      });
+      setTimeout(() => {
+        const first = document.querySelector('.error-message');
+        if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 80);
       return;
     }
 
@@ -508,6 +521,10 @@ const AuditEntry = () => {
       if (attachment && savedRecs.length > 0) {
         try {
           await evidenceService.uploadEvidence(savedRecs[0].id, attachment, attachmentDescription);
+          // Clear attachment state and reset the file input so subsequent saves
+          // don't re-upload the same file.
+          setFormData((prev) => ({ ...prev, attachment: null, attachmentDescription: '' }));
+          if (fileInputRef.current) fileInputRef.current.value = '';
         } catch (uploadErr) {
           console.error('File upload failed:', uploadErr);
           showToast({
@@ -521,14 +538,34 @@ const AuditEntry = () => {
       // Saved successfully — clear the refresh-recovery snapshot for new entries.
       if (!isEditMode) { try { sessionStorage.removeItem(DRAFT_STORAGE_KEY); } catch { /* ignore */ } }
 
-      const actionText = isSubmit ? 'submitted' : 'saved as draft';
-      const findingCount = findings.length;
+      // Directors can dispatch immediately after submission
+      if (isDispatch && savedRecs.length > 0) {
+        try {
+          await auditRecommendationService.dispatchToDepartment(savedRecs[0].id);
+        } catch (dispatchErr) {
+          showToast({
+            type: 'warning',
+            message: 'Recommendation submitted but dispatch failed',
+            subMessage: dispatchErr.message || 'You can dispatch it from the Director Review page.',
+          });
+        }
+      }
+
+      const recNumber = savedRecs.length > 0 ? savedRecs[0].recommendationNumber : '';
       showToast({
         type: 'success',
-        message: `Recommendation ${actionText} successfully!`,
-        subMessage: !isEditMode && savedRecs.length > 0
-          ? `${findingCount} finding${findingCount > 1 ? 's' : ''} saved under ${savedRecs[0].recommendationNumber}.`
-          : 'Your changes have been saved.'
+        message: isDispatch
+          ? 'Recommendation dispatched successfully!'
+          : isSubmit
+          ? 'Recommendation submitted successfully!'
+          : 'Draft saved successfully!',
+        subMessage: recNumber
+          ? isDispatch
+            ? `Recommendation ${recNumber} has been dispatched to the responsible department.`
+            : isSubmit
+            ? `Recommendation ${recNumber} has been sent to the director for review.`
+            : `Saved as draft — ${recNumber}. You can continue editing.`
+          : 'Your changes have been saved.',
       });
 
       if (isSubmit) {
@@ -885,15 +922,30 @@ const AuditEntry = () => {
 
               <div className="form-group full-width">
                 <label htmlFor="attachment">
-                  Final Audit Report <span className="required">*</span>
+                  Final Audit Report {!isEditMode && <span className="required">*</span>}
                 </label>
                 <input
+                  ref={fileInputRef}
                   type="file"
                   id="attachment"
                   name="attachment"
-                  onChange={(e) => setFormData(prev => ({ ...prev, attachment: e.target.files[0] }))}
+                  onChange={(e) => {
+                    const f = e.target.files[0];
+                    if (f && f.size > 50 * 1024 * 1024) {
+                      setErrors((prev) => ({ ...prev, attachment: 'File exceeds the 50 MB limit. Please compress or split the report.' }));
+                      e.target.value = '';
+                      return;
+                    }
+                    setErrors((prev) => ({ ...prev, attachment: '' }));
+                    setFormData((prev) => ({ ...prev, attachment: f }));
+                  }}
                   className={`file-input ${errors.attachment ? 'error' : ''}`}
                 />
+                {isEditMode && (
+                  <span className="field-hint" style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                    Leave blank to keep the existing report. Select a file only to replace it.
+                  </span>
+                )}
                 {errors.attachment && <span className="error-message">{errors.attachment}</span>}
               </div>
 
@@ -931,129 +983,6 @@ const AuditEntry = () => {
                   <span className="error-message">{errors.responsibleDepartment}</span>
                 )}
               </div>
-
-              {userRole && (canCreateRecommendation(userRole) || isEditMode) && formData.responsibleDepartment && (
-                <div className="form-group full-width">
-                  <label>Link department evidence submitted earlier (optional)</label>
-                  <p style={{ fontSize: '0.9rem', color: 'var(--color-text-muted)', margin: '0 0 0.5rem' }}>
-                    Departments can upload files before a recommendation exists. Select files to attach to this
-                    recommendation (same responsible department). When adding multiple findings in one save, links apply
-                    to the first finding only.
-                  </p>
-                  {loadingStandaloneEvidence && <span className="muted">Loading pending evidence…</span>}
-                  {!loadingStandaloneEvidence && pendingStandaloneEvidence.length === 0 && (
-                    <span className="muted">No unlinked evidence for this department.</span>
-                  )}
-                  {!loadingStandaloneEvidence &&
-                    pendingStandaloneEvidence.map((ev) => (
-                      <div
-                        key={ev.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'flex-start',
-                          gap: '0.5rem',
-                          marginBottom: '0.6rem',
-                          padding: '0.5rem 0.6rem',
-                          border: '1px solid var(--color-border)',
-                          borderRadius: '8px',
-                          background: linkedEvidenceIds.includes(ev.id) ? 'var(--color-surface-alt)' : 'var(--color-surface)',
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          style={{
-                            width: '16px',
-                            height: '16px',
-                            padding: 0,
-                            border: 'none',
-                            boxShadow: 'none',
-                            marginTop: '0.25rem',
-                            flexShrink: 0,
-                          }}
-                          checked={linkedEvidenceIds.includes(ev.id)}
-                          onChange={() => {
-                            setLinkedEvidenceIds((prev) =>
-                              prev.includes(ev.id) ? prev.filter((x) => x !== ev.id) : [...prev, ev.id]
-                            );
-                          }}
-                        />
-                        <div style={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-                          <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem', flexWrap: 'wrap' }}>
-                            <strong style={{ fontSize: '0.95rem', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
-                              {ev.fileName || 'Text only (no file)'}
-                            </strong>
-                            {ev.uploadedAt && (
-                              <span style={{ color: 'var(--color-text-muted)', fontSize: '0.85rem' }}>
-                                {new Date(ev.uploadedAt).toLocaleString()}
-                              </span>
-                            )}
-                          </div>
-
-                          <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.35rem', flexWrap: 'wrap' }}>
-                            {ev.fileName && (
-                              <>
-                                <button
-                                  type="button"
-                                  className="btn-secondary"
-                                  style={{ padding: '0.25rem 0.6rem', fontSize: '0.85rem' }}
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    evidenceService.openFile(ev.id);
-                                  }}
-                                >
-                                  Open
-                                </button>
-                                <button
-                                  type="button"
-                                  className="btn-secondary"
-                                  style={{ padding: '0.25rem 0.6rem', fontSize: '0.85rem' }}
-                                  onClick={(e) => {
-                                    e.preventDefault();
-                                    e.stopPropagation();
-                                    evidenceService.downloadFile(ev.id, ev.fileName);
-                                  }}
-                                >
-                                  Download
-                                </button>
-                              </>
-                            )}
-                          </div>
-
-                          {ev.implementationActivities && (
-                            <div style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', marginTop: '0.35rem', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
-                              <strong>Activities:</strong>{' '}
-                              {ev.implementationActivities.length > 240
-                                ? `${ev.implementationActivities.slice(0, 240)}…`
-                                : ev.implementationActivities}
-                            </div>
-                          )}
-                          {ev.personCarriedOut && (
-                            <div style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', marginTop: '0.15rem', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
-                              <strong>Person:</strong> {ev.personCarriedOut}
-                            </div>
-                          )}
-                          {ev.description && (
-                            <div style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', marginTop: '0.15rem', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
-                              <strong>Description:</strong>{' '}
-                              {ev.description.length > 240 ? `${ev.description.slice(0, 240)}…` : ev.description}
-                            </div>
-                          )}
-                          {ev.comment && (
-                            <div style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', marginTop: '0.15rem', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
-                              <strong>Comment:</strong> {ev.comment.length > 240 ? `${ev.comment.slice(0, 240)}…` : ev.comment}
-                            </div>
-                          )}
-                          {ev.uploadedBy && (
-                            <div style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)', marginTop: '0.2rem' }}>
-                              Submitted by: {ev.uploadedBy}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                </div>
-              )}
 
               <div className="form-group">
                 <label htmlFor="implementationStatus">Implementation Status</label>
@@ -1094,7 +1023,7 @@ const AuditEntry = () => {
 
               <div className="form-group full-width">
                 <div className="section-header" style={{ marginBottom: '0.5rem' }}>
-                  <label>Auditor(s) Responsible for Follow-up</label>
+                  <label>Auditor(s) Responsible for Follow-up <span className="required">*</span></label>
                   <button type="button" className="btn-add" onClick={() => addListItem(setAuditorFollowUpList)}>
                     + Add Auditor
                   </button>
@@ -1120,6 +1049,9 @@ const AuditEntry = () => {
                     )}
                   </div>
                 ))}
+                {errors.auditorFollowUp && (
+                  <span className="error-message">{errors.auditorFollowUp}</span>
+                )}
               </div>
             </div>
           </section>
@@ -1129,32 +1061,54 @@ const AuditEntry = () => {
             <button type="button" className="btn-cancel" onClick={() => navigate('/home')}>
               Cancel
             </button>
-            <button 
-              type="button" 
-              className="btn-secondary" 
+            <button
+              type="button"
+              className="btn-secondary"
               onClick={(e) => handleSubmit(e, 'save')}
               disabled={loading}
             >
               {loading ? 'Saving...' : 'Save Draft'}
             </button>
             {!isEditMode && (
-              <button 
-                type="button" 
-                className="btn-submit" 
+              <button
+                type="button"
+                className="btn-submit"
                 onClick={(e) => handleSubmit(e, 'submit')}
                 disabled={loading}
               >
                 {loading ? 'Submitting...' : 'Submit'}
               </button>
             )}
+            {!isEditMode && userRole && isDirector(userRole) && (
+              <button
+                type="button"
+                className="btn-submit"
+                onClick={(e) => handleSubmit(e, 'submit-dispatch')}
+                disabled={loading}
+                style={{ background: '#0e7a3e' }}
+              >
+                {loading ? 'Dispatching...' : 'Submit & Dispatch'}
+              </button>
+            )}
             {isEditMode && (
-              <button 
-                type="button" 
-                className="btn-submit" 
+              <button
+                type="button"
+                className="btn-submit"
                 onClick={(e) => handleSubmit(e, 'submit')}
                 disabled={loading}
               >
                 {loading ? 'Submitting...' : 'Submit for Validation'}
+              </button>
+            )}
+            {isEditMode && userRole && isDirector(userRole) && (
+              <button
+                type="button"
+                className="btn-submit"
+                onClick={(e) => handleSubmit(e, 'submit-dispatch')}
+                disabled={loading}
+                style={{ background: '#0e7a3e' }}
+              >
+                {loading ? 'Dispatching...' : 'Dispatch to Department'}
               </button>
             )}
           </div>

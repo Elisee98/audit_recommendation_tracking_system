@@ -81,14 +81,38 @@ const AuditorSentEvidencePage = () => {
         <section className="dep-evidence-intro">
           <h2>All department submissions</h2>
           <div className="dep-evidence-field" style={{ marginBottom: 0 }}>
-            <label htmlFor="deptFilter">Filter by department (optional)</label>
-            <input
+            <label htmlFor="deptFilter">Filter by department</label>
+            <select
               id="deptFilter"
-              type="text"
               value={departmentFilter}
               onChange={(e) => setDepartmentFilter(e.target.value)}
-              placeholder="Type exact department name…"
-            />
+              style={{ width: '100%' }}
+            >
+              <option value="">All departments</option>
+              <option>Commissioner General Office (CG Office)</option>
+              <option>Domestic Taxes Department (DTD)</option>
+              <option>Customs Services Department (CSD)</option>
+              <option>Finance Department (FIND)</option>
+              <option>Information Technology &amp; Digital Transformation Department (ITDTD)</option>
+              <option>Legal Services and Board Affairs Department (LSBAD)</option>
+              <option>Strategy and Risk Analysis Department (SRAD)</option>
+              <option>Internal audit and Integrity Department (IAID)</option>
+              <option>Administration and Logistics Division (ALD)</option>
+              <option>Human Resource (HR)</option>
+              <option>Strategic Intelligence and Investigation Division (SIID)</option>
+              <option>Taxpayer Service and Communication Division (TPS)</option>
+              <option>Taxpayer Audit Division (TAD)</option>
+              <option>Provincial and Decentralized Revenue Division (PDRD)</option>
+              <option>Debt Management Division (DMD)</option>
+              <option>Registration, filing and Payment Division (RFPD)</option>
+              <option>Tax Control and Operational Support Division (TCOSD)</option>
+              <option>Customs Operations Divisions (COD)</option>
+              <option>Customs Operations Support Division (COSD)</option>
+              <option>Single Project Implementation Unit (SPIU)</option>
+              <option>Compliance Risk Analysis and Data Analytics Division (CRADAD)</option>
+              <option>Planning, Research and Statistics Division (PRSD)</option>
+              <option>Revenue Accounting Division (RAD)</option>
+            </select>
           </div>
         </section>
 

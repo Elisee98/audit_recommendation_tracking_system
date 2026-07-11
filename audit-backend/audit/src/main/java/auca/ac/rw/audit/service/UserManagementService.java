@@ -336,8 +336,8 @@ public class UserManagementService {
     public List<SignupRequestResponse> getPendingSignupRequests(String adminEmail) {
         User admin = userRepository.findByEmail(adminEmail)
                 .orElseThrow(() -> new RuntimeException("User not found"));
-        if (!PermissionUtil.canManageUsersAndBackups(admin)) {
-            throw new RuntimeException("Access denied: only auditors and directors can view signup requests");
+        if (!PermissionUtil.canApproveSignups(admin)) {
+            throw new RuntimeException("Access denied: only directors can view signup requests");
         }
         return signupRequestRepository.findByStatus(SignupRequestStatus.PENDING).stream()
                 .map(this::mapToSignupRequestResponse)
@@ -348,8 +348,8 @@ public class UserManagementService {
     public UserResponse approveSignupRequest(Long requestId, String adminEmail) {
         User admin = userRepository.findByEmail(adminEmail)
                 .orElseThrow(() -> new RuntimeException("Admin user not found"));
-        if (!PermissionUtil.canManageUsersAndBackups(admin)) {
-            throw new RuntimeException("Access denied: only auditors and directors can approve signup requests");
+        if (!PermissionUtil.canApproveSignups(admin)) {
+            throw new RuntimeException("Access denied: only directors can approve signup requests");
         }
         auca.ac.rw.audit.model.SignupRequest sr = signupRequestRepository.findById(requestId)
                 .orElseThrow(() -> new RuntimeException("Signup request not found"));
@@ -380,8 +380,8 @@ public class UserManagementService {
     public void rejectSignupRequest(Long requestId, String reason, String adminEmail) {
         User admin = userRepository.findByEmail(adminEmail)
                 .orElseThrow(() -> new RuntimeException("Admin user not found"));
-        if (!PermissionUtil.canManageUsersAndBackups(admin)) {
-            throw new RuntimeException("Access denied: only auditors and directors can reject signup requests");
+        if (!PermissionUtil.canApproveSignups(admin)) {
+            throw new RuntimeException("Access denied: only directors can reject signup requests");
         }
         auca.ac.rw.audit.model.SignupRequest sr = signupRequestRepository.findById(requestId)
                 .orElseThrow(() -> new RuntimeException("Signup request not found"));

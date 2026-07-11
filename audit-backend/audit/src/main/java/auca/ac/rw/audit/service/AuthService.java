@@ -111,7 +111,7 @@ public class AuthService {
 
     @Transactional
     public String forgotPassword(String email) {
-        User user = userRepository.findByEmail(email)
+        User user = userRepository.findByEmailIgnoreCase(email.trim())
                 .orElseThrow(() -> new RuntimeException("User not found with email: " + email));
 
         // Generate temporary password
@@ -133,12 +133,12 @@ public class AuthService {
         if (!newPassword.equals(confirmPassword)) {
             throw new RuntimeException("Passwords do not match");
         }
-        
-        if (newPassword.length() < 6) {
-            throw new RuntimeException("Password must be at least 6 characters long");
+
+        if (!newPassword.matches("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{8,}$")) {
+            throw new RuntimeException("Password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a number");
         }
-        
-        User user = userRepository.findByEmail(email)
+
+        User user = userRepository.findByEmailIgnoreCase(email.trim())
                 .orElseThrow(() -> new RuntimeException("User not found with email: " + email));
         
         user.setPassword(passwordEncoder.encode(newPassword));

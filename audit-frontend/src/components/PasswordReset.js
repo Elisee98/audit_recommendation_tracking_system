@@ -18,19 +18,21 @@ const PasswordReset = ({ email, onBack, onSuccess }) => {
     setError('');
   };
 
+  const PW_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     setError('');
 
-    if (formData.newPassword !== formData.confirmPassword) {
-      setError('Passwords do not match');
+    if (!PW_PATTERN.test(formData.newPassword)) {
+      setError('Password must be 8+ characters with an uppercase letter, a lowercase letter, and a number');
       setLoading(false);
       return;
     }
 
-    if (formData.newPassword.length < 6) {
-      setError('Password must be at least 6 characters long');
+    if (formData.newPassword !== formData.confirmPassword) {
+      setError('Passwords do not match');
       setLoading(false);
       return;
     }
@@ -62,10 +64,10 @@ const PasswordReset = ({ email, onBack, onSuccess }) => {
               value={formData.newPassword}
               onChange={handleChange}
               required
-              minLength={6}
+              minLength={8}
             />
           </div>
-          
+
           <div className="form-group">
             <input
               type="password"
@@ -74,7 +76,7 @@ const PasswordReset = ({ email, onBack, onSuccess }) => {
               value={formData.confirmPassword}
               onChange={handleChange}
               required
-              minLength={6}
+              minLength={8}
             />
           </div>
           
