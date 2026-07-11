@@ -485,22 +485,6 @@ const DepartmentEvidencePage = () => {
           </form>
         )}
 
-        {userDepartment && (
-          <section className="dep-evidence-intro" style={{ marginTop: '2rem' }}>
-            <h2>Sent evidence</h2>
-            <p className="dep-evidence-hint" style={{ marginBottom: '0.75rem' }}>
-              This list moved to its own page. Click below to view all sent evidence, edit pending items, or update notes on linked
-              items.
-            </p>
-            <button
-              type="button"
-              className="dep-evidence-btn-secondary"
-              onClick={() => navigate('/department/sent-evidence')}
-            >
-              Open Sent Evidence
-            </button>
-          </section>
-        )}
       </main>
 
       <footer className="dep-evidence-footer">
