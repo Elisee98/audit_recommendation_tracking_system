@@ -76,12 +76,6 @@ const CheckIcon = () => (
   </svg>
 );
 
-const XIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-    <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-  </svg>
-);
-
 const RefreshIcon = ({ spinning }) => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
     style={{ animation: spinning ? 'mib-spin 0.8s linear infinite' : 'none' }}>
@@ -360,13 +354,6 @@ const MeetingInboxPage = () => {
                               <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
                             </svg>
                             {isThisReschedule ? 'Cancel' : 'Propose New Time'}
-                          </button>
-                          <button
-                            className="mib-act mib-act--reject"
-                            disabled={isActing}
-                            onClick={() => respond(m.id, 'REJECTED')}
-                          >
-                            <XIcon /> Reject
                           </button>
                         </div>
 
