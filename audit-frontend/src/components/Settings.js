@@ -298,11 +298,10 @@ const Settings = () => {
                 onClick={handleOtpToggle}
                 disabled={otpLoading}
                 aria-pressed={otpEnabled}
+                aria-label={otpLoading ? 'Updating…' : otpEnabled ? 'OTP on — click to disable' : 'OTP off — click to enable'}
+                title={otpLoading ? 'Updating…' : otpEnabled ? 'On — click to disable' : 'Off — click to enable'}
               >
                 <span className="sett-otp-knob" />
-                <span className="sett-otp-label">
-                  {otpLoading ? '…' : otpEnabled ? 'On' : 'Off'}
-                </span>
               </button>
             </div>
 
