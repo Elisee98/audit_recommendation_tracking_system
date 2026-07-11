@@ -543,14 +543,6 @@
   border-color: #8b5cf6;
 }
 
-.mib-act--reject {
-  background: transparent;
-  color: #b91c1c;
-  border-color: rgba(239,68,68,.35);
-  margin-left: auto;
-}
-.mib-act--reject:hover:not(:disabled) { background: rgba(239,68,68,.06); }
-
 /* Reschedule form */
 .mib-reschedule-form {
   background: var(--color-surface);
