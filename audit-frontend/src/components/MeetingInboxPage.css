@@ -245,7 +245,6 @@
   font-size: 0.84rem;
   color: #92400e;
 }
-@media (prefers-color-scheme: dark) { .mib-alert-bar { color: #fde68a; } }
 :root[data-theme="dark"] .mib-alert-bar { color: #fde68a; }
 .mib-alert-bar svg { flex-shrink: 0; color: #d97706; }
 
