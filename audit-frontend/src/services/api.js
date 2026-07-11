@@ -233,8 +233,8 @@ export const auditRecommendationService = {
     });
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Failed to fetch audit recommendations');
+      const message = await parseExportError(response, 'Failed to fetch audit recommendations');
+      throw new Error(message);
     }
 
     return await response.json();
@@ -432,8 +432,8 @@ export const notificationService = {
     });
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Failed to fetch notifications');
+      const message = await parseExportError(response, 'Failed to fetch notifications');
+      throw new Error(message);
     }
 
     return await response.json();
@@ -446,8 +446,8 @@ export const notificationService = {
     });
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Failed to fetch unread notifications');
+      const message = await parseExportError(response, 'Failed to fetch unread notifications');
+      throw new Error(message);
     }
 
     return await response.json();
@@ -460,8 +460,8 @@ export const notificationService = {
     });
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Failed to fetch unread count');
+      const message = await parseExportError(response, 'Failed to fetch unread count');
+      throw new Error(message);
     }
 
     return await response.json();
@@ -635,8 +635,8 @@ export const evidenceService = {
     });
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.message || 'Failed to upload evidence');
+      const message = await parseExportError(response, 'Failed to upload evidence');
+      throw new Error(message);
     }
 
     return await response.json();
@@ -676,9 +676,21 @@ export const evidenceService = {
     return `${API_BASE_URL}/evidence/${evidenceId}/download`;
   },
 
-  // Opens viewable files (PDF, images) directly in a new browser tab
-  openFile(evidenceId) {
-    window.open(`${API_BASE_URL}/evidence/${evidenceId}/download`, '_blank', 'noopener,noreferrer');
+  // Opens viewable files (PDF, images) in a new tab via authenticated blob URL
+  async openFile(evidenceId) {
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/evidence/${evidenceId}/download`,
+        { method: 'GET', headers: getAuthHeader() }
+      );
+      if (!response.ok) throw new Error('Failed to fetch file');
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+    } catch (err) {
+      console.error('Failed to open file:', err);
+    }
   },
 
   // Forces a file download even for cross-origin URLs by fetching as blob first.

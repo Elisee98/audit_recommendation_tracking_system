@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { auditRecommendationService, departmentResponseService, userManagementService } from '../services/api';
 import EvidenceUpload from './EvidenceUpload';
@@ -43,6 +43,32 @@ const AuditorValidation = () => {
   const { toasts, showToast, removeToast } = useToast();
   const [valPage, setValPage] = useState(1);
   const VAL_PAGE_SIZE = 10;
+  const [sortField, setSortField] = useState('id');
+  const [sortDir, setSortDir]   = useState('desc');
+
+  const handleSort = (field) => {
+    setSortDir(d => sortField === field ? (d === 'asc' ? 'desc' : 'asc') : 'desc');
+    setSortField(field);
+    setValPage(1);
+  };
+
+  const SortIcon = ({ field }) => {
+    if (sortField !== field) return <span style={{ marginLeft: 4, opacity: 0.35 }}>↕</span>;
+    return <span style={{ marginLeft: 4, color: 'var(--color-primary)' }}>{sortDir === 'asc' ? '↑' : '↓'}</span>;
+  };
+
+  const sortedRecs = useMemo(() => {
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return [...recs].sort((a, b) => {
+      switch (sortField) {
+        case 'findingTitle': return dir * (a.findingTitle || '').localeCompare(b.findingTitle || '');
+        case 'recommendationType': return dir * (a.recommendationType || '').localeCompare(b.recommendationType || '');
+        case 'responsibleDepartment': return dir * (a.responsibleDepartment || '').localeCompare(b.responsibleDepartment || '');
+        case 'deadline': return dir * ((a.deadline || '') < (b.deadline || '') ? -1 : (a.deadline || '') > (b.deadline || '') ? 1 : 0);
+        default: return dir * ((b.id || 0) - (a.id || 0)) * -1;
+      }
+    });
+  }, [recs, sortField, sortDir]);
 
   useEffect(() => {
     const role = getUserRole();
@@ -139,6 +165,27 @@ const AuditorValidation = () => {
       fetchRecs();
     } catch (e) {
       showToast({ type: 'error', message: 'Failed to re-submit', subMessage: e.message });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const returnToDeptFromReturn = async () => {
+    if (!comment.trim()) {
+      showToast({ type: 'warning', message: 'Comment required', subMessage: 'Explain what the department needs to fix.' });
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await auditRecommendationService.updateWorkflowStatus(selected.id, {
+        workflowStatus: 'RETURNED_BY_AUDITOR',
+        comment,
+      });
+      showToast({ type: 'success', message: 'Returned to Department', subMessage: 'The department can revise and resubmit their evidence.' });
+      setSelected(null);
+      fetchRecs();
+    } catch (e) {
+      showToast({ type: 'error', message: 'Failed to return to department', subMessage: e.message });
     } finally {
       setSubmitting(false);
     }
@@ -259,9 +306,18 @@ const AuditorValidation = () => {
 
             <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
               {isReturnedByDirector ? (
-                <button className="btn-submit" onClick={rePropose} disabled={submitting || !implStatus || !comment.trim()}>
-                  {submitting ? 'Submitting…' : 'Re-submit to Director'}
-                </button>
+                <>
+                  <button className="btn-submit" onClick={rePropose} disabled={submitting || !implStatus || !comment.trim()}>
+                    {submitting ? 'Submitting…' : 'Re-submit to Director'}
+                  </button>
+                  <button
+                    onClick={returnToDeptFromReturn}
+                    disabled={submitting || !comment.trim()}
+                    style={{ padding: '0.85rem 1.5rem', borderRadius: '8px', border: '2px solid var(--danger)', background: 'var(--color-surface)', color: 'var(--danger)', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    {submitting ? '…' : 'Return to Department'}
+                  </button>
+                </>
               ) : (
                 <>
                   <button className="btn-submit" onClick={() => submit(true)} disabled={submitting || !implStatus || !comment.trim() || !response}>
@@ -326,16 +382,16 @@ const AuditorValidation = () => {
                 <table>
                   <thead>
                     <tr>
-                      <th>ID</th>
-                      <th>Finding Title</th>
-                      <th>Type</th>
-                      <th>Department</th>
-                      <th>Deadline</th>
+                      <th style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }} onClick={() => handleSort('id')}>ID <SortIcon field="id"/></th>
+                      <th style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }} onClick={() => handleSort('findingTitle')}>Finding Title <SortIcon field="findingTitle"/></th>
+                      <th style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }} onClick={() => handleSort('recommendationType')}>Type <SortIcon field="recommendationType"/></th>
+                      <th style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }} onClick={() => handleSort('responsibleDepartment')}>Department <SortIcon field="responsibleDepartment"/></th>
+                      <th style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }} onClick={() => handleSort('deadline')}>Deadline <SortIcon field="deadline"/></th>
                       <th>Action</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {recs.slice((valPage - 1) * VAL_PAGE_SIZE, valPage * VAL_PAGE_SIZE).map((rec) => (
+                    {sortedRecs.slice((valPage - 1) * VAL_PAGE_SIZE, valPage * VAL_PAGE_SIZE).map((rec) => (
                       <tr key={rec.id}>
                         <td>{rec.recommendationNumber}</td>
                         <td>{rec.findingTitle}</td>
@@ -357,22 +413,30 @@ const AuditorValidation = () => {
                   </tbody>
                 </table>
                 {(() => {
-                  const tp = Math.max(1, Math.ceil(recs.length / VAL_PAGE_SIZE));
+                  const tp = Math.max(1, Math.ceil(sortedRecs.length / VAL_PAGE_SIZE));
+                  const pages = tp <= 7
+                    ? Array.from({ length: tp }, (_, i) => i + 1)
+                    : valPage <= 4
+                      ? [...Array.from({ length: 5 }, (_, i) => i + 1), '…', tp]
+                      : valPage >= tp - 3
+                        ? [1, '…', ...Array.from({ length: 5 }, (_, i) => tp - 4 + i)]
+                        : [1, '…', valPage - 1, valPage, valPage + 1, '…', tp];
                   return (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.75rem 1rem', borderTop: '1px solid var(--color-border)', flexWrap: 'wrap' }}>
                       {tp > 1 && (
                         <>
                           <button onClick={() => setValPage(1)} disabled={valPage === 1} style={valPageBtn(valPage === 1)}>«</button>
-                          <button onClick={() => setValPage(p => p - 1)} disabled={valPage === 1} style={valPageBtn(valPage === 1)}>‹ Prev</button>
-                          {Array.from({ length: tp }, (_, i) => i + 1).map(p => (
-                            <button key={p} onClick={() => setValPage(p)} style={valPageBtn(false, p === valPage)}>{p}</button>
-                          ))}
-                          <button onClick={() => setValPage(p => p + 1)} disabled={valPage === tp} style={valPageBtn(valPage === tp)}>Next ›</button>
+                          <button onClick={() => setValPage(p => p - 1)} disabled={valPage === 1} style={valPageBtn(valPage === 1)}>‹</button>
+                          {pages.map((p, i) => p === '…'
+                            ? <span key={`e${i}`} style={{ padding: '0 4px', color: 'var(--color-text-muted)' }}>…</span>
+                            : <button key={p} onClick={() => setValPage(p)} style={valPageBtn(false, p === valPage)}>{p}</button>
+                          )}
+                          <button onClick={() => setValPage(p => p + 1)} disabled={valPage === tp} style={valPageBtn(valPage === tp)}>›</button>
                           <button onClick={() => setValPage(tp)} disabled={valPage === tp} style={valPageBtn(valPage === tp)}>»</button>
                         </>
                       )}
                       <span style={{ marginLeft: tp > 1 ? '0.5rem' : 0, fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>
-                        {recs.length} item{recs.length !== 1 ? 's' : ''}{tp > 1 ? ` · page ${valPage}/${tp}` : ''}
+                        {sortedRecs.length} item{sortedRecs.length !== 1 ? 's' : ''}{tp > 1 ? ` · page ${valPage}/${tp}` : ''}
                       </span>
                     </div>
                   );

@@ -6,6 +6,7 @@ export const ROLES = {
   DIRECTOR_IA: 'DIRECTOR_IA',
   TEAM_LEADER_QMS: 'TEAM_LEADER_QMS',
   DEPARTMENTAL_STAFF: 'DEPARTMENTAL_STAFF',
+  COMMISSIONER_GENERAL: 'COMMISSIONER_GENERAL',
 };
 
 export const getUserRole = () => {
@@ -59,6 +60,9 @@ export const isSystemAdministrator = (role) => {
 export const canViewDepartmentRecommendations = (role) => {
   return role === ROLES.DEPARTMENTAL_STAFF;
 };
+
+/** Commissioner General — read-only view of all recommendations across both tracks, PDF/Excel export only. */
+export const isCommissionerGeneral = (role) => role === ROLES.COMMISSIONER_GENERAL;
 
 /** Department focal person or staff — may submit recommendation evidence to Internal Audit */
 export const canSubmitDepartmentEvidence = (role) => {

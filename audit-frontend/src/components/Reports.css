@@ -335,12 +335,20 @@
 /* Export Buttons */
 .export-buttons {
   display: flex;
-  gap: 8px;
-  margin-right: 12px;
+  gap: 6px;
+}
+
+.btn-home-reports {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.45rem 0.85rem;
+  font-size: 0.83rem;
+  white-space: nowrap;
 }
 
 .btn-export {
-  padding: 0.5rem 1.1rem;
+  padding: 0.45rem 0.9rem;
   border: 1px solid transparent;
   border-radius: 8px;
   font-size: 0.83rem;
@@ -365,22 +373,23 @@
 }
 
 .btn-excel {
-  background: #10b981;
-  color: #fff;
-  border-color: #10b981;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border-color: var(--color-primary);
 }
 .btn-excel:hover:not(:disabled) {
-  background: #059669;
-  border-color: #059669;
+  background: var(--color-primary);
+  color: #fff;
 }
 
 .btn-pdf {
-  background: var(--color-primary, #3b82f6);
+  background: var(--color-primary);
   color: #fff;
-  border-color: var(--color-primary, #3b82f6);
+  border-color: var(--color-primary);
 }
 .btn-pdf:hover:not(:disabled) {
-  opacity: 0.88;
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
 }
 
 /* Department Status Chart */
@@ -763,19 +772,22 @@
   color: var(--color-heading);
   font-weight: 700;
   line-height: 1.3;
+  white-space: nowrap;
 }
 
 .header-title-compact p {
   margin: 0.15rem 0 0 0;
   font-size: 0.83rem;
   color: var(--color-text-secondary);
+  white-space: nowrap;
 }
 
 .header-actions-compact {
   margin-left: auto;
   display: flex;
-  gap: 1rem;
+  gap: 0.6rem;
   align-items: center;
+  flex-shrink: 0;
 }
 
 .reports-main-with-sidebar {
@@ -1735,5 +1747,34 @@
 .reports-header-compact .header-title-compact p {
   font-size: 0.9rem;
   color: var(--color-text-secondary);
+}
+
+/* ── Dark mode: action button fixes (hardcoded #fff → theme-aware) ── */
+[data-theme="dark"] .btn-view-rec,
+[data-theme="dark"] .btn-manage-rec {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
+}
+[data-theme="dark"] .btn-view-rec:hover,
+[data-theme="dark"] .btn-manage-rec:hover {
+  background: var(--color-surface-alt);
+  border-color: var(--color-text-muted);
+}
+[data-theme="dark"] .btn-edit-rec {
+  background: #0c2622;
+  color: #5eead4;
+  border-color: #134e4a;
+}
+[data-theme="dark"] .btn-edit-rec:hover {
+  background: #16302c;
+  border-color: #5eead4;
+}
+[data-theme="dark"] .dept-total {
+  background: var(--color-surface-alt);
+  color: var(--color-heading);
+}
+[data-theme="dark"] .status-percentage {
+  background: rgba(255,255,255,0.08);
 }
 

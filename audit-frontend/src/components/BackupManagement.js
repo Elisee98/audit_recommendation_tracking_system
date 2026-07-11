@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { backupService } from '../services/api';
 import { isDirectorIA, canAccessAdminFeatures, getUserRole } from '../utils/roleUtils';
@@ -19,6 +19,17 @@ const BackupManagement = () => {
   const [creatingBackup, setCreatingBackup] = useState(false);
   const [restoringBackupId, setRestoringBackupId] = useState(null);
   const [backupDescription, setBackupDescription] = useState('');
+  const [bSortField, setBSortField] = useState('createdAt');
+  const [bSortDir,   setBSortDir]   = useState('desc');
+
+  const handleBSort = (field) => {
+    setBSortDir(d => bSortField === field ? (d === 'asc' ? 'desc' : 'asc') : 'asc');
+    setBSortField(field);
+  };
+  const BSortIcon = ({ field }) => {
+    if (bSortField !== field) return <span style={{ marginLeft: 4, opacity: 0.35 }}>↕</span>;
+    return <span style={{ marginLeft: 4, color: 'var(--color-primary)' }}>{bSortDir === 'asc' ? '↑' : '↓'}</span>;
+  };
 
   // Helper: show a custom confirmation dialog instead of window.confirm()
   const showConfirm = (message, onConfirm) => setConfirm({ message, onConfirm });
@@ -139,6 +150,18 @@ const BackupManagement = () => {
     }
   };
 
+  const sortedBackups = useMemo(() => {
+    const dir = bSortDir === 'asc' ? 1 : -1;
+    return [...backups].sort((a, b) => {
+      switch (bSortField) {
+        case 'backupFileName': return dir * (a.backupFileName || '').localeCompare(b.backupFileName || '');
+        case 'backupType':     return dir * (a.backupType || '').localeCompare(b.backupType || '');
+        case 'status':         return dir * (a.status || '').localeCompare(b.status || '');
+        default:               return dir * ((a.createdAt || '') < (b.createdAt || '') ? -1 : 1);
+      }
+    });
+  }, [backups, bSortField, bSortDir]);
+
   const getBackupTypeLabel = (type) => {
     switch (type) {
       case 'SCHEDULED':
@@ -255,17 +278,17 @@ const BackupManagement = () => {
               <table className="backup-table">
                 <thead>
                   <tr>
-                    <th>File Name</th>
-                    <th>Type</th>
+                    <th style={{ cursor: 'pointer' }} onClick={() => handleBSort('backupFileName')}>File Name<BSortIcon field="backupFileName"/></th>
+                    <th style={{ cursor: 'pointer' }} onClick={() => handleBSort('backupType')}>Type<BSortIcon field="backupType"/></th>
                     <th>Size</th>
-                    <th>Status</th>
-                    <th>Created At</th>
+                    <th style={{ cursor: 'pointer' }} onClick={() => handleBSort('status')}>Status<BSortIcon field="status"/></th>
+                    <th style={{ cursor: 'pointer' }} onClick={() => handleBSort('createdAt')}>Created At<BSortIcon field="createdAt"/></th>
                     <th>Created By</th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {backups.map((backup) => (
+                  {sortedBackups.map((backup) => (
                     <tr key={backup.id}>
                       <td className="file-name">{backup.backupFileName}</td>
                       <td>{getBackupTypeLabel(backup.backupType)}</td>
