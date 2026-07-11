@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { auditRecommendationService, reportExportService, evidenceService } from '../services/api';
+import { auditRecommendationService, reportExportService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import RecommendationSearch from './RecommendationSearch';
 import DepartmentResponseModal from './DepartmentResponseModal';
-import { isSystemAdministrator, getUserRole, getUserDepartment, canUploadRecommendations, canSubmitDepartmentEvidence, canAccessAdminFeatures, logout } from '../utils/roleUtils';
+import { isSystemAdministrator, getUserRole, getUserDepartment, canUploadRecommendations, canSubmitDepartmentEvidence, canAccessAdminFeatures, isCommissionerGeneral, logout } from '../utils/roleUtils';
 import Toast, { useToast } from './Toast';
 import { statusColor } from '../styles/statusTokens';
 import Navbar from './Navbar';
@@ -141,8 +141,6 @@ const Reports = () => {
   const [highlightedId, setHighlightedId] = useState(null);
   const highlightedRowRef = useRef(null);
   const [responseRecId, setResponseRecId] = useState(null); // ID for the response modal
-  const [standaloneInbox, setStandaloneInbox] = useState([]);
-  const [loadingStandaloneInbox, setLoadingStandaloneInbox] = useState(false);
   const [exporting, setExporting] = useState(null);
   const { toasts, showToast, removeToast } = useToast();
   const [listPage, setListPage] = useState(1);
@@ -294,27 +292,6 @@ const Reports = () => {
     }
   }, [highlightedId, loading, listForTable]);
 
-  useEffect(() => {
-    if (!userRole || !canUploadRecommendations(userRole) || canSubmitDepartmentEvidence(userRole)) {
-      setStandaloneInbox([]);
-      return undefined;
-    }
-    let cancelled = false;
-    (async () => {
-      setLoadingStandaloneInbox(true);
-      try {
-        const list = await evidenceService.getPendingStandaloneEvidence(null);
-        if (!cancelled) setStandaloneInbox(Array.isArray(list) ? list : []);
-      } catch {
-        if (!cancelled) setStandaloneInbox([]);
-      } finally {
-        if (!cancelled) setLoadingStandaloneInbox(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [userRole]);
 
   const fetchRecommendations = async () => {
     try {
@@ -429,8 +406,20 @@ const Reports = () => {
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
               <img src="/Logo.jpeg" alt="RRA" style={{ height: '44px', width: 'auto', cursor: 'pointer', flexShrink: 0 }} onClick={() => navigate('/home')} title="Home" />
               <div className="header-title-compact">
-                <h1>{userRole && canAccessAdminFeatures(userRole) ? 'Dashboard & Reports' : 'Department Reports'}</h1>
-                <p>{userRole && canAccessAdminFeatures(userRole) ? 'Implementation Statistics & Analytics' : `Implementation status for ${userDepartment || 'your department'}`}</p>
+                <h1>
+                  {userRole && canAccessAdminFeatures(userRole)
+                    ? 'Reports'
+                    : userRole && isCommissionerGeneral(userRole)
+                    ? 'All Recommendations'
+                    : 'Department Reports'}
+                </h1>
+                <p>
+                  {userRole && canAccessAdminFeatures(userRole)
+                    ? 'Implementation analytics'
+                    : userRole && isCommissionerGeneral(userRole)
+                    ? 'Read-only overview'
+                    : `${userDepartment || 'Department'} — implementation status`}
+                </p>
               </div>
             </div>
             <div className="header-actions-compact">
@@ -451,8 +440,9 @@ const Reports = () => {
                   {exporting === 'pdf' ? 'Exporting…' : 'Export PDF'}
                 </button>
               </div>
-              <button className="btn-secondary" onClick={() => navigate('/home')}>
-                Back to Home
+              <button className="btn-secondary btn-home-reports" onClick={() => navigate('/home')}>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                <span className="btn-home-text">Home</span>
               </button>
             </div>
           </div>
@@ -470,56 +460,6 @@ const Reports = () => {
           <div className="loading-message">Loading reports...</div>
         ) : (
           <>
-            {userRole && canUploadRecommendations(userRole) && !canSubmitDepartmentEvidence(userRole) && (
-              <section className="reports-standalone-inbox-section">
-                <h2 className="section-title">Department evidence (awaiting recommendation)</h2>
-                {loadingStandaloneInbox && <p className="reports-inbox-hint">Loading…</p>}
-                {!loadingStandaloneInbox && standaloneInbox.length === 0 && (
-                  <p className="reports-inbox-hint">No pending department evidence.</p>
-                )}
-                {!loadingStandaloneInbox && standaloneInbox.length > 0 && (
-                  <div className="reports-inbox-table-wrap">
-                    <table className="reports-inbox-table">
-                      <thead>
-                        <tr>
-                          <th>Department</th>
-                          <th>File / summary</th>
-                          <th>Submitted</th>
-                          <th>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {standaloneInbox.map((ev) => (
-                          <tr key={ev.id}>
-                            <td>{ev.submitterDepartment || '—'}</td>
-                            <td>
-                              <div>{ev.fileName || 'Text only'}</div>
-                              {ev.implementationActivities && (
-                                <div className="reports-inbox-sub">
-                                  {ev.implementationActivities.length > 120
-                                    ? `${ev.implementationActivities.slice(0, 120)}…`
-                                    : ev.implementationActivities}
-                                </div>
-                              )}
-                            </td>
-                            <td>{ev.uploadedAt ? new Date(ev.uploadedAt).toLocaleString() : '—'}</td>
-                            <td>
-                              <button
-                                type="button"
-                                className="btn-secondary"
-                                onClick={() => navigate(`/audit-entry?standaloneEvidenceId=${ev.id}`)}
-                              >
-                                Create recommendation
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </section>
-            )}
 
             {/* Rework required — only for auditors whose recs were returned by the director */}
             {(userRole === 'INTERNAL_AUDITOR' || userRole === 'QMS_AUDITOR') && (() => {

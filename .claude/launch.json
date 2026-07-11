@@ -3,9 +3,8 @@
   "configurations": [
     {
       "name": "backend",
-      "runtimeExecutable": "mvnw.cmd",
-      "runtimeArgs": ["spring-boot:run"],
-      "cwd": "audit-backend/audit",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-Command", "Set-Location 'audit-backend/audit'; ./mvnw.cmd spring-boot:run"],
       "port": 8080
     },
     {

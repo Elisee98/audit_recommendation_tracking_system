@@ -586,8 +586,8 @@ public class NotificationService {
     // -------------------------------------------------------------------------
 
     /**
-     * Notify all users who can approve (directors, team leaders, and auditors) that a new
-     * signup request has been submitted and needs review.
+     * Notify directors and team leaders that a new signup request needs review.
+     * Auditors are not notified — account approval is a director responsibility.
      */
     @Transactional
     public void notifyDirectorsOfSignupRequest(auca.ac.rw.audit.model.SignupRequest sr) {
@@ -599,9 +599,7 @@ public class NotificationService {
             sr.getDepartment() != null ? sr.getDepartment() : "Not specified"
         );
 
-        // Collect all approvers across all four approver roles, de-duplicating by email
-        List<Role> approverRoles = Arrays.asList(
-                Role.DIRECTOR_IA, Role.TEAM_LEADER_QMS, Role.INTERNAL_AUDITOR, Role.QMS_AUDITOR);
+        List<Role> approverRoles = Arrays.asList(Role.DIRECTOR_IA, Role.TEAM_LEADER_QMS);
         Set<String> notified = new HashSet<>();
         List<User> approvers = new ArrayList<>();
         for (Role r : approverRoles) {

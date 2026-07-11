@@ -163,8 +163,8 @@ public class AuditRecommendationService {
         
         List<AuditRecommendation> recommendations;
         
-        // If user can upload/edit recommendations, they see all
-        if (PermissionUtil.canUploadOrEditRecommendations(user)) {
+        // Auditors, directors, and the Commissioner General see all records
+        if (PermissionUtil.canUploadOrEditRecommendations(user) || PermissionUtil.isCommissionerGeneral(user)) {
             recommendations = auditRecommendationRepository.findAll();
         } else {
             // Departmental staff only see their department's recommendations

@@ -384,7 +384,6 @@ function Login() {
         <h2 className="title">{title}</h2>
         <div className="meta">
           <span className="hint">{hint}</span>
-          <span className="required">Required input*</span>
         </div>
 
         {error && (

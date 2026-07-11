@@ -2,6 +2,7 @@ package auca.ac.rw.audit.service;
 
 import auca.ac.rw.audit.dto.AuditRecommendationResponse;
 import com.itextpdf.text.BaseColor;
+import com.itextpdf.text.Chunk;
 import com.itextpdf.text.Document;
 import com.itextpdf.text.DocumentException;
 import com.itextpdf.text.Element;
@@ -11,6 +12,7 @@ import com.itextpdf.text.Image;
 import com.itextpdf.text.PageSize;
 import com.itextpdf.text.Paragraph;
 import com.itextpdf.text.Phrase;
+import com.itextpdf.text.Rectangle;
 import com.itextpdf.text.pdf.PdfContentByte;
 import com.itextpdf.text.pdf.PdfPCell;
 import com.itextpdf.text.pdf.PdfPTable;
@@ -198,229 +200,172 @@ public class ReportExportService {
         List<AuditRecommendationResponse> recommendations =
                 buildExportList(department, userEmail, auditScope, sortBy, sortDir, dateFrom, dateTo);
 
-        ExportSummary summary = ExportSummary.from(recommendations);
         String deptLabel = department != null && !department.isEmpty() ? department : "All departments";
         String reportRef = reportReference();
+        final int NCOLS = 12;
 
         try (XSSFWorkbook wb = new XSSFWorkbook()) {
             wb.getProperties().getCoreProperties().setTitle(REPORT_TITLE);
             wb.getProperties().getCoreProperties().setCreator(ORG_NAME);
-            wb.getProperties().getCoreProperties().setDescription(
-                    "Confidential management report — " + DEPT_NAME);
 
             XSSFSheet sheet = wb.createSheet("ARTS Report");
 
-            // ── Simple styles ──
-            XSSFFont boldFont = wb.createFont(); boldFont.setBold(true);
-            XSSFCellStyle plain = wb.createCellStyle();
-            XSSFCellStyle bold  = wb.createCellStyle(); bold.setFont(boldFont);
+            // ── Banner styles ──
+            XSSFFont orgFont = wb.createFont();
+            orgFont.setBold(true); orgFont.setFontHeightInPoints((short) 14);
+            orgFont.setColor(new XSSFColor(BRAND_WHITE_RGB, null));
+            XSSFCellStyle orgSt = wb.createCellStyle();
+            orgSt.setFont(orgFont);
+            orgSt.setFillForegroundColor(new XSSFColor(BRAND_DARK_RGB, null));
+            orgSt.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            orgSt.setVerticalAlignment(VerticalAlignment.CENTER);
 
-            XSSFFont titleFont = wb.createFont(); titleFont.setBold(true); titleFont.setFontHeightInPoints((short) 13);
-            XSSFCellStyle titleSt = wb.createCellStyle(); titleSt.setFont(titleFont);
+            XSSFFont subFont = wb.createFont();
+            subFont.setFontHeightInPoints((short) 10);
+            subFont.setColor(new XSSFColor(new byte[]{(byte) 200, (byte) 220, (byte) 255}, null));
+            XSSFCellStyle subSt = wb.createCellStyle();
+            subSt.setFont(subFont);
+            subSt.setFillForegroundColor(new XSSFColor(BRAND_DARK_RGB, null));
+            subSt.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            subSt.setVerticalAlignment(VerticalAlignment.CENTER);
 
-            XSSFFont secFont = wb.createFont(); secFont.setBold(true); secFont.setFontHeightInPoints((short) 11);
-            XSSFCellStyle secSt = wb.createCellStyle(); secSt.setFont(secFont);
-            secSt.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 220, (byte) 220, (byte) 220}, null));
-            secSt.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            XSSFFont metaFont = wb.createFont();
+            metaFont.setFontHeightInPoints((short) 9); metaFont.setItalic(true);
+            metaFont.setColor(new XSSFColor(new byte[]{(byte) 200, (byte) 220, (byte) 255}, null));
+            XSSFCellStyle metaSt = wb.createCellStyle();
+            metaSt.setFont(metaFont);
+            metaSt.setFillForegroundColor(new XSSFColor(BRAND_DARK_RGB, null));
+            metaSt.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            metaSt.setVerticalAlignment(VerticalAlignment.CENTER);
 
-            XSSFFont hdrFont = wb.createFont(); hdrFont.setBold(true);
-            hdrFont.setColor(new XSSFColor(new byte[]{(byte) 255, (byte) 255, (byte) 255}, null));
-            XSSFCellStyle hdrSt = wb.createCellStyle(); hdrSt.setFont(hdrFont);
-            hdrSt.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 255, (byte) 192, (byte) 0}, null));
+            // ── Column header style ──
+            XSSFFont hdrFont = wb.createFont();
+            hdrFont.setBold(true); hdrFont.setFontHeightInPoints((short) 10);
+            hdrFont.setColor(new XSSFColor(BRAND_WHITE_RGB, null));
+            XSSFCellStyle hdrSt = wb.createCellStyle();
+            hdrSt.setFont(hdrFont);
+            hdrSt.setFillForegroundColor(new XSSFColor(BRAND_DARK_RGB, null));
             hdrSt.setFillPattern(FillPatternType.SOLID_FOREGROUND);
-            hdrSt.setBorderTop(BorderStyle.THIN);    hdrSt.setBorderBottom(BorderStyle.THIN);
-            hdrSt.setBorderLeft(BorderStyle.THIN);   hdrSt.setBorderRight(BorderStyle.THIN);
-            hdrSt.setWrapText(true); hdrSt.setVerticalAlignment(VerticalAlignment.CENTER);
+            hdrSt.setAlignment(HorizontalAlignment.CENTER);
+            hdrSt.setVerticalAlignment(VerticalAlignment.CENTER);
+            hdrSt.setWrapText(true);
+            hdrSt.setBorderBottom(BorderStyle.MEDIUM);
+            hdrSt.setBorderTop(BorderStyle.THIN);
+            hdrSt.setBorderLeft(BorderStyle.THIN);
+            hdrSt.setBorderRight(BorderStyle.THIN);
 
+            // ── Data row styles ──
             XSSFCellStyle dataSt = wb.createCellStyle();
-            dataSt.setWrapText(true); dataSt.setVerticalAlignment(VerticalAlignment.TOP);
-            dataSt.setBorderTop(BorderStyle.THIN);   dataSt.setBorderBottom(BorderStyle.THIN);
-            dataSt.setBorderLeft(BorderStyle.THIN);  dataSt.setBorderRight(BorderStyle.THIN);
+            dataSt.setWrapText(true); dataSt.setVerticalAlignment(VerticalAlignment.CENTER);
+            dataSt.setBorderBottom(BorderStyle.THIN); dataSt.setBorderTop(BorderStyle.THIN);
+            dataSt.setBorderLeft(BorderStyle.THIN);   dataSt.setBorderRight(BorderStyle.THIN);
 
             XSSFCellStyle altSt = wb.createCellStyle();
-            altSt.setWrapText(true); altSt.setVerticalAlignment(VerticalAlignment.TOP);
-            altSt.setBorderTop(BorderStyle.THIN);    altSt.setBorderBottom(BorderStyle.THIN);
+            altSt.setWrapText(true); altSt.setVerticalAlignment(VerticalAlignment.CENTER);
+            altSt.setBorderBottom(BorderStyle.THIN); altSt.setBorderTop(BorderStyle.THIN);
             altSt.setBorderLeft(BorderStyle.THIN);   altSt.setBorderRight(BorderStyle.THIN);
-            altSt.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 247, (byte) 249, (byte) 252}, null));
+            altSt.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 232, (byte) 245, (byte) 255}, null));
             altSt.setFillPattern(FillPatternType.SOLID_FOREGROUND);
 
             XSSFFont redFont = wb.createFont();
-            redFont.setColor(new XSSFColor(new byte[]{(byte) 153, (byte) 0, (byte) 0}, null));
+            redFont.setBold(true);
+            redFont.setColor(new XSSFColor(STAT_RED_RGB, null));
             XSSFCellStyle redSt = wb.createCellStyle();
-            redSt.setWrapText(true); redSt.setVerticalAlignment(VerticalAlignment.TOP);
-            redSt.setBorderTop(BorderStyle.THIN);    redSt.setBorderBottom(BorderStyle.THIN);
+            redSt.setWrapText(true); redSt.setVerticalAlignment(VerticalAlignment.CENTER);
+            redSt.setBorderBottom(BorderStyle.THIN); redSt.setBorderTop(BorderStyle.THIN);
             redSt.setBorderLeft(BorderStyle.THIN);   redSt.setBorderRight(BorderStyle.THIN);
             redSt.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 255, (byte) 235, (byte) 238}, null));
             redSt.setFillPattern(FillPatternType.SOLID_FOREGROUND);
             redSt.setFont(redFont);
 
+            XSSFFont greenFont = wb.createFont();
+            greenFont.setBold(true);
+            greenFont.setColor(new XSSFColor(STAT_GREEN_RGB, null));
             XSSFCellStyle greenSt = wb.createCellStyle();
-            greenSt.setWrapText(true); greenSt.setVerticalAlignment(VerticalAlignment.TOP);
-            greenSt.setBorderTop(BorderStyle.THIN);  greenSt.setBorderBottom(BorderStyle.THIN);
-            greenSt.setBorderLeft(BorderStyle.THIN); greenSt.setBorderRight(BorderStyle.THIN);
+            greenSt.setWrapText(true); greenSt.setVerticalAlignment(VerticalAlignment.CENTER);
+            greenSt.setBorderBottom(BorderStyle.THIN); greenSt.setBorderTop(BorderStyle.THIN);
+            greenSt.setBorderLeft(BorderStyle.THIN);   greenSt.setBorderRight(BorderStyle.THIN);
             greenSt.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 220, (byte) 252, (byte) 231}, null));
             greenSt.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            greenSt.setFont(greenFont);
 
-            XSSFCellStyle yellowSt = wb.createCellStyle();
-            yellowSt.setWrapText(true); yellowSt.setVerticalAlignment(VerticalAlignment.TOP);
-            yellowSt.setBorderTop(BorderStyle.THIN); yellowSt.setBorderBottom(BorderStyle.THIN);
-            yellowSt.setBorderLeft(BorderStyle.THIN);yellowSt.setBorderRight(BorderStyle.THIN);
-            yellowSt.setFillForegroundColor(new XSSFColor(new byte[]{(byte) 254, (byte) 243, (byte) 199}, null));
-            yellowSt.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            int rowIdx = 0;
 
-            XSSFFont kpiFont = wb.createFont(); kpiFont.setBold(true); kpiFont.setFontHeightInPoints((short) 16);
-            XSSFCellStyle kpiSt = wb.createCellStyle(); kpiSt.setFont(kpiFont);
-
-            int rowIdx  = 0;
-            int colCount = 24;
-
-            // ── Logo (anchored at rows 0-3, cols 0-1) ──
+            // ── Logo anchored at rows 0-3, cols 0-1 ──
             embedExcelLogo(wb, sheet);
 
-            // ── Header block (cols 2+ to leave space for logo) ──
-            Row hr0 = sheet.createRow(rowIdx++); hr0.setHeightInPoints(26);
-            setCell(hr0, 2, ORG_NAME, titleSt);
-
-            Row hr1 = sheet.createRow(rowIdx++); hr1.setHeightInPoints(18);
-            setCell(hr1, 2, REPORT_TITLE + "  |  " + DEPT_NAME, bold);
-
-            Row hr2 = sheet.createRow(rowIdx++); hr2.setHeightInPoints(16);
-            setCell(hr2, 2, "Ref: " + reportRef + "  |  Generated: " + LocalDateTime.now().format(DT_FMT), plain);
-
-            Row hr3 = sheet.createRow(rowIdx++); hr3.setHeightInPoints(16);
-            setCell(hr3, 2, "Department: " + deptLabel
-                    + "  |  Scope: " + formatScopeLabel(auditScope)
-                    + "  |  Period: " + formatDateRangeLabel(sortBy, dateFrom, dateTo), plain);
-
-            sheet.createRow(rowIdx++);  // blank
-
-            // ── Executive summary ──
-            Row esHdr = sheet.createRow(rowIdx++); esHdr.setHeightInPoints(22);
-            setCell(esHdr, 0, "EXECUTIVE SUMMARY", secSt);
-
-            String[] kpiLbls = {"Total", "Completed", "In progress", "Overdue / late", "Pending"};
-            long[]   kpiVals = {summary.total(), summary.completed(), summary.inProgress(),
-                                summary.overdue(), summary.pending()};
-            Row kpiL = sheet.createRow(rowIdx++); kpiL.setHeightInPoints(16);
-            Row kpiV = sheet.createRow(rowIdx++); kpiV.setHeightInPoints(30);
-            for (int k = 0; k < kpiLbls.length; k++) {
-                setCell(kpiL, k, kpiLbls[k], bold);
-                setCell(kpiV, k, kpiVals[k], kpiSt);
-            }
-
-            sheet.createRow(rowIdx++);  // blank
-
-            // ── Breakdown tables (side by side) ──
-            // cols 0-2 = implementation status  |  col 3 = gap  |  cols 4-6 = departments
-            Map<String, Long> implData = implementationBreakdown(recommendations);
-            Map<String, Long> deptData = departmentBreakdown(recommendations, 8);
-            long bTotal = summary.total();
-
-            Row bHdrRow = sheet.createRow(rowIdx++); bHdrRow.setHeightInPoints(30);
-            setCell(bHdrRow, 0, "Impl. Status", hdrSt);
-            setCell(bHdrRow, 1, "Count",                 hdrSt);
-            setCell(bHdrRow, 2, "%",                     hdrSt);
-            setCell(bHdrRow, 4, "Department",            hdrSt);
-            setCell(bHdrRow, 5, "Count",                 hdrSt);
-            setCell(bHdrRow, 6, "%",                     hdrSt);
-
-            List<Map.Entry<String, Long>> implList = new ArrayList<>(implData.entrySet());
-            List<Map.Entry<String, Long>> deptList = new ArrayList<>(deptData.entrySet());
-            int bMax = Math.max(Math.max(implList.size(), deptList.size()), 1);
-            boolean bAlt = false;
-            for (int i = 0; i < bMax; i++) {
-                Row br = sheet.createRow(rowIdx++); br.setHeightInPoints(18);
-                XSSFCellStyle bSt = bAlt ? altSt : dataSt;
-                bAlt = !bAlt;
-                if (i < implList.size()) {
-                    Map.Entry<String, Long> en = implList.get(i);
-                    long pct = bTotal > 0 ? Math.round(100.0 * en.getValue() / bTotal) : 0;
-                    setCell(br, 0, en.getKey(),   bSt);
-                    setCell(br, 1, en.getValue(), bSt);
-                    setCell(br, 2, pct + "%",     bSt);
-                }
-                if (i < deptList.size()) {
-                    Map.Entry<String, Long> en = deptList.get(i);
-                    long pct = bTotal > 0 ? Math.round(100.0 * en.getValue() / bTotal) : 0;
-                    setCell(br, 4, en.getKey(),   bSt);
-                    setCell(br, 5, en.getValue(), bSt);
-                    setCell(br, 6, pct + "%",     bSt);
-                }
-            }
-
-            sheet.createRow(rowIdx++);  // blank
-            sheet.createRow(rowIdx++);  // blank
-
-            // ── Recommendation register ──
-            Row regTitle = sheet.createRow(rowIdx++); regTitle.setHeightInPoints(22);
-            setCell(regTitle, 0, "RECOMMENDATION REGISTER  (" + recommendations.size() + " records)", secSt);
-            sheet.addMergedRegion(new CellRangeAddress(
-                    regTitle.getRowNum(), regTitle.getRowNum(), 0, colCount - 1));
-
-            String[] headers = {
-                    "#", "Finding ID", "Audit team", "Report title", "Audit engagement",
-                    "Finding title", "Finding description", "Recommendation", "Corrective actions",
-                    "Department", "Focal person", "Audit type", "Implementation status",
-                    "Validation status", "Workflow stage", "Director comment",
-                    "Dispatched to dept", "Dept response date", "Initial deadline",
-                    "Current deadline", "Actual impl. date", "Validated date", "Risk flag", "Created"
+            // ── Banner rows (cols 2+ so logo has space) ──
+            String[] bannerText = {
+                ORG_NAME,
+                REPORT_TITLE + "  —  " + DEPT_NAME,
+                "Scope: " + formatScopeLabel(auditScope) + "  |  Department: " + deptLabel,
+                "Ref: " + reportRef + "  |  Generated: " + LocalDateTime.now().format(DT_FMT)
+                    + "  |  Period: " + formatDateRangeLabel(sortBy, dateFrom, dateTo)
             };
+            int[] bannerHeights = {30, 22, 18, 16};
+            XSSFCellStyle[] bannerStyles = {orgSt, subSt, metaSt, metaSt};
+            for (int r = 0; r < 4; r++) {
+                Row row = sheet.createRow(rowIdx++);
+                row.setHeightInPoints(bannerHeights[r]);
+                for (int c = 0; c < NCOLS; c++) row.createCell(c).setCellStyle(bannerStyles[r]);
+                Cell textCell = row.getCell(2);
+                textCell.setCellValue(bannerText[r]);
+                textCell.setCellStyle(bannerStyles[r]);
+                sheet.addMergedRegion(new CellRangeAddress(r, r, 2, NCOLS - 1));
+            }
 
+            sheet.createRow(rowIdx++).setHeightInPoints(6); // spacer
+
+            // ── Column headers ──
+            String[] headers = {
+                "#", "Ref No", "Finding Title", "Recommendation",
+                "Department", "Audit Type", "Implementation Status",
+                "Initial Deadline", "Current Deadline", "Actual Date",
+                "Risk Flag", "Created"
+            };
             int headerRowIdx = rowIdx;
-            Row headerRow = sheet.createRow(rowIdx++); headerRow.setHeightInPoints(36);
+            Row headerRow = sheet.createRow(rowIdx++);
+            headerRow.setHeightInPoints(32);
             for (int i = 0; i < headers.length; i++) setCell(headerRow, i, headers[i], hdrSt);
 
+            // ── Data rows ──
             int rowNum = 1;
-            boolean alternate = false;
+            boolean alt = false;
             for (AuditRecommendationResponse rec : recommendations) {
-                Row row = sheet.createRow(rowIdx++); row.setHeightInPoints(22);
-                boolean red = hasRedFlag(rec);
-                String valStatus = nullToEmpty(rec.getValidationStatus());
-                XSSFCellStyle rs;
-                if (red) rs = redSt;
-                else if (valStatus.contains("FULLY_IMPLEMENTED")) rs = greenSt;
-                else if (valStatus.contains("PARTIALLY_IMPLEMENTED")) rs = yellowSt;
-                else rs = alternate ? altSt : dataSt;
-                alternate = !alternate;
+                Row row = sheet.createRow(rowIdx++);
+                row.setHeightInPoints(20);
+                boolean isRed  = hasRedFlag(rec);
+                boolean isDone = "FULLY_IMPLEMENTED".equalsIgnoreCase(rec.getImplementationStatus());
+                XSSFCellStyle rs = isRed ? redSt : isDone ? greenSt : (alt ? altSt : dataSt);
+                alt = !alt;
 
                 int c = 0;
-                setCell(row, c++, (long) rowNum++,                                                      rs);
-                setCell(row, c++, nullToEmpty(rec.getRecommendationNumber()),                            rs);
-                setCell(row, c++, nullToEmpty(rec.getAuditTeam()),                                       rs);
-                setCell(row, c++, nullToEmpty(rec.getReportTitle()),                                     rs);
-                setCell(row, c++, nullToEmpty(rec.getAuditEngagementTitle()),                            rs);
-                setCell(row, c++, nullToEmpty(rec.getFindingTitle()),                                    rs);
-                setCell(row, c++, truncate(nullToEmpty(rec.getDescription()), 2000),                     rs);
-                setCell(row, c++, truncate(nullToEmpty(rec.getRecommendation()), 2000),                  rs);
-                setCell(row, c++, truncate(nullToEmpty(rec.getCorrectiveActions()), 2000),               rs);
-                setCell(row, c++, nullToEmpty(rec.getResponsibleDepartment()),                           rs);
-                setCell(row, c++, nullToEmpty(rec.getAssignedFocalPerson()),                             rs);
-                setCell(row, c++, internalExternalLabel(rec.getRecommendationType()),                    rs);
-                setCell(row, c++, formatEnum(rec.getImplementationStatus()),                             rs);
-                setCell(row, c++, formatEnum(rec.getValidationStatus()),                                 rs);
-                setCell(row, c++, formatEnum(rec.getWorkflowStatus()),                                   rs);
-                setCell(row, c++, truncate(nullToEmpty(rec.getDirectorComment()), 1000),                 rs);
-                setCell(row, c++, formatSubmittedAt(rec.getDispatchedAt()),                              rs);
-                setCell(row, c++, formatSubmittedAt(rec.getSubmittedAt()),                               rs);
-                setCell(row, c++, formatDate(rec.getInitialDeadline()),                                  rs);
-                setCell(row, c++, formatDate(rec.getDeadline()),                                         rs);
-                setCell(row, c++, formatDate(rec.getActualImplementationDate()),                         rs);
-                setCell(row, c++, formatSubmittedAt(rec.getValidatedAt()),                               rs);
-                setCell(row, c++, redFlagLabel(rec).isEmpty() ? "On track" : redFlagLabel(rec),          rs);
-                setCell(row, c,   rec.getCreatedAt() != null ? rec.getCreatedAt().format(D_FMT) : "",    rs);
+                setCell(row, c++, (long) rowNum++,                                            rs);
+                setCell(row, c++, nullToEmpty(rec.getRecommendationNumber()),                  rs);
+                setCell(row, c++, truncate(nullToEmpty(rec.getFindingTitle()), 80),            rs);
+                setCell(row, c++, truncate(nullToEmpty(rec.getRecommendation()), 200),         rs);
+                setCell(row, c++, nullToEmpty(rec.getResponsibleDepartment()),                 rs);
+                setCell(row, c++, internalExternalLabel(rec.getRecommendationType()),          rs);
+                setCell(row, c++, formatEnum(nullToEmpty(rec.getImplementationStatus())),      rs);
+                setCell(row, c++, formatDate(rec.getInitialDeadline()),                        rs);
+                setCell(row, c++, formatDate(rec.getDeadline()),                               rs);
+                setCell(row, c++, formatDate(rec.getActualImplementationDate()),               rs);
+                String flag = redFlagLabel(rec);
+                setCell(row, c++, flag.isEmpty() ? "On track" : flag,                         rs);
+                setCell(row, c,   rec.getCreatedAt() != null ? rec.getCreatedAt().format(D_FMT) : "", rs);
             }
 
-            // ── Post-processing ──
+            // ── Auto-filter + freeze header ──
             if (rowIdx - 1 > headerRowIdx) {
-                sheet.setAutoFilter(new CellRangeAddress(headerRowIdx, rowIdx - 1, 0, colCount - 1));
+                sheet.setAutoFilter(new CellRangeAddress(headerRowIdx, rowIdx - 1, 0, NCOLS - 1));
             }
             sheet.createFreezePane(0, headerRowIdx + 1);
-            sheet.setRepeatingRows(CellRangeAddress.valueOf((headerRowIdx + 1) + ":" + (headerRowIdx + 1)));
+            sheet.setRepeatingRows(CellRangeAddress.valueOf(
+                    (headerRowIdx + 1) + ":" + (headerRowIdx + 1)));
 
-            sheet.setColumnWidth(0, 3800);
-            int[] widths = {0, 3500, 4500, 5000, 6000, 5000, 8000, 8000, 6000, 4500, 4000,
-                            3500, 4500, 4000, 4500, 6000, 4000, 4000, 3800, 3800, 3800, 3800, 3800, 3500};
-            for (int i = 1; i < widths.length; i++) sheet.setColumnWidth(i, widths[i]);
+            // ── Column widths (in units of 1/256 of a character width) ──
+            int[] widths = {2000, 3500, 6000, 8500, 6500, 4000, 5000, 3500, 3500, 3500, 4000, 3200};
+            for (int i = 0; i < widths.length; i++) sheet.setColumnWidth(i, widths[i]);
 
             var printSetup = sheet.getPrintSetup();
             printSetup.setLandscape(true);
@@ -558,6 +503,64 @@ public class ReportExportService {
             }
 
             document.add(table);
+
+            // ── Signature / stamp block ──
+            document.add(new Paragraph(" "));   // spacer
+
+            PdfPTable sigTable = new PdfPTable(3);
+            sigTable.setWidthPercentage(100);
+            sigTable.setWidths(new float[]{3f, 4f, 3f});
+            sigTable.setSpacingBefore(10f);
+
+            Font sigLabelFont  = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8f, BaseColor.DARK_GRAY);
+            Font sigValueFont   = FontFactory.getFont(FontFactory.HELVETICA, 8f, BaseColor.BLACK);
+            Font sigLineFont    = FontFactory.getFont(FontFactory.HELVETICA, 8f, BaseColor.GRAY);
+            Font stampLabelFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.5f, rgb(BRAND_DARK_RGB));
+
+            // Left cell — report date
+            PdfPCell dateCell = new PdfPCell();
+            dateCell.setBorder(Rectangle.NO_BORDER);
+            dateCell.setPaddingTop(6f);
+            dateCell.setPaddingBottom(6f);
+            dateCell.setPaddingLeft(4f);
+            Paragraph datePara = new Paragraph();
+            datePara.add(new Chunk("Report Date\n", sigLabelFont));
+            datePara.add(new Chunk(
+                java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy")),
+                sigValueFont));
+            dateCell.addElement(datePara);
+            sigTable.addCell(dateCell);
+
+            // Centre cell — signature line
+            PdfPCell sigCell = new PdfPCell();
+            sigCell.setBorder(Rectangle.NO_BORDER);
+            sigCell.setPaddingTop(6f);
+            sigCell.setPaddingBottom(6f);
+            sigCell.setHorizontalAlignment(Element.ALIGN_CENTER);
+            Paragraph sigPara = new Paragraph();
+            sigPara.add(new Chunk("\n\n", sigValueFont));
+            sigPara.add(new Chunk("_______________________________\n", sigLineFont));
+            sigPara.add(new Chunk("Authorized Signature", sigLabelFont));
+            sigPara.setAlignment(Element.ALIGN_CENTER);
+            sigCell.addElement(sigPara);
+            sigTable.addCell(sigCell);
+
+            // Right cell — official stamp box
+            PdfPCell stampCell = new PdfPCell();
+            stampCell.setBorder(Rectangle.BOX);
+            stampCell.setBorderColor(rgb(BRAND_DARK_RGB));
+            stampCell.setBorderWidth(1.5f);
+            stampCell.setPadding(8f);
+            stampCell.setMinimumHeight(60f);
+            stampCell.setHorizontalAlignment(Element.ALIGN_CENTER);
+            stampCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+            Paragraph stampPara = new Paragraph();
+            stampPara.add(new Chunk("OFFICIAL STAMP", stampLabelFont));
+            stampPara.setAlignment(Element.ALIGN_CENTER);
+            stampCell.addElement(stampPara);
+            sigTable.addCell(stampCell);
+
+            document.add(sigTable);
 
             Font legendFont = FontFactory.getFont(FontFactory.HELVETICA_OBLIQUE, 7.5f, BaseColor.DARK_GRAY);
             document.add(new Paragraph(

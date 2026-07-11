@@ -92,10 +92,12 @@ const Settings = () => {
     setPwForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
+  const PW_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+
   const handlePwSubmit = async (e) => {
     e.preventDefault();
-    if (pwForm.newPassword.length < 6) {
-      showToast({ type: 'error', message: 'Password must be at least 6 characters.' });
+    if (!PW_PATTERN.test(pwForm.newPassword)) {
+      showToast({ type: 'error', message: 'Password must be 8+ characters with an uppercase letter, a lowercase letter, and a number.' });
       return;
     }
     if (pwForm.newPassword !== pwForm.confirmPassword) {
@@ -224,7 +226,7 @@ const Settings = () => {
           <section ref={refs.password} id="password" className="sett-card">
             <div className="sett-card-head">
               <h2 className="sett-card-title">Change Password</h2>
-              <p className="sett-card-sub">Choose a strong password — at least 6 characters</p>
+              <p className="sett-card-sub">8+ characters with an uppercase letter, a lowercase letter, and a number</p>
             </div>
             <hr className="sett-divider" />
 
@@ -241,7 +243,7 @@ const Settings = () => {
                     className="sett-input"
                     placeholder="Enter your new password"
                     required
-                    minLength={6}
+                    minLength={8}
                     autoComplete="new-password"
                   />
                 </div>
@@ -256,7 +258,7 @@ const Settings = () => {
                     className="sett-input"
                     placeholder="Repeat your new password"
                     required
-                    minLength={6}
+                    minLength={8}
                     autoComplete="new-password"
                   />
                 </div>

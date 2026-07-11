@@ -123,6 +123,8 @@ public class PermissionUtil {
             case QMS_AUDITOR:
             case TEAM_LEADER_QMS:
                 return isQmsRecommendation(recommendation);
+            case COMMISSIONER_GENERAL:
+                return true; // full read-only view across all tracks
             case DEPARTMENTAL_STAFF:
                 return user.getDepartment() != null
                     && recommendation.getResponsibleDepartment() != null
@@ -183,9 +185,26 @@ public class PermissionUtil {
             || role == Role.TEAM_LEADER_QMS;
     }
 
+    /**
+     * Only directors may approve or reject signup requests — auditors are not
+     * responsible for account provisioning.
+     */
+    public static boolean canApproveSignups(User user) {
+        Role role = user.getRole();
+        return role == Role.DIRECTOR_IA || role == Role.TEAM_LEADER_QMS;
+    }
+
     /** Departmental users (the single departmental role). */
     public static boolean isDepartmentalUser(User user) {
         return user.getRole() == Role.DEPARTMENTAL_STAFF;
+    }
+
+    /**
+     * Commissioner General — read-only view of all recommendations across both tracks,
+     * plus PDF/Excel export. No create, edit, dispatch, validate, or manage-users access.
+     */
+    public static boolean isCommissionerGeneral(User user) {
+        return user.getRole() == Role.COMMISSIONER_GENERAL;
     }
 
     /** Department users submit evidence without a recommendation; auditors link it later. */
