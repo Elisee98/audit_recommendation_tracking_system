@@ -85,7 +85,7 @@ function PipelineAreaChart({ dsStats }) {
   const maxVal = Math.max(...stages.map(s => s.val), 1);
 
   const W = 520, H = 175;
-  const PAD = { l: 16, r: 16, t: 28, b: 30 };
+  const PAD = { l: 32, r: 32, t: 28, b: 30 };
   const cW = W - PAD.l - PAD.r;
   const cH = H - PAD.t - PAD.b;
 
@@ -115,18 +115,18 @@ function PipelineAreaChart({ dsStats }) {
         </linearGradient>
       </defs>
 
-      {/* Horizontal grid lines — no y-axis labels, the dot values are shown above each point */}
+      {/* Horizontal grid lines */}
       {gridVals.map((t, i) => {
         const y = PAD.t + (1 - t) * cH;
         return (
           <line key={i} x1={PAD.l} y1={y} x2={W - PAD.r} y2={y}
-            stroke="#e2e8f0" strokeWidth="1" strokeDasharray="4,5"/>
+            stroke="var(--color-border)" strokeWidth="1" strokeDasharray="4,5"/>
         );
       })}
 
       {/* Baseline */}
       <line x1={PAD.l} y1={PAD.t + cH} x2={W - PAD.r} y2={PAD.t + cH}
-        stroke="#e2e8f0" strokeWidth="1"/>
+        stroke="var(--color-border)" strokeWidth="1"/>
 
       {/* Area fill */}
       <path d={areaPath} fill="url(#jhAreaGrad)"/>
@@ -138,13 +138,13 @@ function PipelineAreaChart({ dsStats }) {
       {/* Data points + labels */}
       {pts.map((pt, i) => (
         <g key={i}>
-          <circle cx={pt.x} cy={pt.y} r="5" fill="white" stroke="#2563eb" strokeWidth="2.5"/>
+          <circle cx={pt.x} cy={pt.y} r="5" fill="var(--color-surface)" stroke="#2563eb" strokeWidth="2.5"/>
           <text x={pt.x} y={pt.y - 10} textAnchor="middle"
-            fill="#1e293b" fontSize="11" fontWeight="700" fontFamily="sans-serif">
+            fill="var(--color-text)" fontSize="11" fontWeight="700" fontFamily="sans-serif">
             {pt.val}
           </text>
           <text x={pt.x} y={PAD.t + cH + 16} textAnchor="middle"
-            fill="#64748b" fontSize="10" fontFamily="sans-serif">
+            fill="var(--color-text-muted)" fontSize="11" fontFamily="sans-serif" fontWeight="600">
             {pt.label}
           </text>
         </g>
