@@ -622,6 +622,67 @@
   line-height: 1.4;
 }
 
+/* ── Requester reschedule-response panel ── */
+.mrp-reschedule-panel {
+  margin-top: 0.65rem;
+  padding: 0.75rem 0.9rem;
+  background: rgba(139,92,246,.06);
+  border: 1px solid rgba(139,92,246,.22);
+  border-radius: 9px;
+}
+
+.mrp-reschedule-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8rem;
+  color: #7c3aed;
+  margin-bottom: 0.65rem;
+}
+
+.mrp-reschedule-actions {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-bottom: 0;
+}
+
+.mrp-reschedule-actions:has(+ .mrp-propose-row) { margin-bottom: 0.6rem; }
+
+.mrp-btn-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: 7px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: opacity 0.15s, transform 0.1s;
+}
+.mrp-btn-action:hover:not(:disabled) { opacity: 0.82; transform: translateY(-1px); }
+.mrp-btn-action:active:not(:disabled) { transform: translateY(0); }
+.mrp-btn-action:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.mrp-btn-action--accept  { background: #16a34a; color: #fff; }
+.mrp-btn-action--propose { background: transparent; color: #7c3aed; border-color: rgba(139,92,246,.4); }
+.mrp-btn-action--send    { background: var(--color-primary); color: #fff; white-space: nowrap; }
+
+.mrp-propose-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.mrp-propose-err {
+  font-size: 0.75rem;
+  color: #dc2626;
+  width: 100%;
+  margin: 0.25rem 0 0;
+}
+
 /* ── Refresh button ── */
 .mrp-btn-refresh {
   display: flex;
