@@ -1,44 +1,37 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { evidenceService, auditRecommendationService } from '../services/api';
 import NotificationBell from './NotificationBell';
-import { getUserDepartment, getUserRole, logout } from '../utils/roleUtils';
+import { getUserDepartment, getUserRole, getUserEmail } from '../utils/roleUtils';
 import Navbar from './Navbar';
-import './DepartmentEvidencePage.css';
+
+const fmtDate = (s) => {
+  if (!s) return '—';
+  return new Date(s).toLocaleString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
+};
 
 const DepartmentSentEvidencePage = () => {
-  const navigate = useNavigate();
+  const navigate   = useNavigate();
   const userDepartment = getUserDepartment() || '';
-  const userRole = getUserRole();
-  const [userEmail, setUserEmail] = useState('');
-  const [sidebarHidden, setSidebarHidden] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [items, setItems] = useState([]);
-  const [openId, setOpenId] = useState(null);
+  const userRole   = getUserRole();
+  const userEmail  = useMemo(() => getUserEmail() || localStorage.getItem('userEmail') || '', []);
+
+  const [loading, setLoading]     = useState(true);
+  const [error, setError]         = useState('');
+  const [items, setItems]         = useState([]);
   const [recStatusMap, setRecStatusMap] = useState({});
-
-  const preview = (s, n = 180) => {
-    if (!s) return '';
-    const t = String(s).trim();
-    if (t.length <= n) return t;
-    return `${t.slice(0, n)}…`;
-  };
+  const [expandedId, setExpandedId]   = useState(null);
+  const [search, setSearch]       = useState('');
 
   useEffect(() => {
-    setUserEmail(localStorage.getItem('userEmail') || '');
-  }, []);
-
-  useEffect(() => {
+    if (!userDepartment) { setLoading(false); return; }
     let cancelled = false;
     (async () => {
-      if (!userDepartment) {
-        setLoading(false);
-        return;
-      }
       try {
-        setLoading(true);
-        setError('');
+        setLoading(true); setError('');
         const [list, allRecs] = await Promise.all([
           evidenceService.getMyDepartmentEvidenceAll(),
           auditRecommendationService.getAllRecommendations().catch(() => []),
@@ -55,184 +48,236 @@ const DepartmentSentEvidencePage = () => {
         if (!cancelled) setLoading(false);
       }
     })();
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [userDepartment]);
+
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase();
+    if (!q) return items;
+    return items.filter((ev) =>
+      (ev.fileName || '').toLowerCase().includes(q) ||
+      (ev.implementationActivities || '').toLowerCase().includes(q) ||
+      (ev.description || '').toLowerCase().includes(q)
+    );
+  }, [items, search]);
+
+  const pending  = filtered.filter((ev) => !ev.auditRecommendationId);
+  const linked   = filtered.filter((ev) =>  ev.auditRecommendationId);
 
   return (
     <Navbar activePage="department-sent">
-        {/* Compact header */}
-        <header className="dep-ev-compact-header">
+      <div style={{ maxWidth: 1100, margin: '0 auto', padding: '1.5rem 1.25rem' }}>
+
+        {/* Page header */}
+        <header style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.75rem', flexWrap: 'wrap', gap: '0.75rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <img src="/Logo.jpeg" alt="RRA" style={{ height: '44px', width: 'auto', cursor: 'pointer', flexShrink: 0 }} onClick={() => navigate('/home')} title="Home" />
-            <div className="dep-ev-compact-header-title">
-              <h1>Sent evidence</h1>
-              <p>{userDepartment || 'Your department'} — {userRole}</p>
+            <img src="/Logo.jpeg" alt="RRA" style={{ height: 44, width: 'auto', cursor: 'pointer', borderRadius: 6 }} onClick={() => navigate('/home')} title="Home" />
+            <div>
+              <h1 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 700, color: 'var(--color-heading)' }}>Sent Evidence</h1>
+              <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                {userDepartment || 'Your department'} — submissions to the audit team
+              </p>
             </div>
           </div>
-          <NotificationBell userEmail={userEmail} />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <NotificationBell userEmail={userEmail} />
+            <button
+              onClick={() => navigate('/department/evidence')}
+              style={{ padding: '0.45rem 1rem', borderRadius: 8, border: '1.5px solid var(--color-primary)', background: 'var(--color-primary)', color: '#fff', cursor: 'pointer', fontSize: '0.9rem', fontWeight: 600 }}
+            >
+              + Submit New
+            </button>
+            <button
+              onClick={() => navigate('/home')}
+              style={{ padding: '0.45rem 1rem', borderRadius: 8, border: '1.5px solid var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-text)', cursor: 'pointer', fontSize: '0.9rem' }}
+            >
+              ← Home
+            </button>
+          </div>
         </header>
 
-      <main className="dep-evidence-main">
         {!userDepartment && (
-          <div className="dep-evidence-banner dep-evidence-banner-error">
+          <div style={{ padding: '0.85rem 1rem', borderRadius: 8, background: 'var(--danger-bg)', color: 'var(--danger)', border: '1px solid var(--danger)', marginBottom: '1rem' }}>
             Your account has no department assigned. Contact an administrator.
           </div>
         )}
+        {error && (
+          <div style={{ padding: '0.85rem 1rem', borderRadius: 8, background: 'var(--danger-bg)', color: 'var(--danger)', border: '1px solid var(--danger)', marginBottom: '1rem' }}>
+            {error}
+          </div>
+        )}
 
-        {error && <div className="dep-evidence-banner dep-evidence-banner-error">{error}</div>}
+        {/* Search */}
+        <div style={{ marginBottom: '1.5rem' }}>
+          <input
+            type="text"
+            placeholder="Search by file name, activities, description…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            style={{ width: '100%', padding: '0.55rem 0.85rem', borderRadius: 8, border: '1.5px solid var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-text)', fontSize: '0.9rem', outline: 'none', boxSizing: 'border-box' }}
+          />
+        </div>
 
-        <section className="dep-evidence-intro">
-          <h2>All submissions</h2>
-          <p className="dep-evidence-hint" style={{ marginBottom: '0' }}>
-            Evidence your department submitted to the audit team. Pending items are waiting for auditors to create and link
-            a formal recommendation.
-          </p>
-        </section>
+        {loading && (
+          <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--color-text-muted)' }}>Loading…</div>
+        )}
 
-        <section className="dep-evidence-intro" style={{ marginTop: '1rem' }}>
-          {loading && <p className="dep-evidence-hint">Loading…</p>}
-          {!loading && items.length === 0 && (
-            <p className="dep-evidence-hint">No submissions yet.</p>
-          )}
-          {!loading && items.length > 0 && (
-            <ul className="dep-evidence-standalone-list">
-              {items.map((ev) => (
-                <li key={ev.id}>
-                  <div className="dep-evidence-sent-header">
-                    <strong>{ev.fileName || 'Text only (no file attachment)'}</strong>
-                    {!ev.auditRecommendationId ? (
-                      <span className="dep-evidence-status dep-evidence-status-pending">Pending — awaiting recommendation</span>
-                    ) : recStatusMap[ev.auditRecommendationId] === 'RETURNED_BY_AUDITOR' ? (
-                      <span className="dep-evidence-status" style={{ background: 'var(--warning-bg)', color: 'var(--warning-ink)', borderColor: 'var(--warning-border)', fontWeight: 700 }}>
-                        Returned for revision — please resubmit
-                      </span>
-                    ) : (
-                      <span className="dep-evidence-status dep-evidence-status-linked">
-                        Linked to recommendation {ev.linkedRecommendationNumber || `#${ev.auditRecommendationId}`}
-                      </span>
-                    )}
-                  </div>
-                  {ev.uploadedAt && (
-                    <span className="dep-evidence-hint">Submitted {new Date(ev.uploadedAt).toLocaleString()}</span>
-                  )}
-                  <div style={{ marginTop: '0.35rem' }}>
-                    {ev.fileName && (
-                      <button
-                        type="button"
-                        className="dep-evidence-btn-secondary"
-                        style={{ fontSize: '0.85rem', padding: '0.25rem 0.6rem' }}
-                        onClick={() => evidenceService.openFile(ev.id)}
-                      >
-                        Open / download file
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      className="dep-evidence-btn-secondary"
-                      style={{
-                        fontSize: '0.85rem',
-                        padding: '0.25rem 0.6rem',
-                        marginLeft: ev.fileName ? '0.5rem' : 0,
-                      }}
-                      onClick={() => setOpenId((prev) => (prev === ev.id ? null : ev.id))}
-                    >
-                      {openId === ev.id ? 'Hide details' : 'View details'}
-                    </button>
-                    <button
-                      type="button"
-                      className="dep-evidence-btn-primary"
-                      style={{
-                        fontSize: '0.85rem',
-                        padding: '0.25rem 0.6rem',
-                        marginLeft: '0.5rem',
-                      }}
-                      onClick={() => navigate(`/department/evidence?edit=${ev.id}`)}
-                      title={
-                        ev.auditRecommendationId
-                          ? 'Edit description and comment (linked to a recommendation)'
-                          : 'Edit this submission'
-                      }
-                    >
-                      Edit
-                    </button>
-                    {ev.auditRecommendationId && (
-                      <button
-                        type="button"
-                        className="dep-evidence-btn-secondary"
-                        style={{
-                          fontSize: '0.85rem',
-                          padding: '0.25rem 0.6rem',
-                          marginLeft: '0.5rem',
-                        }}
-                        onClick={() => navigate(`/reports?highlight=${ev.auditRecommendationId}`)}
-                      >
-                        View recommendation in Reports
-                      </button>
-                    )}
-                  </div>
-                  {/* Keep the list compact — full text is in View details */}
-                  {ev.implementationActivities && (
-                    <div className="dep-evidence-standalone-desc">
-                      <strong>Activities:</strong> {preview(ev.implementationActivities)}
-                    </div>
-                  )}
-                  {ev.personCarriedOut && (
-                    <div className="dep-evidence-standalone-desc">
-                      <strong>Person:</strong> {preview(ev.personCarriedOut, 120)}
-                    </div>
-                  )}
-                  {ev.description && (
-                    <div className="dep-evidence-standalone-desc">
-                      <strong>Description:</strong> {preview(ev.description)}
-                    </div>
-                  )}
-                  {ev.comment && (
-                    <div className="dep-evidence-standalone-desc">
-                      <strong>Comment:</strong> {preview(ev.comment)}
-                    </div>
-                  )}
+        {!loading && filtered.length === 0 && (
+          <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--color-text-muted)', fontSize: '0.95rem' }}>
+            {items.length === 0 ? 'No submissions yet. Use "Submit New" to send your first evidence.' : 'No submissions match your search.'}
+          </div>
+        )}
 
-                  {openId === ev.id && (
-                    <div className="dep-evidence-details">
-                      <div className="dep-evidence-standalone-desc" style={{ marginTop: 0 }}>
-                        <strong>Full details</strong>
-                      </div>
-                      <pre>
-{`Department: ${userDepartment || '—'}
-Submitted: ${ev.uploadedAt ? new Date(ev.uploadedAt).toLocaleString() : '—'}
-File: ${ev.fileName || 'Text only'}
-Status: ${ev.auditRecommendationId ? `Linked (${ev.linkedRecommendationNumber || `#${ev.auditRecommendationId}`})` : 'Pending'}
+        {/* Pending */}
+        {!loading && pending.length > 0 && (
+          <DeptEvidenceTable
+            title={`Pending — awaiting recommendation (${pending.length})`}
+            accentColor="var(--warning)"
+            accentBg="var(--warning-bg)"
+            items={pending}
+            recStatusMap={recStatusMap}
+            expandedId={expandedId}
+            setExpandedId={setExpandedId}
+            navigate={navigate}
+          />
+        )}
 
-Activities:
-${ev.implementationActivities || '—'}
-
-Person:
-${ev.personCarriedOut || '—'}
-
-Description:
-${ev.description || '—'}
-
-Comment:
-${ev.comment || '—'}
-`}
-                      </pre>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </main>
-
-      <footer className="dep-evidence-footer">
-        <p>&copy; 2026 Rwanda Revenue Authority — Internal Audit and Integrity Department</p>
-      </footer>
+        {/* Linked */}
+        {!loading && linked.length > 0 && (
+          <DeptEvidenceTable
+            title={`Linked to recommendations (${linked.length})`}
+            accentColor="var(--color-primary)"
+            accentBg="var(--color-primary-bg, #e3f0ff)"
+            items={linked}
+            recStatusMap={recStatusMap}
+            expandedId={expandedId}
+            setExpandedId={setExpandedId}
+            navigate={navigate}
+          />
+        )}
+      </div>
     </Navbar>
   );
 };
 
-export default DepartmentSentEvidencePage;
+const DeptEvidenceTable = ({ title, accentColor, accentBg, items, recStatusMap, expandedId, setExpandedId, navigate }) => (
+  <section style={{ marginBottom: '2rem' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.85rem' }}>
+      <span style={{ display: 'inline-block', width: 4, height: 20, borderRadius: 2, background: accentColor }} />
+      <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--color-heading)' }}>{title}</h2>
+    </div>
+    <div style={{ borderRadius: 12, border: '1.5px solid var(--color-border)', overflow: 'hidden', background: 'var(--color-surface)' }}>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
+          <thead>
+            <tr style={{ background: 'var(--color-surface-alt)' }}>
+              {['File / Attachment', 'Date Submitted', 'Status', 'Actions'].map((h) => (
+                <th key={h} style={{ padding: '0.7rem 1rem', textAlign: 'left', fontWeight: 600, color: 'var(--color-text-muted)', whiteSpace: 'nowrap', borderBottom: '1.5px solid var(--color-border)' }}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((ev, idx) => {
+              const isOpen = expandedId === ev.id;
+              const wfStatus = recStatusMap[ev.auditRecommendationId];
+              const isReturned = wfStatus === 'RETURNED_BY_AUDITOR';
 
+              let statusBadge;
+              if (!ev.auditRecommendationId) {
+                statusBadge = <span style={{ display: 'inline-block', padding: '0.2rem 0.6rem', borderRadius: 20, fontSize: '0.78rem', fontWeight: 700, background: 'var(--warning-bg)', color: 'var(--warning)', border: '1px solid var(--warning-border)' }}>Pending</span>;
+              } else if (isReturned) {
+                statusBadge = <span style={{ display: 'inline-block', padding: '0.2rem 0.6rem', borderRadius: 20, fontSize: '0.78rem', fontWeight: 700, background: 'var(--danger-bg)', color: 'var(--danger)', border: '1px solid var(--danger)' }}>Returned — revise &amp; resubmit</span>;
+              } else {
+                statusBadge = <span style={{ display: 'inline-block', padding: '0.2rem 0.6rem', borderRadius: 20, fontSize: '0.78rem', fontWeight: 700, background: accentBg, color: accentColor, border: `1px solid ${accentColor}` }}>Linked — {ev.linkedRecommendationNumber || `#${ev.auditRecommendationId}`}</span>;
+              }
+
+              return (
+                <React.Fragment key={ev.id}>
+                  <tr style={{ borderBottom: '1px solid var(--color-border)', background: idx % 2 === 0 ? 'transparent' : 'var(--color-surface-alt)' }}>
+                    <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text)' }}>
+                      {ev.fileName
+                        ? <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                            <FileIcon />
+                            <span style={{ maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={ev.fileName}>{ev.fileName}</span>
+                          </span>
+                        : <span style={{ color: 'var(--color-text-muted)', fontStyle: 'italic' }}>Text only (no attachment)</span>}
+                    </td>
+                    <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                      {fmtDate(ev.uploadedAt)}
+                    </td>
+                    <td style={{ padding: '0.75rem 1rem' }}>{statusBadge}</td>
+                    <td style={{ padding: '0.6rem 1rem', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                        {ev.fileName && <Btn onClick={() => evidenceService.openFile(ev.id)} title="Open file">Open</Btn>}
+                        {ev.fileName && <Btn onClick={() => evidenceService.downloadFile(ev.id, ev.fileName)} title="Download">↓</Btn>}
+                        <Btn onClick={() => setExpandedId(isOpen ? null : ev.id)} title="Show/hide details">{isOpen ? '▲' : '▼'}</Btn>
+                        <Btn primary onClick={() => navigate(`/department/evidence?edit=${ev.id}`)} title="Edit this submission">Edit</Btn>
+                        {ev.auditRecommendationId && (
+                          <Btn onClick={() => navigate(`/reports?highlight=${ev.auditRecommendationId}`)} title="View in Reports">→ Rec</Btn>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+
+                  {isOpen && (
+                    <tr style={{ background: 'var(--color-surface-alt)' }}>
+                      <td colSpan={4} style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--color-border)' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.75rem 2rem' }}>
+                          <DetailField label="File" value={ev.fileName || 'Text only'} />
+                          <DetailField label="Submitted" value={fmtDate(ev.uploadedAt)} />
+                          <DetailField label="Status" value={ev.auditRecommendationId ? `Linked (${ev.linkedRecommendationNumber || `#${ev.auditRecommendationId}`})` : 'Pending'} />
+                        </div>
+                        {ev.implementationActivities && <DetailField label="Implementation Activities" value={ev.implementationActivities} block />}
+                        {ev.personCarriedOut && <DetailField label="Person Carried Out" value={ev.personCarriedOut} block />}
+                        {ev.description && <DetailField label="Description" value={ev.description} block />}
+                        {ev.comment && <DetailField label="Comment / Notes" value={ev.comment} block />}
+                      </td>
+                    </tr>
+                  )}
+                </React.Fragment>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+);
+
+const Btn = ({ children, onClick, title, primary }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    title={title}
+    style={{
+      padding: '0.28rem 0.6rem',
+      borderRadius: 6,
+      border: primary ? '1.5px solid var(--color-primary)' : '1.5px solid var(--color-border)',
+      background: primary ? 'var(--color-primary)' : 'transparent',
+      color: primary ? '#fff' : 'var(--color-text)',
+      fontSize: '0.8rem',
+      fontWeight: 600,
+      cursor: 'pointer',
+      whiteSpace: 'nowrap',
+    }}
+  >
+    {children}
+  </button>
+);
+
+const DetailField = ({ label, value, block }) => (
+  <div style={block ? { marginTop: '0.75rem' } : {}}>
+    <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</span>
+    <p style={{ margin: '0.2rem 0 0', color: 'var(--color-text)', fontSize: '0.88rem', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{value || '—'}</p>
+  </div>
+);
+
+const FileIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0, color: 'var(--color-primary)' }}>
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>
+  </svg>
+);
+
+export default DepartmentSentEvidencePage;
