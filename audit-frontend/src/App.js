@@ -17,6 +17,7 @@ import AuditorValidation from './components/AuditorValidation';
 import Settings from './components/Settings';
 import Dashboard from './components/Dashboard';
 import MeetingRequestPage from './components/MeetingRequestPage';
+import MeetingInboxPage from './components/MeetingInboxPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import './App.css';
 
@@ -172,6 +173,14 @@ function App() {
           element={
             <ProtectedRoute>
               <MeetingRequestPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/meeting-inbox"
+          element={
+            <ProtectedRoute>
+              <MeetingInboxPage />
             </ProtectedRoute>
           }
         />

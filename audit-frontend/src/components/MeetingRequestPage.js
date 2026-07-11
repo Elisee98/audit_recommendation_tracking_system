@@ -90,6 +90,11 @@ const MeetingRequestPage = () => {
   const [deptFilter,   setDeptFilter]   = useState('');
   const [userSearch,   setUserSearch]   = useState('');
 
+  const [actingId,       setActingId]       = useState(null);
+  const [proposeNewId,   setProposeNewId]   = useState(null);
+  const [proposeNewDt,   setProposeNewDt]   = useState('');
+  const [proposeNewErr,  setProposeNewErr]  = useState('');
+
   const { toasts, showToast, removeToast } = useToast();
 
   useEffect(() => {
@@ -178,6 +183,34 @@ const MeetingRequestPage = () => {
     }
     if (errs.length > 0) showToast({ type: 'error', message: `${errs.length} request(s) failed`, subMessage: errs[0] });
   };
+
+  const doRequesterAction = async (id, action, newDt) => {
+    setActingId(id);
+    try {
+      const body = { action };
+      if (action === 'PROPOSE_NEW_TIME') body.newProposedDateTime = newDt;
+      await meetingRequestService.requesterAction(id, body);
+      const msg = action === 'ACCEPT_RESCHEDULE'
+        ? 'New time accepted — meeting is confirmed!'
+        : 'New time proposed — recipient will be notified.';
+      showToast({ type: 'success', message: msg });
+      setProposeNewId(null); setProposeNewDt('');
+      await loadSentMeetings();
+    } catch (err) {
+      showToast({ type: 'error', message: 'Action failed', subMessage: err.message });
+    } finally { setActingId(null); }
+  };
+
+  const submitProposeNew = (id) => {
+    if (!proposeNewDt) { setProposeNewErr('Please pick a date and time.'); return; }
+    const dt = new Date(proposeNewDt);
+    if (dt <= new Date()) { setProposeNewErr('Must be a future date and time.'); return; }
+    doRequesterAction(id, 'PROPOSE_NEW_TIME', dt.toISOString().slice(0, 19));
+  };
+
+  const fmtDt = (dt) => dt ? new Date(dt).toLocaleString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+  }) : '—';
 
   const minDateTime = new Date();
   minDateTime.setMinutes(minDateTime.getMinutes() + 30);
@@ -457,6 +490,9 @@ const MeetingRequestPage = () => {
                     const st = STATUS_CFG[m.status] || STATUS_CFG.PENDING;
                     const borderColor = STATUS_BORDER[m.status] || STATUS_BORDER.PENDING;
                     const recipientUser = users.find(u => u.email === m.recipientEmail);
+                    const isRescheduled = m.status === 'RESCHEDULED';
+                    const isProposingNew = proposeNewId === m.id;
+                    const isActing = actingId === m.id;
                     return (
                       <div key={m.id} className="mrp-sent-item" style={{ borderLeftColor: borderColor }}>
                         <div className="mrp-sent-top">
@@ -475,15 +511,65 @@ const MeetingRequestPage = () => {
                           {m.proposedDateTime && (
                             <span className="mrp-sent-dt">
                               <CalIcon />
-                              {new Date(m.proposedDateTime).toLocaleString('en-GB', {
-                                day: '2-digit', month: 'short', year: 'numeric',
-                                hour: '2-digit', minute: '2-digit',
-                              })}
+                              {fmtDt(m.proposedDateTime)}
                             </span>
                           )}
                         </div>
                         {m.meetingDescription && (
                           <div className="mrp-sent-desc">{m.meetingDescription}</div>
+                        )}
+
+                        {/* Counter-proposed time from recipient + requester action buttons */}
+                        {isRescheduled && m.counterProposedDateTime && (
+                          <div className="mrp-reschedule-panel">
+                            <div className="mrp-reschedule-notice">
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+                              </svg>
+                              <span>Recipient proposed a new time: <strong>{fmtDt(m.counterProposedDateTime)}</strong></span>
+                            </div>
+                            <div className="mrp-reschedule-actions">
+                              <button
+                                className="mrp-btn-action mrp-btn-action--accept"
+                                disabled={isActing}
+                                onClick={() => doRequesterAction(m.id, 'ACCEPT_RESCHEDULE')}
+                              >
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                                  <polyline points="20 6 9 17 4 12"/>
+                                </svg>
+                                Accept New Time
+                              </button>
+                              <button
+                                className="mrp-btn-action mrp-btn-action--propose"
+                                disabled={isActing}
+                                onClick={() => { setProposeNewId(isProposingNew ? null : m.id); setProposeNewDt(''); setProposeNewErr(''); }}
+                              >
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                  <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+                                </svg>
+                                {isProposingNew ? 'Cancel' : 'Propose Another Time'}
+                              </button>
+                            </div>
+                            {isProposingNew && (
+                              <div className="mrp-propose-row">
+                                <input
+                                  type="datetime-local"
+                                  className="mrp-input"
+                                  min={minStr}
+                                  value={proposeNewDt}
+                                  onChange={e => { setProposeNewDt(e.target.value); setProposeNewErr(''); }}
+                                />
+                                <button
+                                  className="mrp-btn-action mrp-btn-action--send"
+                                  disabled={isActing || !proposeNewDt}
+                                  onClick={() => submitProposeNew(m.id)}
+                                >
+                                  {isActing ? 'Sending…' : 'Send'}
+                                </button>
+                                {proposeNewErr && <p className="mrp-propose-err">{proposeNewErr}</p>}
+                              </div>
+                            )}
+                          </div>
                         )}
                       </div>
                     );

@@ -55,6 +55,14 @@ public class MeetingRequest {
     @Column(name = "email_sent", nullable = false)
     private Boolean emailSent = false;
 
+    /** New time proposed by the recipient when rescheduling. */
+    @Column(name = "counter_proposed_date_time")
+    private LocalDateTime counterProposedDateTime;
+
+    /** When the recipient last responded. */
+    @Column(name = "responded_at")
+    private LocalDateTime respondedAt;
+
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) {

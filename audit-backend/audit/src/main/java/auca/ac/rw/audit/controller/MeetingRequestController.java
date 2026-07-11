@@ -2,6 +2,8 @@ package auca.ac.rw.audit.controller;
 
 import auca.ac.rw.audit.dto.MeetingRequestDto;
 import auca.ac.rw.audit.dto.MeetingRequestResponse;
+import auca.ac.rw.audit.dto.MeetingRespondDto;
+import auca.ac.rw.audit.dto.RequesterMeetingActionDto;
 import auca.ac.rw.audit.model.MeetingRequest;
 import auca.ac.rw.audit.service.MeetingRequestService;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +51,26 @@ public class MeetingRequestController {
     public ResponseEntity<List<MeetingRequestResponse>> getMeetingRequestsByRecommendationId(@PathVariable Long recommendationId) {
         List<MeetingRequestResponse> requests = meetingRequestService.getMeetingRequestsByRecommendationId(recommendationId);
         return ResponseEntity.ok(requests);
+    }
+
+    /** Recipient: accept, reject, or reschedule (with a counter-proposed time). */
+    @PutMapping("/{meetingRequestId}/respond")
+    public ResponseEntity<MeetingRequestResponse> respondToMeeting(
+            @PathVariable Long meetingRequestId,
+            @RequestBody MeetingRespondDto dto,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        MeetingRequestResponse response = meetingRequestService.respondToMeeting(meetingRequestId, dto, userEmail);
+        return ResponseEntity.ok(response);
+    }
+
+    /** Requester: accept the counter-proposed time, or propose a new time (sends meeting back to PENDING). */
+    @PutMapping("/{meetingRequestId}/requester-action")
+    public ResponseEntity<MeetingRequestResponse> requesterAction(
+            @PathVariable Long meetingRequestId,
+            @RequestBody RequesterMeetingActionDto dto,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        MeetingRequestResponse response = meetingRequestService.requesterAction(meetingRequestId, dto, userEmail);
+        return ResponseEntity.ok(response);
     }
 }
 
