@@ -17,14 +17,14 @@ const fmtDate = (d) => {
 const Row = ({ label, value }) => (
   <div className="info-item">
     <label>{label}:</label>
-    <span style={{ color: '#1e293b' }}>{value || '—'}</span>
+    <span style={{ color: 'var(--color-text)' }}>{value || '—'}</span>
   </div>
 );
 
 const WideRow = ({ label, value }) => (
   <div className="info-item full-width" style={{ marginTop: '0.75rem' }}>
     <label>{label}:</label>
-    <p style={{ whiteSpace: 'pre-wrap', color: '#1e293b' }}>{value || '—'}</p>
+    <p style={{ whiteSpace: 'pre-wrap', color: 'var(--color-text)' }}>{value || '—'}</p>
   </div>
 );
 
@@ -39,7 +39,7 @@ const STATUS_COLORS = {
 };
 
 const Pill = ({ value }) => {
-  if (!value) return <span style={{ color: '#1e293b' }}>—</span>;
+  if (!value) return <span style={{ color: 'var(--color-text)' }}>—</span>;
   const c = STATUS_COLORS[value] || { bg: 'var(--neutral-status-bg)', fg: 'var(--neutral-status-ink)' };
   return (
     <span style={{ display: 'inline-block', padding: '0.35rem 0.9rem', borderRadius: '20px', background: c.bg, color: c.fg, fontWeight: 600, fontSize: '0.9rem' }}>
@@ -171,7 +171,7 @@ const RecommendationDetailPage = () => {
                 {rec.activities && rec.activities.length > 0 && (
                   <div className="info-item full-width" style={{ marginTop: '0.75rem' }}>
                     <label>Activity List:</label>
-                    <ol style={{ color: '#1e293b', paddingLeft: '1.5rem', lineHeight: 1.7 }}>
+                    <ol style={{ color: 'var(--color-text)', paddingLeft: '1.5rem', lineHeight: 1.7 }}>
                       {rec.activities.map((a, i) => (
                         <li key={i}>{a}</li>
                       ))}
@@ -239,7 +239,7 @@ const RecommendationDetailPage = () => {
                         </svg>
                       </span>
                       <div style={{ flex: 1, minWidth: '180px' }}>
-                        <div style={{ fontWeight: 600, color: '#1e293b' }}>{att.fileName}</div>
+                        <div style={{ fontWeight: 600, color: 'var(--color-text)' }}>{att.fileName}</div>
                         {att.description && (
                           <div style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>{att.description}</div>
                         )}
