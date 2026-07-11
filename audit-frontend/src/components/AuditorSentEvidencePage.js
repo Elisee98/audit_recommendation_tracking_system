@@ -238,25 +238,21 @@ const EvidenceTable = ({ title, accentColor, accentBg, items, expandedId, setExp
                             Pending
                           </span>}
                     </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
-                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
-                        {ev.fileName && (
-                          <>
-                            <ActionBtn onClick={() => evidenceService.openFile(ev.id)}>Open</ActionBtn>
-                            <ActionBtn onClick={() => evidenceService.downloadFile(ev.id, ev.fileName)}>Download</ActionBtn>
-                          </>
-                        )}
-                        <ActionBtn onClick={() => setExpandedId(isOpen ? null : ev.id)}>
-                          {isOpen ? 'Hide' : 'Details'}
+                    <td style={{ padding: '0.6rem 1rem', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                        {ev.fileName && <ActionBtn onClick={() => evidenceService.openFile(ev.id)} title="Open file">Open</ActionBtn>}
+                        {ev.fileName && <ActionBtn onClick={() => evidenceService.downloadFile(ev.id, ev.fileName)} title="Download file">↓</ActionBtn>}
+                        <ActionBtn onClick={() => setExpandedId(isOpen ? null : ev.id)} title="Show/hide details">
+                          {isOpen ? '▲' : '▼'}
                         </ActionBtn>
                         {!ev.auditRecommendationId && (
-                          <ActionBtn primary onClick={() => navigate(`/audit-entry?standaloneEvidenceId=${ev.id}`)}>
-                            + Recommendation
+                          <ActionBtn primary onClick={() => navigate(`/audit-entry?standaloneEvidenceId=${ev.id}`)} title="Create recommendation">
+                            + Rec
                           </ActionBtn>
                         )}
                         {ev.auditRecommendationId && (
-                          <ActionBtn onClick={() => navigate(`/reports?highlight=${ev.auditRecommendationId}`)}>
-                            View Rec.
+                          <ActionBtn onClick={() => navigate(`/reports?highlight=${ev.auditRecommendationId}`)} title="View linked recommendation">
+                            → Rec
                           </ActionBtn>
                         )}
                       </div>
