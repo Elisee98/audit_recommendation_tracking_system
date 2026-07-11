@@ -959,6 +959,32 @@ export const meetingRequestService = {
 
     return await response.json();
   },
+
+  async respondToMeeting(meetingRequestId, data) {
+    const response = await fetch(`${API_BASE_URL}/meeting-requests/${meetingRequestId}/respond`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || 'Failed to respond to meeting request');
+    }
+    return await response.json();
+  },
+
+  async requesterAction(meetingRequestId, data) {
+    const response = await fetch(`${API_BASE_URL}/meeting-requests/${meetingRequestId}/requester-action`, {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || 'Failed to update meeting');
+    }
+    return await response.json();
+  },
 };
 
 // User Management Service

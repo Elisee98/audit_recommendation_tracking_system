@@ -25,5 +25,7 @@ public class MeetingRequestResponse {
     private String requesterName;
     private MeetingRequest.MeetingStatus status;
     private LocalDateTime createdAt;
+    private LocalDateTime counterProposedDateTime;
+    private LocalDateTime respondedAt;
 }
 
