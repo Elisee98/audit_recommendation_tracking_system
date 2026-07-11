@@ -562,13 +562,6 @@ public class ReportExportService {
 
             document.add(sigTable);
 
-            Font legendFont = FontFactory.getFont(FontFactory.HELVETICA_OBLIQUE, 7.5f, BaseColor.DARK_GRAY);
-            document.add(new Paragraph(
-                    "CONFIDENTIAL — For official use within Rwanda Revenue Authority only. "
-                            + "Report ref: " + reportRef + ". "
-                            + "Risk flag highlights overdue items or late completion.",
-                    legendFont));
-
             document.close();
             return outputStream.toByteArray();
         } catch (DocumentException e) {
