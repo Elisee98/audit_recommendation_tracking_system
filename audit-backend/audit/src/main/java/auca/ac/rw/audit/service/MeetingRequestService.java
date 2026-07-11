@@ -88,7 +88,22 @@ public class MeetingRequestService {
         
         meetingRequest.setStatus(status);
         meetingRequest = meetingRequestRepository.save(meetingRequest);
-        
+
+        // Notify the requester by email
+        try {
+            String proposedDt = meetingRequest.getProposedDateTime() != null
+                ? meetingRequest.getProposedDateTime().format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy, HH:mm"))
+                : null;
+            emailService.sendMeetingStatusUpdateEmail(
+                meetingRequest.getRequestedBy(),
+                meetingRequest.getRequesterName(),
+                meetingRequest.getRecipientName() != null ? meetingRequest.getRecipientName() : userEmail,
+                meetingRequest.getMeetingSubject(),
+                status.name(),
+                proposedDt
+            );
+        } catch (Exception ignored) {}
+
         return mapToResponse(meetingRequest);
     }
     

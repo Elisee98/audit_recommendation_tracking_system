@@ -199,6 +199,66 @@ public class EmailService {
         }
     }
 
+    /** Notify the requester when the recipient changes a meeting's status. */
+    @Async
+    public void sendMeetingStatusUpdateEmail(String to, String requesterName,
+                                             String recipientName, String meetingSubject,
+                                             String newStatus, String proposedDateTime) {
+        try {
+            String label;
+            String color;
+            String message;
+            switch (newStatus) {
+                case "ACCEPTED":
+                    label = "✅ Accepted";
+                    color = "#16a34a";
+                    message = "<strong>" + recipientName + "</strong> has <strong>accepted</strong> your meeting request.";
+                    break;
+                case "REJECTED":
+                    label = "❌ Rejected";
+                    color = "#dc2626";
+                    message = "<strong>" + recipientName + "</strong> has <strong>declined</strong> your meeting request.";
+                    break;
+                case "RESCHEDULED":
+                    label = "🔄 Rescheduled";
+                    color = "#7c3aed";
+                    message = "<strong>" + recipientName + "</strong> has proposed a new time for your meeting request.";
+                    break;
+                case "COMPLETED":
+                    label = "✔ Completed";
+                    color = "#0284c7";
+                    message = "Your meeting with <strong>" + recipientName + "</strong> has been marked as completed.";
+                    break;
+                case "CANCELLED":
+                    label = "🚫 Cancelled";
+                    color = "#64748b";
+                    message = "Your meeting request to <strong>" + recipientName + "</strong> has been cancelled.";
+                    break;
+                default:
+                    label = newStatus;
+                    color = "#64748b";
+                    message = "The status of your meeting request has been updated to <strong>" + newStatus + "</strong> by <strong>" + recipientName + "</strong>.";
+            }
+            String statusBadge = "<span style=\"display:inline-block;padding:4px 14px;border-radius:20px;background:" + color + ";color:#fff;font-weight:700;font-size:13px;\">" + label + "</span>";
+            String html = wrapHtml(
+                "Meeting Request Update",
+                bodyText("Dear <strong>" + (requesterName != null ? requesterName : to) + "</strong>,") +
+                bodyText(message) +
+                divider() +
+                bodyLabel("Subject") + bodyValue(meetingSubject) +
+                bodyLabel("Status") + "<div style=\"margin:4px 0 12px;\">" + statusBadge + "</div>" +
+                (proposedDateTime != null && !proposedDateTime.isEmpty() ? bodyLabel("Proposed Date &amp; Time") + bodyValue(proposedDateTime) : "") +
+                divider() +
+                callToAction("View in ARTS"),
+                "Log in to ARTS to see the full details of this meeting request."
+            );
+            sendRawHtml(to, "Meeting Update: " + meetingSubject + " — " + label, html);
+            log.info("Meeting status update email sent to requester: {}", to);
+        } catch (Exception e) {
+            log.error("Failed to send meeting status update email to {}: {}", to, e.getMessage(), e);
+        }
+    }
+
     // ── Internal helper ────────────────────────────────────────────────────
 
     private void sendRawHtml(String to, String subject, String html) throws Exception {
