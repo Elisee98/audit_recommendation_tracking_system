@@ -455,3 +455,21 @@
     padding: 1rem;
   }
 }
+
+/* ── Dark mode overrides (hardcoded #fff / #1e293b → tokens) ── */
+[data-theme="dark"] .rdm-panel {
+  background: var(--color-surface);
+}
+[data-theme="dark"] .rdm-section,
+[data-theme="dark"] .rdm-section-body {
+  background: var(--color-surface);
+}
+[data-theme="dark"] .rdm-director-comment {
+  background: var(--color-surface-alt);
+  color: var(--color-text) !important;
+}
+[data-theme="dark"] .rdm-title,
+[data-theme="dark"] .rdm-activity-list,
+[data-theme="dark"] .rdm-att-name {
+  color: var(--color-text) !important;
+}

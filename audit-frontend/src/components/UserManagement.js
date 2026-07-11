@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { userManagementService } from '../services/api';
 import { canAccessAdminFeatures, getUserRole } from '../utils/roleUtils';
 import { useNavigate } from 'react-router-dom';
@@ -13,23 +13,24 @@ const ROLES = [
   'DIRECTOR_IA',
   'TEAM_LEADER_QMS',
   'DEPARTMENTAL_STAFF',
+  'COMMISSIONER_GENERAL',
 ];
 
 const ROLE_META = {
-  INTERNAL_AUDITOR:  { label: 'Internal Auditor',  color: '#1d4ed8', bg: '#dbeafe' },
-  QMS_AUDITOR:       { label: 'QMS Auditor',        color: '#0f766e', bg: '#ccfbf1' },
-  DIRECTOR_IA:       { label: 'Director IA',        color: '#7c3aed', bg: '#ede9fe' },
-  TEAM_LEADER_QMS:   { label: 'Team Leader QMS',    color: '#b45309', bg: '#fef3c7' },
-  DEPARTMENTAL_STAFF:{ label: 'Dept. Staff',        color: '#374151', bg: '#f3f4f6' },
+  INTERNAL_AUDITOR:    { label: 'Internal Auditor',     color: '#1d4ed8', bg: '#dbeafe' },
+  QMS_AUDITOR:         { label: 'QMS Auditor',           color: '#0f766e', bg: '#ccfbf1' },
+  DIRECTOR_IA:         { label: 'Director IA',           color: '#7c3aed', bg: '#ede9fe' },
+  TEAM_LEADER_QMS:     { label: 'Team Leader QMS',       color: '#b45309', bg: '#fef3c7' },
+  DEPARTMENTAL_STAFF:  { label: 'Dept. Staff',           color: '#374151', bg: '#f3f4f6' },
+  COMMISSIONER_GENERAL:{ label: 'Commissioner General',  color: '#be185d', bg: '#fce7f3' },
 };
 
 const canDirectlyManageUsers = (role) =>
   role === 'DIRECTOR_IA' || role === 'TEAM_LEADER_QMS';
 
-// All four roles can approve/reject signup requests
+// Only directors approve/reject signup requests
 const canApproveSignups = (role) =>
-  role === 'DIRECTOR_IA' || role === 'TEAM_LEADER_QMS'
-  || role === 'INTERNAL_AUDITOR' || role === 'QMS_AUDITOR';
+  role === 'DIRECTOR_IA' || role === 'TEAM_LEADER_QMS';
 
 const DEPARTMENTS = [
   'Commissioner General Office (CG Office)',
@@ -310,6 +311,22 @@ const UserManagement = () => {
   const [pendingLoading, setPendingLoading] = useState(false);
   const [rejectTarget, setRejectTarget] = useState(null); // { id, userId, email }
   const [rejectReason, setRejectReason] = useState('');
+  const UM_PAGE_SIZE = 10;
+  const [usersPage,   setUsersPage]   = useState(1);
+  const [pendingPage, setPendingPage] = useState(1);
+  const [uSortField,  setUSortField]  = useState('createdAt');
+  const [uSortDir,    setUSSortDir]   = useState('desc');
+
+  const handleUSort = (field) => {
+    setUSSortDir(d => uSortField === field ? (d === 'asc' ? 'desc' : 'asc') : 'asc');
+    setUSortField(field);
+    setUsersPage(1);
+  };
+
+  const USortIcon = ({ field }) => {
+    if (uSortField !== field) return <span style={{ marginLeft: 4, opacity: 0.35 }}>↕</span>;
+    return <span style={{ marginLeft: 4, color: 'var(--color-primary)' }}>{uSortDir === 'asc' ? '↑' : '↓'}</span>;
+  };
 
   useEffect(() => {
     const role  = getUserRole();
@@ -420,21 +437,66 @@ const UserManagement = () => {
     return new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   };
 
-  const filtered = users.filter(u => {
-    const q = search.toLowerCase();
-    const matchesSearch = !q
-      || u.userId?.toLowerCase().includes(q)
-      || u.email?.toLowerCase().includes(q)
-      || u.department?.toLowerCase().includes(q);
-    const matchesRole = !roleFilter || u.role === roleFilter;
-    return matchesSearch && matchesRole;
-  });
-
   // Stats
   const roleCounts = ROLES.reduce((acc, r) => {
     acc[r] = users.filter(u => u.role === r).length;
     return acc;
   }, {});
+
+  const sortedFiltered = useMemo(() => {
+    const q = search.toLowerCase();
+    const flt = users.filter(u => {
+      const matchesSearch = !q
+        || u.userId?.toLowerCase().includes(q)
+        || u.email?.toLowerCase().includes(q)
+        || u.department?.toLowerCase().includes(q);
+      const matchesRole = !roleFilter || u.role === roleFilter;
+      return matchesSearch && matchesRole;
+    });
+    const dir = uSortDir === 'asc' ? 1 : -1;
+    return flt.sort((a, b) => {
+      switch (uSortField) {
+        case 'userId':     return dir * (a.userId || '').localeCompare(b.userId || '');
+        case 'email':      return dir * (a.email || '').localeCompare(b.email || '');
+        case 'department': return dir * (a.department || '').localeCompare(b.department || '');
+        case 'role':       return dir * (a.role || '').localeCompare(b.role || '');
+        default:           return dir * ((a.createdAt || '') < (b.createdAt || '') ? -1 : 1);
+      }
+    });
+  }, [users, search, roleFilter, uSortField, uSortDir]);
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { setUsersPage(1); }, [search, roleFilter]);
+
+  const uTotalPages  = Math.max(1, Math.ceil(sortedFiltered.length / UM_PAGE_SIZE));
+  const pagedUsers   = sortedFiltered.slice((usersPage - 1) * UM_PAGE_SIZE, usersPage * UM_PAGE_SIZE);
+  const pTotalPages  = Math.max(1, Math.ceil(pendingRequests.length / UM_PAGE_SIZE));
+  const pagedPending = pendingRequests.slice((pendingPage - 1) * UM_PAGE_SIZE, pendingPage * UM_PAGE_SIZE);
+
+  const renderPagination = (page, totalPages, setPage) => {
+    if (totalPages <= 1) return null;
+    const pages = [];
+    if (totalPages <= 7) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else if (page <= 4) {
+      pages.push(1, 2, 3, 4, 5, '…', totalPages);
+    } else if (page >= totalPages - 3) {
+      pages.push(1, '…', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
+    } else {
+      pages.push(1, '…', page - 1, page, page + 1, '…', totalPages);
+    }
+    return (
+      <div style={{ display: 'flex', gap: '4px', justifyContent: 'center', marginTop: '12px', flexWrap: 'wrap' }}>
+        <button className="um-btn um-btn-ghost um-btn-sm" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>‹</button>
+        {pages.map((p, i) =>
+          p === '…'
+            ? <span key={`e${i}`} style={{ padding: '4px 8px', color: 'var(--color-text-muted)' }}>…</span>
+            : <button key={p} className={`um-btn um-btn-sm ${page === p ? 'um-btn-primary' : 'um-btn-ghost'}`} onClick={() => setPage(p)}>{p}</button>
+        )}
+        <button className="um-btn um-btn-ghost um-btn-sm" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}>›</button>
+      </div>
+    );
+  };
 
   if (!userRole) return <div className="um-page"><div className="um-loading">Loading…</div></div>;
 
@@ -619,7 +681,7 @@ const UserManagement = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {pendingRequests.map(req => (
+                    {pagedPending.map(req => (
                       <tr key={req.id}>
                         <td className="um-userid">{req.userId}</td>
                         <td className="um-email">{req.email}</td>
@@ -647,6 +709,7 @@ const UserManagement = () => {
                   </tbody>
                 </table>
                 <div className="um-count">{pendingRequests.length} pending request(s)</div>
+                {renderPagination(pendingPage, pTotalPages, setPendingPage)}
               </div>
             )}
           </div>
@@ -654,7 +717,7 @@ const UserManagement = () => {
           /* existing users table block */
           loading ? (
             <div className="um-loading">Loading users…</div>
-          ) : filtered.length === 0 ? (
+          ) : sortedFiltered.length === 0 ? (
             <div className="um-empty">
               <div className="um-empty-icon">👤</div>
               <p>{search || roleFilter ? 'No users match your filter.' : 'No users found.'}</p>
@@ -664,17 +727,17 @@ const UserManagement = () => {
               <table className="um-table">
                 <thead>
                   <tr>
-                    <th>User ID</th>
-                    <th>Email</th>
+                    <th style={{ cursor: 'pointer' }} onClick={() => handleUSort('userId')}>User ID<USortIcon field="userId"/></th>
+                    <th style={{ cursor: 'pointer' }} onClick={() => handleUSort('email')}>Email<USortIcon field="email"/></th>
                     <th>Phone</th>
-                    <th>Department</th>
-                    <th>Role</th>
-                    <th>Joined</th>
+                    <th style={{ cursor: 'pointer' }} onClick={() => handleUSort('department')}>Department<USortIcon field="department"/></th>
+                    <th style={{ cursor: 'pointer' }} onClick={() => handleUSort('role')}>Role<USortIcon field="role"/></th>
+                    <th style={{ cursor: 'pointer' }} onClick={() => handleUSort('createdAt')}>Joined<USortIcon field="createdAt"/></th>
                     <th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map(user => (
+                  {pagedUsers.map(user => (
                     <tr key={user.id}>
                       <td className="um-userid">{user.userId}</td>
                       <td className="um-email">{user.email}</td>
@@ -691,7 +754,8 @@ const UserManagement = () => {
                   ))}
                 </tbody>
               </table>
-              <div className="um-count">{filtered.length} of {users.length} users shown</div>
+              <div className="um-count">{sortedFiltered.length} of {users.length} users shown</div>
+              {renderPagination(usersPage, uTotalPages, setUsersPage)}
             </div>
           )
         )}

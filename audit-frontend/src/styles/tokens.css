@@ -131,4 +131,9 @@
   --danger-bg:  #1f0707;
   --info-bg:    #0c1a2e;
   --neutral-status-bg: #1e293b;
+
+  /* Brand primitives — sidebars/footers reference these directly */
+  --brand-50:  #0d1f38;
+  --brand-100: #192a42;
+  --brand-200: #253e5e;
 }
