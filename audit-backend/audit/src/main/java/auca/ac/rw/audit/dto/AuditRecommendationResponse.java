@@ -58,6 +58,7 @@ public class AuditRecommendationResponse {
     private String workflowStatus;
     private String validationStatus;
     private String directorComment;
+    private String auditorReturnComment;
     private String validatedByName;
 
     // Implementation status justification

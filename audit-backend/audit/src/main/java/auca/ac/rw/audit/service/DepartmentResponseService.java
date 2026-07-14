@@ -158,7 +158,7 @@ public class DepartmentResponseService {
         } else {
             response.setStatus(DepartmentResponse.ResponseStatus.RETURNED_TO_DEPARTMENT);
             recommendation.setWorkflowStatus(AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR);
-            response.setComment(comment);
+            recommendation.setAuditorReturnComment(comment);
             notificationService.notifyDepartmentOfReturn(recommendation, comment);
         }
 

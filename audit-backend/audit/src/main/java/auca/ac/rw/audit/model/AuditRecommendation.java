@@ -128,6 +128,9 @@ public class AuditRecommendation {
     @Column(name = "director_comment", columnDefinition = "TEXT")
     private String directorComment;
 
+    @Column(name = "auditor_return_comment", columnDefinition = "TEXT")
+    private String auditorReturnComment;
+
     @Column(name = "status", nullable = false)
     private String status;
 

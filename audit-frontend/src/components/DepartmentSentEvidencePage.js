@@ -39,7 +39,7 @@ const DepartmentSentEvidencePage = () => {
         if (!cancelled) {
           setItems(Array.isArray(list) ? list : []);
           const map = {};
-          (allRecs || []).forEach((r) => { if (r.id) map[r.id] = r.workflowStatus; });
+          (allRecs || []).forEach((r) => { if (r.id) map[r.id] = { status: r.workflowStatus, returnComment: r.auditorReturnComment }; });
           setRecStatusMap(map);
         }
       } catch (e) {
@@ -181,8 +181,9 @@ const DeptEvidenceTable = ({ title, accentColor, accentBg, items, recStatusMap, 
           <tbody>
             {items.map((ev, idx) => {
               const isOpen = expandedId === ev.id;
-              const wfStatus = recStatusMap[ev.auditRecommendationId];
-              const isReturned = wfStatus === 'RETURNED_BY_AUDITOR';
+              const recInfo = recStatusMap[ev.auditRecommendationId] || {};
+              const isReturned = recInfo.status === 'RETURNED_BY_AUDITOR';
+              const returnComment = recInfo.returnComment;
 
               let statusBadge;
               if (!ev.auditRecommendationId) {
@@ -224,6 +225,12 @@ const DeptEvidenceTable = ({ title, accentColor, accentBg, items, recStatusMap, 
                   {isOpen && (
                     <tr style={{ background: 'var(--color-surface-alt)' }}>
                       <td colSpan={4} style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--color-border)' }}>
+                        {isReturned && returnComment && (
+                          <div style={{ marginBottom: '1rem', padding: '0.75rem 1rem', borderRadius: 8, background: 'var(--danger-bg)', border: '1.5px solid var(--danger)', borderLeft: '4px solid var(--danger)' }}>
+                            <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--danger)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.3rem' }}>Reason for return (from auditor)</div>
+                            <p style={{ margin: 0, color: 'var(--color-text)', fontSize: '0.9rem', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{returnComment}</p>
+                          </div>
+                        )}
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.75rem 2rem' }}>
                           <DetailField label="File" value={ev.fileName || 'Text only'} />
                           <DetailField label="Submitted" value={fmtDate(ev.uploadedAt)} />
@@ -232,7 +239,7 @@ const DeptEvidenceTable = ({ title, accentColor, accentBg, items, recStatusMap, 
                         {ev.implementationActivities && <DetailField label="Implementation Activities" value={ev.implementationActivities} block />}
                         {ev.personCarriedOut && <DetailField label="Person Carried Out" value={ev.personCarriedOut} block />}
                         {ev.description && <DetailField label="Description" value={ev.description} block />}
-                        {ev.comment && <DetailField label="Comment / Notes" value={ev.comment} block />}
+                        {ev.comment && <DetailField label="Your Notes" value={ev.comment} block />}
                       </td>
                     </tr>
                   )}
