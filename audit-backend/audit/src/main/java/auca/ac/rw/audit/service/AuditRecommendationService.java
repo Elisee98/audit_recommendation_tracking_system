@@ -429,6 +429,11 @@ public class AuditRecommendationService {
                 notificationService.notifyRecommendationValidated(recommendation);
             } else if (recommendation.getWorkflowStatus() == AuditRecommendation.WorkflowStatus.RETURNED_TO_AUDITOR) {
                 notificationService.notifyRecommendationReturnedToAuditor(recommendation);
+            } else if (recommendation.getWorkflowStatus() == AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR
+                    || recommendation.getWorkflowStatus() == AuditRecommendation.WorkflowStatus.RETURNED_TO_FOCAL_PERSON) {
+                // Targeted return notification to dept — includes the return reason in the message
+                notificationService.notifyDepartmentOfReturn(recommendation,
+                        request.getComment() != null ? request.getComment() : "");
             } else {
                 notificationService.notifyRecommendationUpdated(recommendation);
             }
