@@ -4,7 +4,7 @@ import { auditRecommendationService, reportExportService } from '../services/api
 import NotificationBell from './NotificationBell';
 import RecommendationSearch from './RecommendationSearch';
 import DepartmentResponseModal from './DepartmentResponseModal';
-import { isSystemAdministrator, getUserRole, getUserDepartment, canUploadRecommendations, canSubmitDepartmentEvidence, canAccessAdminFeatures, isCommissionerGeneral, logout } from '../utils/roleUtils';
+import { isSystemAdministrator, getUserRole, getUserDepartment, canUploadRecommendations, canSubmitDepartmentEvidence, canAccessAdminFeatures, isCommissionerGeneral, trackForRole, logout } from '../utils/roleUtils';
 import Toast, { useToast } from './Toast';
 import { statusColor } from '../styles/statusTokens';
 import Navbar from './Navbar';
@@ -586,10 +586,18 @@ const Reports = () => {
                     onChange={(e) => setListAuditScope(e.target.value)}
                   >
                     <option value="ALL">All types</option>
-                    <option value="IA">Internal Audit (IA)</option>
-                    <option value="EA">External Audit (EA)</option>
-                    <option value="QMS_IA">QMS Internal</option>
-                    <option value="QMS_EA">QMS External</option>
+                    {trackForRole(userRole) !== 'QMS' && (
+                      <>
+                        <option value="IA">Internal Audit (IA)</option>
+                        <option value="EA">External Audit (EA)</option>
+                      </>
+                    )}
+                    {trackForRole(userRole) !== 'AUDIT' && (
+                      <>
+                        <option value="QMS_IA">QMS Internal</option>
+                        <option value="QMS_EA">QMS External</option>
+                      </>
+                    )}
                   </select>
                 </div>
                 <div className="reports-list-control">
