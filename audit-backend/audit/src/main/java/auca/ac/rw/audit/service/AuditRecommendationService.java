@@ -395,9 +395,13 @@ public class AuditRecommendationService {
             recommendation.setWorkflowStatus(newStatus);
         }
 
-        // Persist the director's comment and record who validated
+        // Persist comments based on who is acting
         if (request.getComment() != null && !request.getComment().isBlank()) {
             recommendation.setDirectorComment(request.getComment());
+            // When the auditor returns to department, also store it as the auditor return comment
+            if (recommendation.getWorkflowStatus() == AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR) {
+                recommendation.setAuditorReturnComment(request.getComment());
+            }
         }
         if (recommendation.getWorkflowStatus() == AuditRecommendation.WorkflowStatus.VALIDATED_BY_DIRECTOR) {
             recommendation.setValidatedBy(user);
@@ -728,6 +732,7 @@ public class AuditRecommendationService {
                 .validationStatus(recommendation.getValidationStatus() != null
                         ? recommendation.getValidationStatus().name() : null)
                 .directorComment(recommendation.getDirectorComment())
+                .auditorReturnComment(recommendation.getAuditorReturnComment())
                 .validatedByName(recommendation.getValidatedBy() != null
                         ? recommendation.getValidatedBy().getUserId() : null)
                 .implementationStatusJustification(recommendation.getImplementationStatusJustification())
