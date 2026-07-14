@@ -337,6 +337,22 @@ const DepartmentEvidencePage = () => {
               </div>
             )}
 
+            {(() => {
+              if (!selectedRecId) return null;
+              const selRec = assignedRecs.find((r) => String(r.id) === String(selectedRecId));
+              if (!selRec) return null;
+              const isReturned = selRec.workflowStatus === 'RETURNED_BY_AUDITOR' || selRec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON';
+              if (!isReturned || !selRec.auditorReturnComment) return null;
+              return (
+                <div style={{ padding: '0.85rem 1rem', borderRadius: 8, background: 'var(--danger-bg)', border: '1.5px solid var(--danger)', borderLeft: '4px solid var(--danger)', marginBottom: '0.5rem' }}>
+                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--danger)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.35rem' }}>
+                    Reason for return (from auditor)
+                  </div>
+                  <p style={{ margin: 0, color: 'var(--color-text)', fontSize: '0.9rem', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{selRec.auditorReturnComment}</p>
+                </div>
+              );
+            })()}
+
             {editingId && editingLinked && (
               <div className="dep-evidence-banner" style={{ background: 'var(--info-bg)', borderColor: 'var(--info-border)', color: 'var(--info-ink)' }}>
                 This submission is <strong>linked to a recommendation</strong>. You can update the <strong>detail description</strong>{' '}
