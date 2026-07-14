@@ -182,7 +182,7 @@ const DeptEvidenceTable = ({ title, accentColor, accentBg, items, recStatusMap, 
             {items.map((ev, idx) => {
               const isOpen = expandedId === ev.id;
               const recInfo = recStatusMap[ev.auditRecommendationId] || {};
-              const isReturned = recInfo.status === 'RETURNED_BY_AUDITOR';
+              const isReturned = recInfo.status === 'RETURNED_BY_AUDITOR' || recInfo.status === 'RETURNED_TO_FOCAL_PERSON';
               const returnComment = recInfo.returnComment;
 
               let statusBadge;
