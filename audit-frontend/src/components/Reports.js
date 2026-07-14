@@ -299,11 +299,18 @@ const Reports = () => {
       setError('');
       const data = await auditRecommendationService.getAllRecommendations();
       
-      // Departmental staff see only their own department's recommendations.
-      // Auditors and directors see everything — the backend already scopes by track.
+      // Departmental staff: only dispatched recommendations for their own department.
+      // Undispatched items (DRAFT, PENDING_DISPATCH) are invisible to them.
       let filteredData = data;
       if (canSubmitDepartmentEvidence(userRole) && userDepartment) {
-        filteredData = data.filter(rec => rec.responsibleDepartment === userDepartment);
+        const DISPATCHED_STATUSES = new Set([
+          'ASSIGNED_TO_FOCAL_PERSON', 'RETURNED_BY_AUDITOR', 'RETURNED_TO_FOCAL_PERSON',
+          'SUBMITTED_FOR_VALIDATION', 'PROPOSED_TO_DIRECTOR', 'VALIDATED_BY_DIRECTOR',
+        ]);
+        filteredData = data.filter(rec =>
+          rec.responsibleDepartment === userDepartment &&
+          (rec.dispatchedAt != null || DISPATCHED_STATUSES.has(rec.workflowStatus))
+        );
       }
       
       setAllRecommendations(filteredData);
@@ -460,6 +467,56 @@ const Reports = () => {
           <div className="loading-message">Loading reports...</div>
         ) : (
           <>
+
+            {/* Returned to dept — only for dept staff whose evidence was sent back by the auditor */}
+            {canSubmitDepartmentEvidence(userRole) && (() => {
+              const returnedRecs = allRecommendations.filter((r) =>
+                r.workflowStatus === 'RETURNED_BY_AUDITOR' || r.workflowStatus === 'RETURNED_TO_FOCAL_PERSON'
+              );
+              if (returnedRecs.length === 0) return null;
+              return (
+                <section className="reports-standalone-inbox-section" style={{ borderLeft: '4px solid var(--danger)', background: 'var(--danger-bg)' }}>
+                  <h2 className="section-title" style={{ color: 'var(--danger)' }}>
+                    Evidence returned — action required ({returnedRecs.length})
+                  </h2>
+                  <p style={{ margin: '-0.5rem 0 1rem', fontSize: '0.88rem', color: 'var(--color-text-muted)' }}>
+                    The auditor has sent back the following evidence. Read the reason below and resubmit.
+                  </p>
+                  <div className="reports-inbox-table-wrap">
+                    <table className="reports-inbox-table">
+                      <thead>
+                        <tr>
+                          <th>Finding ID</th>
+                          <th>Finding title</th>
+                          <th>Reason for return (from auditor)</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {returnedRecs.map((rec) => (
+                          <tr key={rec.id}>
+                            <td>{rec.recommendationNumber || '—'}</td>
+                            <td>{rec.findingTitle || '—'}</td>
+                            <td style={{ color: rec.auditorReturnComment ? 'var(--color-text)' : 'var(--color-text-muted)', fontStyle: rec.auditorReturnComment ? 'normal' : 'italic' }}>
+                              {rec.auditorReturnComment || 'No reason provided'}
+                            </td>
+                            <td>
+                              <button
+                                type="button"
+                                className="btn-submit-evidence"
+                                onClick={() => setResponseRecId(rec.id)}
+                              >
+                                Review &amp; resubmit
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              );
+            })()}
 
             {/* Rework required — only for auditors whose recs were returned by the director */}
             {(userRole === 'INTERNAL_AUDITOR' || userRole === 'QMS_AUDITOR') && (() => {
@@ -646,6 +703,18 @@ const Reports = () => {
                                   Rework required
                                 </span>
                               )}
+                              {(rec.workflowStatus === 'RETURNED_BY_AUDITOR' || rec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON') && (
+                                <div style={{ marginBottom: '0.3rem' }}>
+                                  <span style={{ display: 'inline-block', padding: '0.2rem 0.5rem', borderRadius: '4px', fontSize: '0.78rem', fontWeight: 700, background: 'var(--danger-bg)', color: 'var(--danger)', border: '1px solid var(--danger)' }}>
+                                    Returned — revise &amp; resubmit
+                                  </span>
+                                  {canSubmitDepartmentEvidence(userRole) && rec.auditorReturnComment && (
+                                    <div style={{ marginTop: '0.3rem', fontSize: '0.78rem', color: 'var(--danger)', fontStyle: 'italic' }}>
+                                      <strong>Reason:</strong> {rec.auditorReturnComment}
+                                    </div>
+                                  )}
+                                </div>
+                              )}
                               {rec.validationStatus ? (
                                 <span className={`status-badge status-${rec.validationStatus?.toLowerCase().replace('_', '-')}`}>
                                   {rec.validationStatus?.replace(/_/g, ' ')}
@@ -667,7 +736,7 @@ const Reports = () => {
                               >
                                 View
                               </button>
-                              {/* Submit evidence — dept staff only, when rec is dispatched */}
+                              {/* Submit / resubmit evidence — dept staff only */}
                               {canSubmitDepartmentEvidence(userRole) && (
                                 <button
                                   type="button"
@@ -675,7 +744,9 @@ const Reports = () => {
                                   onClick={() => setResponseRecId(rec.id)}
                                   title="Submit evidence for this recommendation"
                                 >
-                                  Submit evidence
+                                  {(rec.workflowStatus === 'RETURNED_BY_AUDITOR' || rec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON')
+                                    ? 'Resubmit evidence'
+                                    : 'Submit evidence'}
                                 </button>
                               )}
                               {/* Edit — only for auditors (both tracks) */}
