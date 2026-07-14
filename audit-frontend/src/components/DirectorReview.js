@@ -4,7 +4,7 @@ import { auditRecommendationService, evidenceService, dashboardService } from '.
 import EvidenceUpload from './EvidenceUpload';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
-import { isManagementRole, getDirectorTitle, getUserRole } from '../utils/roleUtils';
+import { isManagementRole, getDirectorTitle, getUserRole, trackForRole } from '../utils/roleUtils';
 import Navbar from './Navbar';
 import './DirectorReview.css';
 
@@ -75,8 +75,15 @@ const DirectorReview = () => {
     try {
       setLoading(true);
       setError('');
+      const role = getUserRole();
+      const qmsTrack = trackForRole(role) === 'QMS';
       const data = await auditRecommendationService.getAllRecommendations();
-      setRecommendations(data || []);
+      // Directors only see their own track's recommendations
+      const filtered = (data || []).filter((r) => {
+        const t = (r.recommendationType || '').toUpperCase();
+        return qmsTrack ? t.startsWith('QMS') : !t.startsWith('QMS');
+      });
+      setRecommendations(filtered);
     } catch (err) {
       setError(err.message || 'Failed to load recommendations');
     } finally {

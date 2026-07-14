@@ -4,7 +4,12 @@ import { auditRecommendationService, departmentResponseService, userManagementSe
 import EvidenceUpload from './EvidenceUpload';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
-import { isAuditor, getUserRole, trackForRole } from '../utils/roleUtils';
+import { isAuditor, getUserRole, trackForRole, ROLES } from '../utils/roleUtils';
+
+const isQmsRec = (rec) => {
+  const t = (rec.recommendationType || '').toUpperCase();
+  return t.startsWith('QMS');
+};
 import Navbar from './Navbar';
 import './DirectorReview.css';
 
@@ -141,15 +146,24 @@ const AuditorValidation = () => {
     try {
       setLoading(true);
       setError('');
+      const role = getUserRole();
+      const qmsTrack = trackForRole(role) === 'QMS';
       const data = await auditRecommendationService.getAllRecommendations();
+      const trackMatch = (r) => qmsTrack ? isQmsRec(r) : !isQmsRec(r);
       const pending = (data || [])
         .filter((r) =>
-          r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' ||
-          (r.workflowStatus === 'RETURNED_TO_AUDITOR' && r.dispatchedAt != null)
+          trackMatch(r) && (
+            r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' ||
+            (r.workflowStatus === 'RETURNED_TO_AUDITOR' && r.dispatchedAt != null)
+          )
         )
         .sort((a, b) => (b.id || 0) - (a.id || 0));
       const history = (data || [])
-        .filter((r) => HISTORY_STATUSES.has(r.workflowStatus) && r.workflowStatus !== 'RETURNED_TO_AUDITOR')
+        .filter((r) =>
+          trackMatch(r) &&
+          HISTORY_STATUSES.has(r.workflowStatus) &&
+          r.workflowStatus !== 'RETURNED_TO_AUDITOR'
+        )
         .sort((a, b) => (b.id || 0) - (a.id || 0));
       setRecs(pending);
       setHistoryRecs(history);
