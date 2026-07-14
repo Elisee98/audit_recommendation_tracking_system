@@ -49,7 +49,8 @@ const DepartmentEvidencePage = () => {
       const mine = (all || []).filter(
         (r) =>
           r.workflowStatus === 'ASSIGNED_TO_FOCAL_PERSON' ||
-          r.workflowStatus === 'RETURNED_BY_AUDITOR'
+          r.workflowStatus === 'RETURNED_BY_AUDITOR' ||
+          r.workflowStatus === 'RETURNED_TO_FOCAL_PERSON'
       );
       setAssignedRecs(mine);
     } catch (e) {
@@ -323,7 +324,7 @@ const DepartmentEvidencePage = () => {
                   {assignedRecs.map((r) => (
                     <option key={r.id} value={r.id}>
                       {r.recommendationNumber} — {r.findingTitle || 'Untitled'}
-                      {r.workflowStatus === 'RETURNED_BY_AUDITOR' ? ' (returned for revision)' : ''}
+                      {(r.workflowStatus === 'RETURNED_BY_AUDITOR' || r.workflowStatus === 'RETURNED_TO_FOCAL_PERSON') ? ' (returned for revision)' : ''}
                     </option>
                   ))}
                 </select>
