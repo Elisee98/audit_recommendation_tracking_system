@@ -35,9 +35,9 @@ public class DashboardService {
         }
 
         if (user != null) {
-            if (user.getRole() == Role.DIRECTOR_IA) {
+            if (user.getRole() == Role.DIRECTOR_IA || user.getRole() == Role.INTERNAL_AUDITOR) {
                 base = base.stream().filter(PermissionUtil::isIAEARecommendation).collect(Collectors.toList());
-            } else if (user.getRole() == Role.TEAM_LEADER_QMS) {
+            } else if (user.getRole() == Role.TEAM_LEADER_QMS || user.getRole() == Role.QMS_AUDITOR) {
                 base = base.stream().filter(PermissionUtil::isQmsRecommendation).collect(Collectors.toList());
             }
         }
