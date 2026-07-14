@@ -398,8 +398,9 @@ public class AuditRecommendationService {
         // Persist comments based on who is acting
         if (request.getComment() != null && !request.getComment().isBlank()) {
             recommendation.setDirectorComment(request.getComment());
-            // When the auditor returns to department, also store it as the auditor return comment
-            if (recommendation.getWorkflowStatus() == AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR) {
+            // When returning to department or focal person, store it as the auditor return comment
+            if (recommendation.getWorkflowStatus() == AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR ||
+                recommendation.getWorkflowStatus() == AuditRecommendation.WorkflowStatus.RETURNED_TO_FOCAL_PERSON) {
                 recommendation.setAuditorReturnComment(request.getComment());
             }
         }
