@@ -27,9 +27,24 @@ const IMPL_OPTIONS = [
   { value: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA Management Control', color: 'var(--neutral-status)', desc: 'Outside the authority of RRA management.' },
 ];
 
+const HISTORY_STATUSES = new Set([
+  'PROPOSED_TO_DIRECTOR',
+  'RETURNED_TO_AUDITOR',
+  'VALIDATED_BY_DIRECTOR',
+  'RETURNED_BY_AUDITOR',
+]);
+
+const STATUS_LABEL = {
+  PROPOSED_TO_DIRECTOR:   { label: 'Sent to Director',      color: 'var(--info)',    bg: 'var(--info-bg)'    },
+  VALIDATED_BY_DIRECTOR:  { label: 'Validated by Director', color: 'var(--success)', bg: 'var(--success-bg)' },
+  RETURNED_TO_AUDITOR:    { label: 'Returned by Director',  color: 'var(--warning)', bg: 'var(--warning-bg)' },
+  RETURNED_BY_AUDITOR:    { label: 'Returned to Dept',      color: 'var(--danger)',  bg: 'var(--danger-bg)'  },
+};
+
 const AuditorValidation = () => {
   const navigate = useNavigate();
   const [recs, setRecs] = useState([]);
+  const [historyRecs, setHistoryRecs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
@@ -37,14 +52,25 @@ const AuditorValidation = () => {
   const [responseLoading, setResponseLoading] = useState(false);
   const [implStatus, setImplStatus] = useState('');
   const [comment, setComment] = useState('');
+  const [returnReason, setReturnReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [userEmail, setUserEmail] = useState('');
   const [userRole, setUserRole] = useState(null);
   const { toasts, showToast, removeToast } = useToast();
+
+  // Pending queue
   const [valPage, setValPage] = useState(1);
   const VAL_PAGE_SIZE = 10;
   const [sortField, setSortField] = useState('id');
-  const [sortDir, setSortDir]   = useState('desc');
+  const [sortDir, setSortDir] = useState('desc');
+
+  // History tab
+  const [activeTab, setActiveTab] = useState('pending');
+  const [histPage, setHistPage] = useState(1);
+  const HIST_PAGE_SIZE = 10;
+  const [histSortField, setHistSortField] = useState('id');
+  const [histSortDir, setHistSortDir] = useState('desc');
+  const [histSearch, setHistSearch] = useState('');
 
   const handleSort = (field) => {
     setSortDir(d => sortField === field ? (d === 'asc' ? 'desc' : 'asc') : 'desc');
@@ -52,9 +78,15 @@ const AuditorValidation = () => {
     setValPage(1);
   };
 
-  const SortIcon = ({ field }) => {
-    if (sortField !== field) return <span style={{ marginLeft: 4, opacity: 0.35 }}>↕</span>;
-    return <span style={{ marginLeft: 4, color: 'var(--color-primary)' }}>{sortDir === 'asc' ? '↑' : '↓'}</span>;
+  const handleHistSort = (field) => {
+    setHistSortDir(d => histSortField === field ? (d === 'asc' ? 'desc' : 'asc') : 'desc');
+    setHistSortField(field);
+    setHistPage(1);
+  };
+
+  const SortIcon = ({ field, current, dir }) => {
+    if (current !== field) return <span style={{ marginLeft: 4, opacity: 0.4, fontSize: '0.75rem' }}>↕</span>;
+    return <span style={{ marginLeft: 4, color: 'var(--color-primary)', fontSize: '0.75rem' }}>{dir === 'asc' ? '↑' : '↓'}</span>;
   };
 
   const sortedRecs = useMemo(() => {
@@ -65,10 +97,33 @@ const AuditorValidation = () => {
         case 'recommendationType': return dir * (a.recommendationType || '').localeCompare(b.recommendationType || '');
         case 'responsibleDepartment': return dir * (a.responsibleDepartment || '').localeCompare(b.responsibleDepartment || '');
         case 'deadline': return dir * ((a.deadline || '') < (b.deadline || '') ? -1 : (a.deadline || '') > (b.deadline || '') ? 1 : 0);
-        default: return dir * ((b.id || 0) - (a.id || 0)) * -1;
+        default: return dir * ((a.id || 0) - (b.id || 0));
       }
     });
   }, [recs, sortField, sortDir]);
+
+  const filteredHistory = useMemo(() => {
+    const q = histSearch.toLowerCase();
+    if (!q) return historyRecs;
+    return historyRecs.filter(r =>
+      (r.findingTitle || '').toLowerCase().includes(q) ||
+      (r.responsibleDepartment || '').toLowerCase().includes(q) ||
+      (r.recommendationNumber || '').toLowerCase().includes(q)
+    );
+  }, [historyRecs, histSearch]);
+
+  const sortedHistory = useMemo(() => {
+    const dir = histSortDir === 'asc' ? 1 : -1;
+    return [...filteredHistory].sort((a, b) => {
+      switch (histSortField) {
+        case 'findingTitle': return dir * (a.findingTitle || '').localeCompare(b.findingTitle || '');
+        case 'responsibleDepartment': return dir * (a.responsibleDepartment || '').localeCompare(b.responsibleDepartment || '');
+        case 'workflowStatus': return dir * (a.workflowStatus || '').localeCompare(b.workflowStatus || '');
+        case 'deadline': return dir * ((a.deadline || '') < (b.deadline || '') ? -1 : (a.deadline || '') > (b.deadline || '') ? 1 : 0);
+        default: return dir * ((a.id || 0) - (b.id || 0));
+      }
+    });
+  }, [filteredHistory, histSortField, histSortDir]);
 
   useEffect(() => {
     const role = getUserRole();
@@ -87,14 +142,19 @@ const AuditorValidation = () => {
       setLoading(true);
       setError('');
       const data = await auditRecommendationService.getAllRecommendations();
-      const filtered = (data || [])
+      const pending = (data || [])
         .filter((r) =>
           r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' ||
           (r.workflowStatus === 'RETURNED_TO_AUDITOR' && r.dispatchedAt != null)
         )
         .sort((a, b) => (b.id || 0) - (a.id || 0));
-      setRecs(filtered);
+      const history = (data || [])
+        .filter((r) => HISTORY_STATUSES.has(r.workflowStatus) && r.workflowStatus !== 'RETURNED_TO_AUDITOR')
+        .sort((a, b) => (b.id || 0) - (a.id || 0));
+      setRecs(pending);
+      setHistoryRecs(history);
       setValPage(1);
+      setHistPage(1);
     } catch (e) {
       setError(e.message || 'Failed to load recommendations');
     } finally {
@@ -106,6 +166,7 @@ const AuditorValidation = () => {
     setSelected(rec);
     setImplStatus(rec.implementationStatus && rec.implementationStatus !== 'PENDING' ? rec.implementationStatus : '');
     setComment('');
+    setReturnReason('');
     setResponse(null);
     setResponseLoading(true);
     try {
@@ -118,27 +179,47 @@ const AuditorValidation = () => {
     }
   };
 
-  const submit = async (approved) => {
-    if (!response || !response.id) {
+  // Approve & send to director
+  const submitApprove = async () => {
+    if (!response?.id) {
       showToast({ type: 'error', message: 'No department response found', subMessage: 'The department has not submitted a response yet.' });
       return;
     }
     if (!implStatus) {
-      showToast({ type: 'warning', message: 'Select an implementation status', subMessage: 'Choose your assessment before validating.' });
+      showToast({ type: 'warning', message: 'Select an implementation status', subMessage: 'Choose your assessment before approving.' });
       return;
     }
     if (!comment.trim()) {
-      showToast({ type: 'warning', message: 'Comment required', subMessage: 'Add a short note explaining your decision.' });
+      showToast({ type: 'warning', message: 'Assessment comment required', subMessage: 'Add a comment explaining your approval for the director.' });
       return;
     }
     try {
       setSubmitting(true);
-      await departmentResponseService.validate(response.id, approved, implStatus, comment);
-      showToast({
-        type: 'success',
-        message: approved ? 'Approved — sent to director' : 'Returned to department',
-        subMessage: approved ? 'The responsible director will give final validation.' : 'The department can revise and resubmit.',
-      });
+      await departmentResponseService.validate(response.id, true, implStatus, comment);
+      showToast({ type: 'success', message: 'Approved — sent to director', subMessage: 'The responsible director will give final validation.' });
+      setSelected(null);
+      fetchRecs();
+    } catch (e) {
+      showToast({ type: 'error', message: 'Validation failed', subMessage: e.message || 'Please try again.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Return to department with a reason
+  const handleReturn = async () => {
+    if (!response?.id) {
+      showToast({ type: 'error', message: 'No department response found', subMessage: 'The department has not submitted a response yet.' });
+      return;
+    }
+    if (!returnReason.trim()) {
+      showToast({ type: 'warning', message: 'Return reason required', subMessage: 'Explain what the department needs to fix before resubmitting.' });
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await departmentResponseService.validate(response.id, false, implStatus || '', returnReason);
+      showToast({ type: 'success', message: 'Returned to department', subMessage: 'The department can revise and resubmit.' });
       setSelected(null);
       fetchRecs();
     } catch (e) {
@@ -171,15 +252,15 @@ const AuditorValidation = () => {
   };
 
   const returnToDeptFromReturn = async () => {
-    if (!comment.trim()) {
-      showToast({ type: 'warning', message: 'Comment required', subMessage: 'Explain what the department needs to fix.' });
+    if (!returnReason.trim()) {
+      showToast({ type: 'warning', message: 'Return reason required', subMessage: 'Explain what the department needs to fix.' });
       return;
     }
     try {
       setSubmitting(true);
       await auditRecommendationService.updateWorkflowStatus(selected.id, {
         workflowStatus: 'RETURNED_BY_AUDITOR',
-        comment,
+        comment: returnReason,
       });
       showToast({ type: 'success', message: 'Returned to Department', subMessage: 'The department can revise and resubmit their evidence.' });
       setSelected(null);
@@ -199,7 +280,7 @@ const AuditorValidation = () => {
     return <div className="director-review-container"><div className="director-loading">Loading...</div></div>;
   }
 
-  // Detail view
+  // ── Detail view ──────────────────────────────────────────────────────────────
   if (selected) {
     return (
       <div className="director-review-container">
@@ -275,14 +356,16 @@ const AuditorValidation = () => {
             <EvidenceUpload recommendationId={selected.id} readOnly={true} onUploadSuccess={() => {}} />
           </section>
 
+          {/* ── Action Section ─────────────────────────────────────────────── */}
           <section className="director-section status-selection">
             <h2>{isReturnedByDirector ? 'Re-validate — Returned by Director' : 'Your Validation (1st level)'}</h2>
             <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.5rem' }}>
               {isReturnedByDirector
-                ? 'Re-assess the implementation status and add a comment, then re-submit to the director for final validation.'
-                : 'Assess the implementation based on the response and evidence, then approve (sends to the director for final validation) or return to the department.'}
+                ? 'Re-assess the implementation status. Use "Re-submit to Director" to approve or "Return to Department" to send it back.'
+                : 'Assess the implementation based on the response and evidence. Approve to send to the director, or return to department with a clear reason.'}
             </p>
 
+            {/* Implementation status */}
             <div className="validation-options">
               {IMPL_OPTIONS.map((opt) => (
                 <label
@@ -299,39 +382,73 @@ const AuditorValidation = () => {
               ))}
             </div>
 
-            <div className="comment-field" style={{ marginTop: '1.5rem' }}>
-              <label htmlFor="auditorComment">Comment <span style={{ color: 'var(--danger)' }}>*</span></label>
-              <textarea id="auditorComment" value={comment} onChange={(e) => setComment(e.target.value)} className="comment-textarea" rows="4" placeholder={isReturnedByDirector ? 'Explain your updated assessment…' : 'Explain your assessment / what the department must fix…'} />
+            {/* ── Approve block ── */}
+            <div style={{ marginTop: '1.5rem', padding: '1.25rem', borderRadius: 10, border: '1.5px solid var(--color-border)', background: 'var(--color-surface)' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)', marginBottom: '0.75rem' }}>
+                {isReturnedByDirector ? 'Re-submit to Director' : 'Approve & Send to Director'}
+              </div>
+              <div className="comment-field">
+                <label htmlFor="auditorComment">
+                  Assessment comment <span style={{ color: 'var(--danger)' }}>*</span>
+                </label>
+                <textarea
+                  id="auditorComment"
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  className="comment-textarea"
+                  rows="3"
+                  placeholder={isReturnedByDirector ? 'Explain your updated assessment for the director…' : 'Summarise your assessment for the director…'}
+                />
+              </div>
+              {isReturnedByDirector ? (
+                <button
+                  className="btn-submit"
+                  onClick={rePropose}
+                  disabled={submitting || !implStatus || !comment.trim()}
+                  style={{ marginTop: '0.5rem' }}
+                >
+                  {submitting ? 'Submitting…' : 'Re-submit to Director'}
+                </button>
+              ) : (
+                <button
+                  className="btn-submit"
+                  onClick={submitApprove}
+                  disabled={submitting || !implStatus || !comment.trim() || !response}
+                  style={{ marginTop: '0.5rem' }}
+                >
+                  {submitting ? 'Submitting…' : 'Approve & Send to Director'}
+                </button>
+              )}
             </div>
 
-            <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
-              {isReturnedByDirector ? (
-                <>
-                  <button className="btn-submit" onClick={rePropose} disabled={submitting || !implStatus || !comment.trim()}>
-                    {submitting ? 'Submitting…' : 'Re-submit to Director'}
-                  </button>
-                  <button
-                    onClick={returnToDeptFromReturn}
-                    disabled={submitting || !comment.trim()}
-                    style={{ padding: '0.85rem 1.5rem', borderRadius: '8px', border: '2px solid var(--danger)', background: 'var(--color-surface)', color: 'var(--danger)', fontWeight: 700, cursor: 'pointer' }}
-                  >
-                    {submitting ? '…' : 'Return to Department'}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button className="btn-submit" onClick={() => submit(true)} disabled={submitting || !implStatus || !comment.trim() || !response}>
-                    {submitting ? 'Submitting…' : 'Approve & Send to Director'}
-                  </button>
-                  <button
-                    onClick={() => submit(false)}
-                    disabled={submitting || !comment.trim() || !response}
-                    style={{ padding: '0.85rem 1.5rem', borderRadius: '8px', border: '2px solid var(--danger)', background: 'var(--color-surface)', color: 'var(--danger)', fontWeight: 700, cursor: 'pointer' }}
-                  >
-                    {submitting ? '…' : 'Return to Department'}
-                  </button>
-                </>
-              )}
+            {/* ── Return to Department block ── */}
+            <div style={{ marginTop: '1rem', padding: '1.25rem', borderRadius: 10, border: '1.5px solid var(--danger)', background: 'var(--danger-bg)' }}>
+              <div style={{ fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--danger)', marginBottom: '0.4rem' }}>
+                Return to Department
+              </div>
+              <p style={{ margin: '0 0 0.75rem', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                The reason you enter here will be shown to the department so they know exactly what to fix before resubmitting.
+              </p>
+              <div className="comment-field" style={{ marginTop: 0 }}>
+                <label htmlFor="returnReason">
+                  Reason for returning <span style={{ color: 'var(--danger)' }}>*</span>
+                </label>
+                <textarea
+                  id="returnReason"
+                  value={returnReason}
+                  onChange={(e) => setReturnReason(e.target.value)}
+                  className="comment-textarea"
+                  rows="3"
+                  placeholder="Describe what is missing, incorrect, or insufficient in the department's evidence…"
+                />
+              </div>
+              <button
+                onClick={isReturnedByDirector ? returnToDeptFromReturn : handleReturn}
+                disabled={submitting || !returnReason.trim() || !response}
+                style={{ marginTop: '0.5rem', padding: '0.85rem 1.5rem', borderRadius: '8px', border: '2px solid var(--danger)', background: 'var(--color-surface)', color: 'var(--danger)', fontWeight: 700, cursor: submitting || !returnReason.trim() || !response ? 'default' : 'pointer', opacity: submitting || !returnReason.trim() || !response ? 0.6 : 1 }}
+              >
+                {submitting ? '…' : 'Return to Department'}
+              </button>
             </div>
           </section>
         </main>
@@ -339,7 +456,7 @@ const AuditorValidation = () => {
     );
   }
 
-  // Queue view
+  // ── Queue / History view ─────────────────────────────────────────────────────
   return (
     <Navbar activePage="validation">
     <div className="director-review-container">
@@ -359,10 +476,15 @@ const AuditorValidation = () => {
       </header>
 
       <main className="director-main">
-        <div className="director-summary-cards" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
-          <div className="director-summary-card" style={{ borderLeft: '5px solid var(--warning)', background: 'var(--color-surface)', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--warning)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.5rem' }}>Awaiting Your Validation</div>
-            <div className="summary-value" style={{ color: 'var(--warning)', fontSize: '2.5rem', fontWeight: 700, lineHeight: 1 }}>{recs.length}</div>
+        {/* Stats */}
+        <div className="director-summary-cards" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1.25rem', marginBottom: '2rem' }}>
+          <div className="director-summary-card" style={{ borderLeft: '5px solid var(--warning)', background: 'var(--color-surface)', padding: '1.25rem', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--warning)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.4rem' }}>Awaiting Validation</div>
+            <div style={{ color: 'var(--warning)', fontSize: '2.2rem', fontWeight: 700, lineHeight: 1 }}>{recs.length}</div>
+          </div>
+          <div className="director-summary-card" style={{ borderLeft: '5px solid var(--color-primary)', background: 'var(--color-surface)', padding: '1.25rem', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: 600, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.4rem' }}>Validated (history)</div>
+            <div style={{ color: 'var(--color-primary)', fontSize: '2.2rem', fontWeight: 700, lineHeight: 1 }}>{historyRecs.length}</div>
           </div>
         </div>
 
@@ -370,84 +492,211 @@ const AuditorValidation = () => {
         {error && <div className="director-error">{error}</div>}
 
         {!loading && !error && (
-          <section className="director-section">
-            <h2 style={{ marginBottom: '1.5rem' }}>Department responses awaiting validation</h2>
-            {recs.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '4rem 2rem', background: 'var(--color-surface-alt)', borderRadius: '12px', border: '2px dashed var(--color-border-strong)' }}>
-                <div style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '0.5rem' }}>Nothing to validate right now</div>
-                <div style={{ fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>Recommendations appear here after a department submits its response.</div>
-              </div>
-            ) : (
-              <div className="recommendations-table" style={{ overflowX: 'auto', borderRadius: '12px', border: '2px solid var(--color-border)' }}>
-                <table>
-                  <thead>
-                    <tr>
-                      <th style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }} onClick={() => handleSort('id')}>ID <SortIcon field="id"/></th>
-                      <th style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }} onClick={() => handleSort('findingTitle')}>Finding Title <SortIcon field="findingTitle"/></th>
-                      <th style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }} onClick={() => handleSort('recommendationType')}>Type <SortIcon field="recommendationType"/></th>
-                      <th style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }} onClick={() => handleSort('responsibleDepartment')}>Department <SortIcon field="responsibleDepartment"/></th>
-                      <th style={{ cursor: 'pointer', userSelect: 'none', whiteSpace: 'nowrap' }} onClick={() => handleSort('deadline')}>Deadline <SortIcon field="deadline"/></th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedRecs.slice((valPage - 1) * VAL_PAGE_SIZE, valPage * VAL_PAGE_SIZE).map((rec) => (
-                      <tr key={rec.id}>
-                        <td>{rec.recommendationNumber}</td>
-                        <td>{rec.findingTitle}</td>
-                        <td>{rec.recommendationType}</td>
-                        <td>{rec.responsibleDepartment}</td>
-                        <td>{rec.deadline ? new Date(rec.deadline).toLocaleDateString() : 'N/A'}</td>
-                        <td>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', alignItems: 'flex-start' }}>
-                            {rec.workflowStatus === 'RETURNED_TO_AUDITOR' && (
-                              <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--warning-ink)', background: 'var(--warning-bg)', border: '1px solid var(--warning-border)', borderRadius: '20px', padding: '2px 8px', whiteSpace: 'nowrap' }}>
-                                Returned by Director
-                              </span>
-                            )}
-                            <button className="btn-review" onClick={() => openRec(rec)}>Review &amp; Validate</button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {(() => {
-                  const tp = Math.max(1, Math.ceil(sortedRecs.length / VAL_PAGE_SIZE));
-                  const pages = tp <= 7
-                    ? Array.from({ length: tp }, (_, i) => i + 1)
-                    : valPage <= 4
-                      ? [...Array.from({ length: 5 }, (_, i) => i + 1), '…', tp]
-                      : valPage >= tp - 3
-                        ? [1, '…', ...Array.from({ length: 5 }, (_, i) => tp - 4 + i)]
-                        : [1, '…', valPage - 1, valPage, valPage + 1, '…', tp];
-                  return (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.75rem 1rem', borderTop: '1px solid var(--color-border)', flexWrap: 'wrap' }}>
-                      {tp > 1 && (
-                        <>
-                          <button onClick={() => setValPage(1)} disabled={valPage === 1} style={valPageBtn(valPage === 1)}>«</button>
-                          <button onClick={() => setValPage(p => p - 1)} disabled={valPage === 1} style={valPageBtn(valPage === 1)}>‹</button>
-                          {pages.map((p, i) => p === '…'
-                            ? <span key={`e${i}`} style={{ padding: '0 4px', color: 'var(--color-text-muted)' }}>…</span>
-                            : <button key={p} onClick={() => setValPage(p)} style={valPageBtn(false, p === valPage)}>{p}</button>
-                          )}
-                          <button onClick={() => setValPage(p => p + 1)} disabled={valPage === tp} style={valPageBtn(valPage === tp)}>›</button>
-                          <button onClick={() => setValPage(tp)} disabled={valPage === tp} style={valPageBtn(valPage === tp)}>»</button>
-                        </>
-                      )}
-                      <span style={{ marginLeft: tp > 1 ? '0.5rem' : 0, fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>
-                        {sortedRecs.length} item{sortedRecs.length !== 1 ? 's' : ''}{tp > 1 ? ` · page ${valPage}/${tp}` : ''}
-                      </span>
-                    </div>
-                  );
-                })()}
-              </div>
+          <>
+            {/* Tabs */}
+            <div style={{ display: 'flex', gap: 0, borderBottom: '2px solid var(--color-border)', marginBottom: '1.5rem' }}>
+              {[
+                { key: 'pending', label: `Pending (${recs.length})` },
+                { key: 'history', label: `History (${historyRecs.length})` },
+              ].map(tab => (
+                <button
+                  key={tab.key}
+                  onClick={() => setActiveTab(tab.key)}
+                  style={{
+                    padding: '0.6rem 1.25rem',
+                    border: 'none',
+                    borderBottom: activeTab === tab.key ? '2px solid var(--color-primary)' : '2px solid transparent',
+                    marginBottom: -2,
+                    background: 'transparent',
+                    color: activeTab === tab.key ? 'var(--color-primary)' : 'var(--color-text-muted)',
+                    fontWeight: activeTab === tab.key ? 700 : 400,
+                    fontSize: '0.92rem',
+                    cursor: 'pointer',
+                    transition: 'color 0.15s',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            {/* ── Pending tab ── */}
+            {activeTab === 'pending' && (
+              <section className="director-section">
+                <h2 style={{ marginBottom: '1.25rem' }}>Department responses awaiting your validation</h2>
+                {recs.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '4rem 2rem', background: 'var(--color-surface-alt)', borderRadius: '12px', border: '2px dashed var(--color-border-strong)' }}>
+                    <div style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '0.5rem' }}>Nothing to validate right now</div>
+                    <div style={{ fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>Recommendations appear here after a department submits its response.</div>
+                  </div>
+                ) : (
+                  <QueueTable
+                    rows={sortedRecs}
+                    page={valPage}
+                    pageSize={VAL_PAGE_SIZE}
+                    setPage={setValPage}
+                    sortField={sortField}
+                    sortDir={sortDir}
+                    onSort={handleSort}
+                    SortIcon={SortIcon}
+                    onReview={openRec}
+                    showStatus={false}
+                  />
+                )}
+              </section>
             )}
-          </section>
+
+            {/* ── History tab ── */}
+            {activeTab === 'history' && (
+              <section className="director-section">
+                <h2 style={{ marginBottom: '1rem' }}>Validated recommendations (history)</h2>
+                <div style={{ marginBottom: '1rem' }}>
+                  <input
+                    type="text"
+                    placeholder="Search by finding title, department, or rec number…"
+                    value={histSearch}
+                    onChange={(e) => { setHistSearch(e.target.value); setHistPage(1); }}
+                    style={{ width: '100%', padding: '0.55rem 0.85rem', borderRadius: 8, border: '1.5px solid var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-text)', fontSize: '0.9rem', outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+                {sortedHistory.length === 0 ? (
+                  <div style={{ textAlign: 'center', padding: '3rem 2rem', background: 'var(--color-surface-alt)', borderRadius: '12px', border: '2px dashed var(--color-border-strong)' }}>
+                    <div style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--color-text-secondary)', marginBottom: '0.4rem' }}>
+                      {histSearch ? 'No results match your search' : 'No validated recommendations yet'}
+                    </div>
+                  </div>
+                ) : (
+                  <QueueTable
+                    rows={sortedHistory}
+                    page={histPage}
+                    pageSize={HIST_PAGE_SIZE}
+                    setPage={setHistPage}
+                    sortField={histSortField}
+                    sortDir={histSortDir}
+                    onSort={handleHistSort}
+                    SortIcon={SortIcon}
+                    onReview={null}
+                    showStatus={true}
+                  />
+                )}
+              </section>
+            )}
+          </>
         )}
       </main>
     </div>
     </Navbar>
+  );
+};
+
+// Shared table used for both pending queue and history
+const QueueTable = ({ rows, page, pageSize, setPage, sortField, sortDir, onSort, SortIcon, onReview, showStatus }) => {
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
+
+  const thStyle = (field) => ({
+    padding: '0.7rem 1rem',
+    textAlign: 'left',
+    fontWeight: 600,
+    color: 'var(--color-text-muted)',
+    whiteSpace: 'nowrap',
+    borderBottom: '1.5px solid var(--color-border)',
+    cursor: 'pointer',
+    userSelect: 'none',
+  });
+
+  const pages = totalPages <= 7
+    ? Array.from({ length: totalPages }, (_, i) => i + 1)
+    : page <= 4
+      ? [...Array.from({ length: 5 }, (_, i) => i + 1), '…', totalPages]
+      : page >= totalPages - 3
+        ? [1, '…', ...Array.from({ length: 5 }, (_, i) => totalPages - 4 + i)]
+        : [1, '…', page - 1, page, page + 1, '…', totalPages];
+
+  return (
+    <>
+      <div className="recommendations-table" style={{ overflowX: 'auto', borderRadius: '12px', border: '2px solid var(--color-border)' }}>
+        <table>
+          <thead>
+            <tr>
+              <th style={thStyle('id')} onClick={() => onSort('id')}>
+                ID <SortIcon field="id" current={sortField} dir={sortDir} />
+              </th>
+              <th style={thStyle('findingTitle')} onClick={() => onSort('findingTitle')}>
+                Finding Title <SortIcon field="findingTitle" current={sortField} dir={sortDir} />
+              </th>
+              <th style={thStyle('recommendationType')} onClick={() => onSort('recommendationType')}>
+                Type <SortIcon field="recommendationType" current={sortField} dir={sortDir} />
+              </th>
+              <th style={thStyle('responsibleDepartment')} onClick={() => onSort('responsibleDepartment')}>
+                Department <SortIcon field="responsibleDepartment" current={sortField} dir={sortDir} />
+              </th>
+              <th style={thStyle('deadline')} onClick={() => onSort('deadline')}>
+                Deadline <SortIcon field="deadline" current={sortField} dir={sortDir} />
+              </th>
+              {showStatus && (
+                <th style={thStyle('workflowStatus')} onClick={() => onSort('workflowStatus')}>
+                  Status <SortIcon field="workflowStatus" current={sortField} dir={sortDir} />
+                </th>
+              )}
+              <th style={{ padding: '0.7rem 1rem', textAlign: 'left', fontWeight: 600, color: 'var(--color-text-muted)', borderBottom: '1.5px solid var(--color-border)' }}>
+                Action
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {pageRows.map((rec) => {
+              const st = STATUS_LABEL[rec.workflowStatus] || {};
+              return (
+                <tr key={rec.id}>
+                  <td>{rec.recommendationNumber}</td>
+                  <td>{rec.findingTitle}</td>
+                  <td>{rec.recommendationType}</td>
+                  <td>{rec.responsibleDepartment}</td>
+                  <td>{rec.deadline ? new Date(rec.deadline).toLocaleDateString() : 'N/A'}</td>
+                  {showStatus && (
+                    <td>
+                      <span style={{ display: 'inline-block', padding: '0.18rem 0.6rem', borderRadius: 20, fontSize: '0.76rem', fontWeight: 700, background: st.bg || 'var(--color-surface-alt)', color: st.color || 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                        {st.label || rec.workflowStatus}
+                      </span>
+                    </td>
+                  )}
+                  <td>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', alignItems: 'flex-start' }}>
+                      {rec.workflowStatus === 'RETURNED_TO_AUDITOR' && (
+                        <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--warning-ink)', background: 'var(--warning-bg)', border: '1px solid var(--warning-border)', borderRadius: '20px', padding: '2px 8px', whiteSpace: 'nowrap' }}>
+                          Returned by Director
+                        </span>
+                      )}
+                      {onReview ? (
+                        <button className="btn-review" onClick={() => onReview(rec)}>Review &amp; Validate</button>
+                      ) : (
+                        <button className="btn-review" style={{ background: 'var(--color-surface-alt)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} onClick={() => {}}>View</button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+
+        {/* Pagination */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.75rem 1rem', borderTop: '1px solid var(--color-border)', flexWrap: 'wrap' }}>
+          <button onClick={() => setPage(1)} disabled={page === 1} style={valPageBtn(page === 1)}>«</button>
+          <button onClick={() => setPage(p => p - 1)} disabled={page === 1} style={valPageBtn(page === 1)}>‹</button>
+          {pages.map((p, i) => p === '…'
+            ? <span key={`e${i}`} style={{ padding: '0 4px', color: 'var(--color-text-muted)' }}>…</span>
+            : <button key={p} onClick={() => setPage(p)} style={valPageBtn(false, p === page)}>{p}</button>
+          )}
+          <button onClick={() => setPage(p => p + 1)} disabled={page === totalPages} style={valPageBtn(page === totalPages)}>›</button>
+          <button onClick={() => setPage(totalPages)} disabled={page === totalPages} style={valPageBtn(page === totalPages)}>»</button>
+          <span style={{ marginLeft: '0.5rem', fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>
+            {rows.length} item{rows.length !== 1 ? 's' : ''} · page {page}/{totalPages}
+          </span>
+        </div>
+      </div>
+    </>
   );
 };
 
