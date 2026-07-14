@@ -71,7 +71,8 @@ public class CommentService {
             throw new RuntimeException("You do not have permission to delete this comment");
         }
         
-        commentRepository.delete(comment);
+        comment.setIsDeleted(true);
+        commentRepository.save(comment);
     }
     
     private CommentResponse mapToResponse(Comment comment) {

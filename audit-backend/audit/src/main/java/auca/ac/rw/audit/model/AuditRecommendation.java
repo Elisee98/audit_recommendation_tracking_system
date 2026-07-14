@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.SQLRestriction;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -12,6 +13,7 @@ import java.util.List;
 
 @Entity
 @Table(name = "audit_recommendations")
+@SQLRestriction("is_deleted IS NOT TRUE")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
@@ -130,6 +132,9 @@ public class AuditRecommendation {
 
     @Column(name = "auditor_return_comment", columnDefinition = "TEXT")
     private String auditorReturnComment;
+
+    @Column(name = "is_deleted")
+    private Boolean isDeleted = false;
 
     @Column(name = "status", nullable = false)
     private String status;

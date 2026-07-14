@@ -454,16 +454,8 @@ public class EvidenceService {
             throw new RuntimeException("You do not have permission to delete this evidence");
         }
         
-        if (evidence.getFilePath() != null && !evidence.getFilePath().isBlank()) {
-            try {
-                Path filePath = Paths.get(evidence.getFilePath());
-                Files.deleteIfExists(filePath);
-            } catch (IOException e) {
-                // Log error but continue with database deletion
-            }
-        }
-        
-        evidenceRepository.delete(evidence);
+        evidence.setIsDeleted(true);
+        evidenceRepository.save(evidence);
     }
     
     public Resource loadEvidenceFile(Long evidenceId) {

@@ -519,7 +519,8 @@ public class AuditRecommendationService {
             throw new RuntimeException("You do not have permission to delete this recommendation");
         }
 
-        auditRecommendationRepository.delete(recommendation);
+        recommendation.setIsDeleted(true);
+        auditRecommendationRepository.save(recommendation);
     }
 
     @Transactional(readOnly = true)
