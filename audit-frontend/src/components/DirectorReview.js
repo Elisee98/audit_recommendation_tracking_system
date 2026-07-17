@@ -35,7 +35,7 @@ const DirectorReview = () => {
   const [sortDir, setSortDir] = useState('desc');
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
-  const PAGE_SIZE = 10;
+  const PAGE_SIZE = 5;
 
   useEffect(() => {
     const role = getUserRole();
@@ -842,69 +842,52 @@ const DirectorReview = () => {
                 </div>
 
                 {/* Pagination */}
-                {totalPages > 1 && (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '2rem', padding: '1.5rem', background: 'var(--color-surface-alt)', borderRadius: '10px' }}>
-                    <button
-                      onClick={() => setPage((p) => Math.max(1, p - 1))}
-                      disabled={page === 1}
-                      style={{
-                        padding: '0.5rem 1.2rem',
-                        borderRadius: '8px',
-                        border: '2px solid var(--color-border-strong)',
-                        background: page === 1 ? 'var(--color-surface-alt)' : 'var(--color-surface)',
-                        color: page === 1 ? 'var(--color-text-muted)' : 'var(--color-text)',
-                        cursor: page === 1 ? 'not-allowed' : 'pointer',
-                        fontWeight: 600,
-                        fontSize: '0.9rem',
-                        transition: 'all 0.2s',
-                      }}
-                    >
-                      ← Previous
-                    </button>
-
-                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                      {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                        <button
-                          key={p}
-                          onClick={() => setPage(p)}
-                          style={{
-                            padding: '0.5rem 0.85rem',
-                            borderRadius: '8px',
-                            border: '2px solid',
-                            borderColor: p === page ? 'var(--color-primary)' : 'var(--color-border-strong)',
-                            background: p === page ? 'var(--color-primary)' : 'var(--color-surface)',
-                            color: p === page ? 'var(--color-on-primary)' : 'var(--color-text-secondary)',
-                            cursor: 'pointer',
-                            fontWeight: p === page ? 700 : 600,
-                            minWidth: '40px',
-                            fontSize: '0.9rem',
-                            transition: 'all 0.2s',
-                          }}
-                        >
-                          {p}
-                        </button>
-                      ))}
+                {(() => {
+                  const start = (page - 1) * PAGE_SIZE + 1;
+                  const end = Math.min(page * PAGE_SIZE, filteredSorted.length);
+                  const pages = [];
+                  if (totalPages <= 7) {
+                    for (let i = 1; i <= totalPages; i++) pages.push(i);
+                  } else if (page <= 4) {
+                    pages.push(1, 2, 3, 4, 5, '…', totalPages);
+                  } else if (page >= totalPages - 3) {
+                    pages.push(1, '…', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
+                  } else {
+                    pages.push(1, '…', page - 1, page, page + 1, '…', totalPages);
+                  }
+                  return (
+                    <div style={{ marginTop: '1.25rem', borderTop: '1px solid var(--color-border)', paddingTop: '1rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+                        <span style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', fontWeight: 500 }}>
+                          Showing {start}–{end} of {filteredSorted.length} result{filteredSorted.length !== 1 ? 's' : ''}
+                        </span>
+                        {totalPages > 1 && (
+                          <div style={{ display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' }}>
+                            <button
+                              onClick={() => setPage((p) => Math.max(1, p - 1))}
+                              disabled={page === 1}
+                              style={{ padding: '5px 12px', borderRadius: '7px', border: '1px solid var(--color-border-strong)', background: 'var(--color-surface)', cursor: page === 1 ? 'default' : 'pointer', opacity: page === 1 ? 0.4 : 1, fontWeight: 600, fontSize: '0.88rem', color: 'var(--color-text)' }}
+                            >‹ Prev</button>
+                            {pages.map((p, i) =>
+                              p === '…'
+                                ? <span key={`e${i}`} style={{ padding: '5px 6px', color: 'var(--color-text-muted)', fontSize: '0.88rem' }}>…</span>
+                                : <button
+                                    key={p}
+                                    onClick={() => setPage(p)}
+                                    style={{ padding: '5px 11px', borderRadius: '7px', border: `1px solid ${page === p ? 'var(--color-primary)' : 'var(--color-border-strong)'}`, background: page === p ? 'var(--color-primary)' : 'var(--color-surface)', color: page === p ? '#fff' : 'var(--color-text)', cursor: 'pointer', fontWeight: page === p ? 700 : 500, fontSize: '0.88rem', minWidth: '34px' }}
+                                  >{p}</button>
+                            )}
+                            <button
+                              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                              disabled={page === totalPages}
+                              style={{ padding: '5px 12px', borderRadius: '7px', border: '1px solid var(--color-border-strong)', background: 'var(--color-surface)', cursor: page === totalPages ? 'default' : 'pointer', opacity: page === totalPages ? 0.4 : 1, fontWeight: 600, fontSize: '0.88rem', color: 'var(--color-text)' }}
+                            >Next ›</button>
+                          </div>
+                        )}
+                      </div>
                     </div>
-
-                    <button
-                      onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                      disabled={page === totalPages}
-                      style={{
-                        padding: '0.5rem 1.2rem',
-                        borderRadius: '8px',
-                        border: '2px solid var(--color-border-strong)',
-                        background: page === totalPages ? 'var(--color-surface-alt)' : 'var(--color-surface)',
-                        color: page === totalPages ? 'var(--color-text-muted)' : 'var(--color-text)',
-                        cursor: page === totalPages ? 'not-allowed' : 'pointer',
-                        fontWeight: 600,
-                        fontSize: '0.9rem',
-                        transition: 'all 0.2s',
-                      }}
-                    >
-                      Next →
-                    </button>
-                  </div>
-                )}
+                  );
+                })()}
               </>
             )}
           </section>
