@@ -115,6 +115,9 @@ public class DepartmentResponseService {
 
         // Update recommendation workflow status -> auditor's 1st-validation queue
         recommendation.setWorkflowStatus(AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION);
+        if (recommendation.getSubmittedAt() == null) {
+            recommendation.setSubmittedAt(LocalDateTime.now());
+        }
         recommendationRepository.save(recommendation);
 
         // Send notification to auditor
