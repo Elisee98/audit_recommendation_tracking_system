@@ -84,6 +84,7 @@ const AuditEntry = () => {
   const [auditorFollowUpList, setAuditorFollowUpList] = useState([{ id: Date.now(), value: '' }]);
   const { toasts, showToast, removeToast } = useToast();
   const [errors, setErrors] = useState({});
+  const today = new Date().toISOString().split('T')[0];
   const [loading, setLoading] = useState(false);
   const [loadingData, setLoadingData] = useState(isEditMode); // true while fetching existing rec
   const [userRole, setUserRole] = useState(() => getUserRole());
@@ -330,12 +331,14 @@ const AuditEntry = () => {
       ...prev,
       [name]: value,
     }));
-    // Clear error for this field
-    if (errors[name]) {
+    // Inline past-date check for deadline field
+    if (name === 'deadline') {
       setErrors((prev) => ({
         ...prev,
-        [name]: '',
+        deadline: value && value < today ? 'Deadline cannot be in the past' : '',
       }));
+    } else if (errors[name]) {
+      setErrors((prev) => ({ ...prev, [name]: '' }));
     }
   };
 
@@ -343,6 +346,17 @@ const AuditEntry = () => {
     setFindings((prev) =>
       prev.map((finding) => (finding.id === id ? { ...finding, [field]: value } : finding))
     );
+    if (field === 'deadline') {
+      setFindings((prev) => {
+        const index = prev.findIndex((f) => f.id === id);
+        if (index === -1) return prev;
+        setErrors((err) => ({
+          ...err,
+          [`finding_${index}_deadline`]: value && value < today ? 'Deadline cannot be in the past' : '',
+        }));
+        return prev;
+      });
+    }
   };
 
   const addFinding = () => {
@@ -392,13 +406,20 @@ const AuditEntry = () => {
 
     // An implementation deadline is required — either the overall one or at least one per finding.
     const hasAnyDeadline = Boolean(formData.deadline) || findings.some((f) => f.deadline);
-    if (!hasAnyDeadline) newErrors.deadline = 'Set an implementation deadline (overall, or on a finding)';
+    if (!hasAnyDeadline) {
+      newErrors.deadline = 'Set an implementation deadline (overall, or on a finding)';
+    } else if (formData.deadline && formData.deadline < today) {
+      newErrors.deadline = 'Deadline cannot be in the past';
+    }
 
     // Validate each finding (trimmed, so blank/whitespace fails)
     findings.forEach((finding, index) => {
       if (!finding.findingTitle?.trim()) newErrors[`finding_${index}_title`] = 'Required';
       if (!finding.description?.trim()) newErrors[`finding_${index}_description`] = 'Required';
       if (!finding.recommendation?.trim()) newErrors[`finding_${index}_recommendation`] = 'Required';
+      if (finding.deadline && finding.deadline < today) {
+        newErrors[`finding_${index}_deadline`] = 'Deadline cannot be in the past';
+      }
     });
 
     if (!formData.attachment && !isEditMode) {
@@ -843,8 +864,13 @@ const AuditEntry = () => {
                       type="date"
                       id={`deadline_${finding.id}`}
                       value={finding.deadline}
+                      min={today}
                       onChange={(e) => handleFindingChange(finding.id, 'deadline', e.target.value)}
+                      className={errors[`finding_${index}_deadline`] ? 'error' : ''}
                     />
+                    {errors[`finding_${index}_deadline`] && (
+                      <span className="error-message">{errors[`finding_${index}_deadline`]}</span>
+                    )}
                   </div>
 
                   <div className="form-group full-width">
@@ -910,6 +936,7 @@ const AuditEntry = () => {
                   id="deadline"
                   name="deadline"
                   value={formData.deadline}
+                  min={today}
                   onChange={handleChange}
                   className={errors.deadline ? 'error' : ''}
                 />
