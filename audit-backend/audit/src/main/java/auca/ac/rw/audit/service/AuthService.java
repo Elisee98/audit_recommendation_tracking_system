@@ -86,6 +86,10 @@ public class AuthService {
             throw new RuntimeException("Invalid email/userId or password");
         }
 
+        if (Boolean.TRUE.equals(user.getIsDeleted())) {
+            throw new RuntimeException("This account has been deactivated. Please contact the administrator.");
+        }
+
         // If user opted out of OTP, log in directly
         if (Boolean.FALSE.equals(user.getOtpEnabled())) {
             return new AuthResponse(user.getId(), user.getUserId(), user.getEmail(), user.getPhone(),

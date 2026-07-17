@@ -256,7 +256,7 @@ const Dashboard = () => {
   const [allRecs, setAllRecs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [matrixPage, setMatrixPage] = useState(1);
-  const MATRIX_PAGE_SIZE = 8;
+  const MATRIX_PAGE_SIZE = 5;
 
   const [userEmail] = useState(() => localStorage.getItem('userEmail') || '');
   const userRole     = getUserRole();

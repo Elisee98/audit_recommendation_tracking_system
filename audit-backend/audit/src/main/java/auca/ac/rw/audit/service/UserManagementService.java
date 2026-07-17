@@ -329,7 +329,8 @@ public class UserManagementService {
                 String.format("Deleted user account: %s (%s)", userEmailForLog, userIdForLog)
         );
         
-        userRepository.delete(user);
+        user.setIsDeleted(true);
+        userRepository.save(user);
     }
     
     @Transactional(readOnly = true)
@@ -445,6 +446,7 @@ public class UserManagementService {
                 .role(user.getRole())
                 .createdAt(user.getCreatedAt())
                 .updatedAt(user.getUpdatedAt())
+                .deleted(Boolean.TRUE.equals(user.getIsDeleted()))
                 .build();
     }
 }
