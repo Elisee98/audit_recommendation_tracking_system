@@ -65,14 +65,14 @@ const AuditorValidation = () => {
 
   // Pending queue
   const [valPage, setValPage] = useState(1);
-  const VAL_PAGE_SIZE = 10;
+  const VAL_PAGE_SIZE = 5;
   const [sortField, setSortField] = useState('id');
   const [sortDir, setSortDir] = useState('desc');
 
   // History tab
   const [activeTab, setActiveTab] = useState('pending');
   const [histPage, setHistPage] = useState(1);
-  const HIST_PAGE_SIZE = 10;
+  const HIST_PAGE_SIZE = 5;
   const [histSortField, setHistSortField] = useState('id');
   const [histSortDir, setHistSortDir] = useState('desc');
   const [histSearch, setHistSearch] = useState('');
