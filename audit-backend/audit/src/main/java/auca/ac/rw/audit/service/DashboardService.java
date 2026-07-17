@@ -12,7 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -60,8 +62,20 @@ public class DashboardService {
                         && rec.getDeadline().isBefore(today))
                 .count();
 
+        // Workflow statuses that mean a department has submitted a response at least once.
+        // submittedAt was not stamped by old code, so use status as a fallback for existing records.
+        Set<AuditRecommendation.WorkflowStatus> deptSubmittedStatuses = EnumSet.of(
+                AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION,
+                AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR,
+                AuditRecommendation.WorkflowStatus.PROPOSED_TO_DIRECTOR,
+                AuditRecommendation.WorkflowStatus.RETURNED_TO_AUDITOR,
+                AuditRecommendation.WorkflowStatus.VALIDATED_BY_DIRECTOR
+        );
+
         long uploaded = base.stream().filter(r -> r.getUploadedAt() != null).count();
-        long submitted = base.stream().filter(r -> r.getSubmittedAt() != null).count();
+        long submitted = base.stream()
+                .filter(r -> r.getSubmittedAt() != null || deptSubmittedStatuses.contains(r.getWorkflowStatus()))
+                .count();
         long validated = base.stream().filter(r -> r.getValidatedAt() != null).count();
 
         return new DashboardStatsResponse(
