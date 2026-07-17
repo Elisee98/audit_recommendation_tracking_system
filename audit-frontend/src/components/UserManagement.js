@@ -541,7 +541,7 @@ const UserManagement = () => {
       )}
       {deleteTarget && (
         <ConfirmModal
-          message={`Delete user "${deleteTarget.userId}" (${deleteTarget.email})? This cannot be undone.`}
+          message={`Deactivate user "${deleteTarget.userId}" (${deleteTarget.email})? They will no longer be able to log in but their data will be kept.`}
           danger
           onConfirm={handleConfirmDelete}
           onCancel={() => setDeleteTarget(null)}
@@ -738,17 +738,27 @@ const UserManagement = () => {
                 </thead>
                 <tbody>
                   {pagedUsers.map(user => (
-                    <tr key={user.id}>
+                    <tr key={user.id} style={user.deleted ? { opacity: 0.55 } : undefined}>
                       <td className="um-userid">{user.userId}</td>
                       <td className="um-email">{user.email}</td>
                       <td>{user.phone || '—'}</td>
                       <td className="um-dept" title={user.department}>{user.department || '—'}</td>
-                      <td><RoleBadge role={user.role} /></td>
+                      <td>
+                        {user.deleted
+                          ? <span style={{ display:'inline-block', padding:'2px 8px', borderRadius:'12px', fontSize:'0.75rem', fontWeight:600, background:'#fee2e2', color:'#991b1b' }}>Deleted</span>
+                          : <RoleBadge role={user.role} />}
+                      </td>
                       <td>{formatDate(user.createdAt)}</td>
                       <td className="um-actions">
-                        <button className="um-btn-icon um-btn-edit" title="Edit user" onClick={() => setEditUser({ ...user })}>Edit</button>
-                        <button className="um-btn-icon um-btn-key" title="Reset password" onClick={() => setResetUser(user)}>Reset</button>
-                        <button className="um-btn-icon um-btn-del" title="Delete user" onClick={() => setDeleteTarget(user)}>Delete</button>
+                        {user.deleted ? (
+                          <span style={{ fontSize:'0.8rem', color:'var(--text-muted, #9ca3af)', fontStyle:'italic' }}>Account deactivated</span>
+                        ) : (
+                          <>
+                            <button className="um-btn-icon um-btn-edit" title="Edit user" onClick={() => setEditUser({ ...user })}>Edit</button>
+                            <button className="um-btn-icon um-btn-key" title="Reset password" onClick={() => setResetUser(user)}>Reset</button>
+                            <button className="um-btn-icon um-btn-del" title="Delete user" onClick={() => setDeleteTarget(user)}>Delete</button>
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))}

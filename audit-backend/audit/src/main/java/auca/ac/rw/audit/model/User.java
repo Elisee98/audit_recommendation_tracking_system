@@ -47,6 +47,9 @@ public class User implements UserDetails {
     @Column(name = "otp_enabled")
     private Boolean otpEnabled = true;
 
+    @Column(name = "is_deleted")
+    private Boolean isDeleted = false;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 
