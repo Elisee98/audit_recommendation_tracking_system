@@ -126,7 +126,10 @@ public class EvidenceController {
     }
     
     @GetMapping("/{evidenceId}/download")
-    public ResponseEntity<Resource> downloadEvidence(@PathVariable Long evidenceId) {
+    public ResponseEntity<Resource> downloadEvidence(
+            @PathVariable Long evidenceId,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        evidenceService.validateUserCanViewEvidence(evidenceId, userEmail);
         Resource resource = evidenceService.loadEvidenceFile(evidenceId);
         String contentType = evidenceService.getEvidenceContentType(evidenceId);
         String fileName = evidenceService.getEvidenceFileName(evidenceId);

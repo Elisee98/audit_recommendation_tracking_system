@@ -247,6 +247,7 @@ public class UserManagementService {
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setDepartment(request.getDepartment());
         user.setRole(role);
+        user.setOtpEnabled(false);
         
         user = userRepository.save(user);
         
@@ -367,6 +368,7 @@ public class UserManagementService {
         user.setPassword(sr.getPasswordHash()); // already BCrypt-encoded
         user.setDepartment(sr.getDepartment());
         user.setRole(sr.getRequestedRole());
+        user.setOtpEnabled(false);
         user = userRepository.save(user);
         sr.setStatus(SignupRequestStatus.APPROVED);
         signupRequestRepository.save(sr);

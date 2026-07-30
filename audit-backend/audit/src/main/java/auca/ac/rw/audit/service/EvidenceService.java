@@ -429,11 +429,16 @@ public class EvidenceService {
     
     @Transactional(readOnly = true)
     public List<EvidenceResponse> getEvidenceByRecommendationId(Long recommendationId, String userEmail) {
-        // Validate recommendation exists
         AuditRecommendation recommendation = auditRecommendationRepository.findById(recommendationId)
                 .orElseThrow(() -> new RuntimeException("Recommendation not found"));
         
-        // Return all evidence - directors and management can view all
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        
+        if (!PermissionUtil.canViewRecommendation(user, recommendation)) {
+            throw new RuntimeException("You do not have permission to view evidence for this recommendation");
+        }
+        
         return evidenceRepository.findByAuditRecommendationIdOrderByUploadedAtDesc(recommendationId)
                 .stream()
                 .map(this::mapToResponse)
@@ -458,6 +463,30 @@ public class EvidenceService {
         evidenceRepository.save(evidence);
     }
     
+    public void validateUserCanViewEvidence(Long evidenceId, String userEmail) {
+        Evidence evidence = evidenceRepository.findById(evidenceId)
+                .orElseThrow(() -> new RuntimeException("Evidence not found with id: " + evidenceId));
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        
+        if (evidence.getAuditRecommendationId() != null) {
+            AuditRecommendation recommendation = auditRecommendationRepository
+                    .findById(evidence.getAuditRecommendationId())
+                    .orElse(null);
+            if (recommendation != null && !PermissionUtil.canViewRecommendation(user, recommendation)) {
+                throw new RuntimeException("You do not have permission to view this evidence");
+            }
+        } else {
+            boolean isAuditor = PermissionUtil.canUploadOrEditRecommendations(user);
+            boolean isSameDepartment = user.getDepartment() != null
+                    && evidence.getSubmitterDepartment() != null
+                    && user.getDepartment().trim().equalsIgnoreCase(evidence.getSubmitterDepartment().trim());
+            if (!isAuditor && !isSameDepartment) {
+                throw new RuntimeException("You do not have permission to view this evidence");
+            }
+        }
+    }
+
     public Resource loadEvidenceFile(Long evidenceId) {
         Evidence evidence = evidenceRepository.findById(evidenceId)
                 .orElseThrow(() -> new RuntimeException("Evidence not found with id: " + evidenceId));
