@@ -128,7 +128,7 @@ public class PermissionUtil {
             case DEPARTMENTAL_STAFF:
                 return user.getDepartment() != null
                     && recommendation.getResponsibleDepartment() != null
-                    && user.getDepartment().equals(recommendation.getResponsibleDepartment());
+                    && user.getDepartment().trim().equalsIgnoreCase(recommendation.getResponsibleDepartment().trim());
             default:
                 return false;
         }
@@ -219,6 +219,6 @@ public class PermissionUtil {
         }
         return user.getDepartment() != null
             && recommendation.getResponsibleDepartment() != null
-            && user.getDepartment().equals(recommendation.getResponsibleDepartment());
+            && user.getDepartment().trim().equalsIgnoreCase(recommendation.getResponsibleDepartment().trim());
     }
 }

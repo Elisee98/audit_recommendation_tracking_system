@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Table(name = "audit_recommendations")
@@ -213,7 +214,7 @@ public class AuditRecommendation {
     }
 
     private String generateRecommendationNumber() {
-        return "AR-" + System.currentTimeMillis();
+        return "AR-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
 
     public enum RecommendationType {
