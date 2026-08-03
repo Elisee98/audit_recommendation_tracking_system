@@ -1,0 +1,29 @@
+/* statusBadges.css — shared colour matrix used by the department Audit Monitoring and
+   the auditor Monitoring pages. One source of truth for the status colours:
+   Green=Fully implemented, Yellow=Partially implemented/In progress, Red=Not implemented,
+   Purple=Beyond RRA control, Blue=Not applicable, Grey=Pending review. */
+
+.am-badge {
+  display: inline-block;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.am-badge-green  { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+.am-badge-yellow { background: #fef9c3; color: #854d0e; border: 1px solid #fde68a; }
+.am-badge-red    { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+.am-badge-purple { background: #ede9fe; color: #5b21b6; border: 1px solid #ddd6fe; }
+.am-badge-blue   { background: #eff6fe; color: #0d3f7d; border: 1px solid #bfdbfe; }
+.am-badge-grey   { background: #f1f5f9; color: #334155; border: 1px solid #e2e8f0; }
+
+.am-legend-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-right: 0.4rem;
+  flex-shrink: 0;
+}

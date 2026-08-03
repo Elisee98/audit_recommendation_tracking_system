@@ -59,12 +59,32 @@ public class ReminderService {
     }
     
     @Transactional(readOnly = true)
-    public List<Reminder> getRemindersByRecommendationId(Long recommendationId) {
+    public List<Reminder> getRemindersByRecommendationId(Long recommendationId, String userEmail) {
+        // Get user and validate permissions
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        AuditRecommendation recommendation = auditRecommendationRepository.findById(recommendationId)
+                .orElseThrow(() -> new RuntimeException("Recommendation not found"));
+
+        // Auditees cannot view reminders for a recommendation before it is dispatched.
+        if (!PermissionUtil.canViewRecommendation(user, recommendation)) {
+            throw new RuntimeException("You do not have permission to view these reminders");
+        }
+
         return reminderRepository.findByAuditRecommendationId(recommendationId);
     }
     
     @Transactional(readOnly = true)
-    public List<Reminder> getRemindersByRecipient(String recipientEmail) {
+    public List<Reminder> getRemindersByRecipient(String recipientEmail, String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        // Only the recipient (or auditors/directors) may view a recipient's reminders.
+        if (!recipientEmail.equalsIgnoreCase(userEmail) && !PermissionUtil.canSendReminders(user)) {
+            throw new RuntimeException("You do not have permission to view these reminders");
+        }
+
         return reminderRepository.findByRecipientEmailOrderBySentAtDesc(recipientEmail);
     }
 }

@@ -501,7 +501,6 @@ public class NotificationService {
                     "Internal Auditor", title, message, NotificationType.RECOMMENDATION_SUBMITTED, recommendation
             );
         }
-        notifyManagement(title, message, NotificationType.RECOMMENDATION_SUBMITTED, recommendation);
     }
 
     @Transactional
@@ -526,7 +525,6 @@ public class NotificationService {
                     "Internal Auditor", title, message, NotificationType.RECOMMENDATION_UPDATED, recommendation
             );
         }
-        notifyManagement(title, message, NotificationType.RECOMMENDATION_UPDATED, recommendation);
     }
 
     @Transactional(readOnly = true)

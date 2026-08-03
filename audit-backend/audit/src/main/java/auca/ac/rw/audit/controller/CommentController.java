@@ -25,8 +25,10 @@ public class CommentController {
     }
     
     @GetMapping("/{recommendationId}")
-    public ResponseEntity<List<CommentResponse>> getCommentsByRecommendationId(@PathVariable Long recommendationId) {
-        List<CommentResponse> comments = commentService.getCommentsByRecommendationId(recommendationId);
+    public ResponseEntity<List<CommentResponse>> getCommentsByRecommendationId(
+            @PathVariable Long recommendationId,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        List<CommentResponse> comments = commentService.getCommentsByRecommendationId(recommendationId, userEmail);
         return ResponseEntity.ok(comments);
     }
     

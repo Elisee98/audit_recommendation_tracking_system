@@ -55,10 +55,10 @@ public class DepartmentResponseService {
             throw new RuntimeException("Only departmental users can submit responses");
         }
 
-        // Department can only respond once the director has dispatched the recommendation.
-        AuditRecommendation.WorkflowStatus wsCreate = recommendation.getWorkflowStatus();
-        if (wsCreate != AuditRecommendation.WorkflowStatus.ASSIGNED_TO_FOCAL_PERSON
-                && wsCreate != AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR) {
+        // Department can respond while awaiting a response, or while the recommendation is
+        // still not fully implemented (partial / in progress / not implemented) — the auditee
+        // may keep adding evidence until it is fully implemented.
+        if (!canDepartmentRespond(recommendation)) {
             throw new RuntimeException("This recommendation is not ready for a department response yet.");
         }
 
@@ -103,9 +103,7 @@ public class DepartmentResponseService {
         }
 
         AuditRecommendation recommendation = response.getRecommendation();
-        AuditRecommendation.WorkflowStatus wsSubmit = recommendation.getWorkflowStatus();
-        if (wsSubmit != AuditRecommendation.WorkflowStatus.ASSIGNED_TO_FOCAL_PERSON
-                && wsSubmit != AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR) {
+        if (!canDepartmentRespond(recommendation)) {
             throw new RuntimeException("This recommendation is not ready to be submitted to the auditor.");
         }
 
@@ -151,13 +149,23 @@ public class DepartmentResponseService {
         }
 
         if (approved) {
-            response.setStatus(DepartmentResponse.ResponseStatus.VALIDATED_BY_AUDITOR);
-            recommendation.setWorkflowStatus(AuditRecommendation.WorkflowStatus.PROPOSED_TO_DIRECTOR);
-            if (comment != null && !comment.isBlank()) {
-                response.setComment(comment);
+            if (isImplementationIncomplete(impl)) {
+                response.setStatus(DepartmentResponse.ResponseStatus.RETURNED_TO_DEPARTMENT);
+                recommendation.setWorkflowStatus(AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR);
+                recommendation.setAuditorReturnComment(comment);
+                if (comment != null && !comment.isBlank()) {
+                    response.setComment(comment);
+                }
+                notificationService.notifyDepartmentOfReturn(recommendation, comment);
+            } else {
+                response.setStatus(DepartmentResponse.ResponseStatus.VALIDATED_BY_AUDITOR);
+                recommendation.setWorkflowStatus(AuditRecommendation.WorkflowStatus.PROPOSED_TO_DIRECTOR);
+                if (comment != null && !comment.isBlank()) {
+                    response.setComment(comment);
+                }
+                // Forward to the responsible director for final validation
+                notificationService.notifyDirectorOfValidatedResponse(recommendation);
             }
-            // Forward to the responsible director for final validation
-            notificationService.notifyDirectorOfValidatedResponse(recommendation);
         } else {
             response.setStatus(DepartmentResponse.ResponseStatus.RETURNED_TO_DEPARTMENT);
             recommendation.setWorkflowStatus(AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR);
@@ -180,10 +188,36 @@ public class DepartmentResponseService {
         }
     }
 
+    private boolean isImplementationIncomplete(AuditRecommendation.ImplementationStatus impl) {
+        return impl == AuditRecommendation.ImplementationStatus.PARTIALLY_IMPLEMENTED
+                || impl == AuditRecommendation.ImplementationStatus.IN_PROGRESS
+                || impl == AuditRecommendation.ImplementationStatus.NOT_IMPLEMENTED;
+    }
+
+    private boolean canDepartmentRespond(AuditRecommendation recommendation) {
+        AuditRecommendation.WorkflowStatus ws = recommendation.getWorkflowStatus();
+        if (ws == AuditRecommendation.WorkflowStatus.ASSIGNED_TO_FOCAL_PERSON
+                || ws == AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR) {
+            return true;
+        }
+        if (ws == AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION) {
+            return false;
+        }
+        return isImplementationIncomplete(recommendation.getImplementationStatus());
+    }
+
     @Transactional(readOnly = true)
     public DepartmentResponseResponse getResponseByRecommendationId(Long recommendationId, String userEmail) {
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new RuntimeException("User not found"));
+
+        AuditRecommendation recommendation = recommendationRepository.findById(recommendationId)
+                .orElseThrow(() -> new RuntimeException("Recommendation not found"));
+
+        // Auditees cannot view responses (or their recommendation) before dispatch.
+        if (!PermissionUtil.canViewRecommendation(user, recommendation)) {
+            throw new RuntimeException("You do not have permission to view this response");
+        }
 
         List<DepartmentResponse> responses = responseRepository.findByRecommendationId(recommendationId);
         

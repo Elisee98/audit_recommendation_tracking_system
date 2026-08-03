@@ -36,20 +36,26 @@ public class MeetingRequestController {
     }
     
     @GetMapping("/recipient/{recipientEmail}")
-    public ResponseEntity<List<MeetingRequestResponse>> getMeetingRequestsByRecipient(@PathVariable String recipientEmail) {
-        List<MeetingRequestResponse> requests = meetingRequestService.getMeetingRequestsByRecipient(recipientEmail);
+    public ResponseEntity<List<MeetingRequestResponse>> getMeetingRequestsByRecipient(
+            @PathVariable String recipientEmail,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        List<MeetingRequestResponse> requests = meetingRequestService.getMeetingRequestsByRecipient(recipientEmail, userEmail);
         return ResponseEntity.ok(requests);
     }
     
     @GetMapping("/requester/{requestedBy}")
-    public ResponseEntity<List<MeetingRequestResponse>> getMeetingRequestsByRequester(@PathVariable String requestedBy) {
-        List<MeetingRequestResponse> requests = meetingRequestService.getMeetingRequestsByRequester(requestedBy);
+    public ResponseEntity<List<MeetingRequestResponse>> getMeetingRequestsByRequester(
+            @PathVariable String requestedBy,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        List<MeetingRequestResponse> requests = meetingRequestService.getMeetingRequestsByRequester(requestedBy, userEmail);
         return ResponseEntity.ok(requests);
     }
     
     @GetMapping("/recommendation/{recommendationId}")
-    public ResponseEntity<List<MeetingRequestResponse>> getMeetingRequestsByRecommendationId(@PathVariable Long recommendationId) {
-        List<MeetingRequestResponse> requests = meetingRequestService.getMeetingRequestsByRecommendationId(recommendationId);
+    public ResponseEntity<List<MeetingRequestResponse>> getMeetingRequestsByRecommendationId(
+            @PathVariable Long recommendationId,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        List<MeetingRequestResponse> requests = meetingRequestService.getMeetingRequestsByRecommendationId(recommendationId, userEmail);
         return ResponseEntity.ok(requests);
     }
 

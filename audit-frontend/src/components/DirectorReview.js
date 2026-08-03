@@ -8,6 +8,15 @@ import { isManagementRole, getDirectorTitle, getUserRole, trackForRole } from '.
 import Navbar from './Navbar';
 import './DirectorReview.css';
 
+// Statuses the director should see/act on in the queue. Anything awaiting the
+// auditor's first validation stays hidden until the auditor forwards it.
+const DIRECTOR_QUEUE_STATUSES = new Set([
+  'PENDING_DISPATCH',
+  'PROPOSED_TO_DIRECTOR',
+  'RETURNED_TO_AUDITOR',
+  'VALIDATED_BY_DIRECTOR',
+]);
+
 const DirectorReview = () => {
   const navigate = useNavigate();
   const { id } = useParams();
@@ -211,7 +220,8 @@ const DirectorReview = () => {
     }
 
     // Status filter
-    if (filterStatus === 'DISPATCH') list = list.filter((r) => r.workflowStatus === 'PENDING_DISPATCH');
+    if (filterStatus === 'ALL') list = list.filter((r) => DIRECTOR_QUEUE_STATUSES.has(r.workflowStatus));
+    else if (filterStatus === 'DISPATCH') list = list.filter((r) => r.workflowStatus === 'PENDING_DISPATCH');
     else if (filterStatus === 'PENDING') list = list.filter((r) => r.workflowStatus === 'PROPOSED_TO_DIRECTOR');
     else if (filterStatus === 'RETURNED') list = list.filter((r) => r.workflowStatus === 'RETURNED_TO_AUDITOR');
     else if (filterStatus === 'VALIDATED') list = list.filter((r) => !!r.validationStatus);

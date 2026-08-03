@@ -46,6 +46,14 @@ spring.servlet.multipart.max-file-size=50MB
 spring.servlet.multipart.max-request-size=55MB
 spring.servlet.multipart.file-size-threshold=2KB
 
+# JWT Configuration
+# Generate a secure 256-bit base64 key: openssl rand -base64 32
+jwt.secret=YOUR_JWT_SECRET_BASE64_256BIT
+jwt.expiration=86400
+
+# CORS Configuration (comma-separated list of allowed origins)
+cors.allowed-origins=http://localhost:3000
+
 # Backup Configuration
 backup.storage.path=./backups
 backup.retention.days=30
