@@ -14,6 +14,7 @@ import DepartmentSentEvidencePage from './components/DepartmentSentEvidencePage'
 import AuditorSentEvidencePage from './components/AuditorSentEvidencePage';
 import DraftRecommendationsPage from './components/DraftRecommendationsPage';
 import AuditorValidation from './components/AuditorValidation';
+import AuditorMonitoring from './components/AuditorMonitoring';
 import Settings from './components/Settings';
 import Dashboard from './components/Dashboard';
 import MeetingRequestPage from './components/MeetingRequestPage';
@@ -149,6 +150,14 @@ function App() {
           element={
             <ProtectedRoute requireUploadPermission={true}>
               <AuditorValidation />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/audit/monitoring"
+          element={
+            <ProtectedRoute requireUploadPermission={true}>
+              <AuditorMonitoring />
             </ProtectedRoute>
           }
         />
