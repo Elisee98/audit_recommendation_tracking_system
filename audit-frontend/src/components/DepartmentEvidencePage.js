@@ -1,10 +1,80 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { evidenceService, auditRecommendationService, departmentResponseService } from '../services/api';
 import NotificationBell from './NotificationBell';
-import { getUserDepartment, getUserRole, logout } from '../utils/roleUtils';
+import { getUserDepartment, getUserRole } from '../utils/roleUtils';
 import Navbar from './Navbar';
+import '../styles/statusBadges.css';
 import './DepartmentEvidencePage.css';
+
+// ── Audit monitoring buckets / colour matrix (Green/Yellow/Red/Purple/Blue/Grey) ──
+const CLOSED_STATUSES = new Set(['FULLY_IMPLEMENTED', 'NOT_APPLICABLE', 'BEYOND_RRA_MANAGEMENT_CONTROL']);
+const OPEN_WORKFLOW_STATUSES = new Set(['ASSIGNED_TO_FOCAL_PERSON', 'RETURNED_BY_AUDITOR', 'RETURNED_TO_FOCAL_PERSON']);
+const INCOMPLETE_IMPL_STATUSES = new Set(['PARTIALLY_IMPLEMENTED', 'IN_PROGRESS', 'NOT_IMPLEMENTED']);
+
+const STATUS_META = {
+  FULLY_IMPLEMENTED: { label: 'Fully implemented', className: 'am-badge-green' },
+  PARTIALLY_IMPLEMENTED: { label: 'Partially implemented', className: 'am-badge-yellow' },
+  IN_PROGRESS: { label: 'In progress', className: 'am-badge-yellow' },
+  NOT_IMPLEMENTED: { label: 'Not implemented', className: 'am-badge-red' },
+  BEYOND_RRA_MANAGEMENT_CONTROL: { label: 'Beyond RRA control', className: 'am-badge-purple' },
+  NOT_APPLICABLE: { label: 'Not applicable', className: 'am-badge-blue' },
+  PENDING: { label: 'Pending review', className: 'am-badge-grey' },
+};
+
+const STAGE_LABELS = {
+  DRAFT: 'Draft',
+  PENDING_DISPATCH: 'Awaiting dispatch',
+  ASSIGNED_TO_FOCAL_PERSON: 'Open — awaiting evidence',
+  RETURNED_BY_AUDITOR: 'Returned — awaiting resubmit',
+  RETURNED_TO_FOCAL_PERSON: 'Returned — awaiting resubmit',
+  SUBMITTED_FOR_VALIDATION: 'In validation',
+  RETURNED_TO_AUDITOR: 'Back at auditor',
+  PROPOSED_TO_DIRECTOR: 'At director',
+  VALIDATED_BY_DIRECTOR: 'Closed (final)',
+  ASSIGNED_TO_STAFF: 'With implementing staff',
+};
+
+const LEGEND = [
+  { key: 'FULLY_IMPLEMENTED', label: 'Fully implemented', className: 'am-badge-green' },
+  { key: 'PARTIALLY_IMPLEMENTED', label: 'Partially implemented', className: 'am-badge-yellow' },
+  { key: 'NOT_IMPLEMENTED', label: 'Not implemented', className: 'am-badge-red' },
+  { key: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA control', className: 'am-badge-purple' },
+  { key: 'NOT_APPLICABLE', label: 'Not applicable', className: 'am-badge-blue' },
+  { key: 'PENDING', label: 'Pending review', className: 'am-badge-grey' },
+];
+
+// Status shown in the matrix: the validation verdict when one exists, otherwise the
+// implementation status recorded on the recommendation, otherwise "pending".
+const resolveStatus = (r) => r.validationStatus || r.implementationStatus || 'PENDING';
+
+// Submission for validation / Open (after dispatch) / Closed.
+const bucketOf = (r) => {
+  if (CLOSED_STATUSES.has(resolveStatus(r))) return 'closed';
+  if (r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || r.workflowStatus === 'RETURNED_TO_AUDITOR') return 'validation';
+  return 'open';
+};
+
+// Departments may submit evidence while the rec is awaiting their response, or while it is
+// still not fully implemented (auditee can keep adding evidence until FULLY_IMPLEMENTED).
+const canSubmitEvidence = (r) => {
+  if (OPEN_WORKFLOW_STATUSES.has(r.workflowStatus)) return true;
+  return INCOMPLETE_IMPL_STATUSES.has(resolveStatus(r)) && r.workflowStatus !== 'SUBMITTED_FOR_VALIDATION';
+};
+
+const BUCKETS = [
+  { key: 'all', label: 'All recommendations' },
+  { key: 'validation', label: 'Submission for validation', short: 'In validation' },
+  { key: 'open', label: 'Open (after dispatch)', short: 'Open' },
+  { key: 'closed', label: 'Closed', short: 'Closed' },
+];
+
+const BLANK_FORM = {
+  implementationActivities: '',
+  personCarriedOut: '',
+  detailDescription: '',
+  comment: '',
+};
 
 const DepartmentEvidencePage = () => {
   const navigate = useNavigate();
@@ -14,17 +84,16 @@ const DepartmentEvidencePage = () => {
   const userDepartment = getUserDepartment() || '';
   const userRole = getUserRole();
   const [userEmail, setUserEmail] = useState('');
-  const [sidebarHidden, setSidebarHidden] = useState(false);
-  // Recommendations dispatched to this department that are awaiting a response.
-  const [assignedRecs, setAssignedRecs] = useState([]);
+
+  // Audit monitoring state.
+  const [recs, setRecs] = useState([]);
   const [loadingRecs, setLoadingRecs] = useState(false);
+  const [bucket, setBucket] = useState('all');
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  // Evidence response / standalone-edit state.
   const [selectedRecId, setSelectedRecId] = useState('');
-  const [formData, setFormData] = useState({
-    implementationActivities: '',
-    personCarriedOut: '',
-    detailDescription: '',
-    comment: '',
-  });
+  const [formData, setFormData] = useState(BLANK_FORM);
   const [file, setFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -39,32 +108,25 @@ const DepartmentEvidencePage = () => {
     setUserEmail(localStorage.getItem('userEmail') || '');
   }, []);
 
-  // Load the recommendations dispatched to this department that still need a response.
-  // Departments can submit evidence ONLY against such a recommendation.
-  const fetchAssignedRecs = async () => {
+  const fetchDeptRecs = async () => {
     if (!userDepartment) return;
     setLoadingRecs(true);
     try {
       const all = await auditRecommendationService.getAllRecommendations();
-      const mine = (all || []).filter(
-        (r) =>
-          r.workflowStatus === 'ASSIGNED_TO_FOCAL_PERSON' ||
-          r.workflowStatus === 'RETURNED_BY_AUDITOR' ||
-          r.workflowStatus === 'RETURNED_TO_FOCAL_PERSON'
-      );
-      setAssignedRecs(mine);
+      setRecs((all || []).filter((r) => r.responsibleDepartment === userDepartment));
     } catch (e) {
-      setAssignedRecs([]);
+      setRecs([]);
     } finally {
       setLoadingRecs(false);
     }
   };
 
   useEffect(() => {
-    if (!editingId) fetchAssignedRecs();
+    if (!editingId) fetchDeptRecs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editingId, userDepartment]);
 
+  // ── Legacy edit of a previously-sent standalone evidence item ──
   useEffect(() => {
     if (!editingId || !userDepartment) {
       setEditingLinked(false);
@@ -104,15 +166,27 @@ const DepartmentEvidencePage = () => {
 
   const exitEditMode = () => {
     setSearchParams({});
-    setFormData({
-      implementationActivities: '',
-      personCarriedOut: '',
-      detailDescription: '',
-      comment: '',
-    });
+    setFormData(BLANK_FORM);
     setFile(null);
     setEditingLinked(false);
     setExistingFileName(null);
+    setError('');
+  };
+
+  const openResponse = (rec) => {
+    setError('');
+    setSuccess('');
+    setSelectedRecId(String(rec.id));
+    setFormData(BLANK_FORM);
+    setFile(null);
+    setDrawerOpen(true);
+  };
+
+  const closeDrawer = () => {
+    setDrawerOpen(false);
+    setSelectedRecId('');
+    setFormData(BLANK_FORM);
+    setFile(null);
     setError('');
   };
 
@@ -190,8 +264,7 @@ const DepartmentEvidencePage = () => {
       return;
     }
 
-    // ── Create mode: submit a FORMAL, VALIDATABLE response for a recommendation
-    //    dispatched to this department. This is the only way a department sends evidence. ──
+    // ── Drawer mode: submit a FORMAL, VALIDATABLE response for the selected recommendation ──
     if (!selectedRecId) {
       setError('Select the recommendation you are responding to.');
       return;
@@ -230,19 +303,15 @@ const DepartmentEvidencePage = () => {
         await evidenceService.uploadEvidence(recId, file, formData.detailDescription.trim());
       }
       await departmentResponseService.submitToAuditor(recId);
-      const rec = assignedRecs.find((r) => String(r.id) === String(selectedRecId));
+      const rec = recs.find((r) => String(r.id) === String(recId));
       setSuccess(
         `Evidence submitted for ${rec ? rec.recommendationNumber : 'the recommendation'}. The auditor has been notified and will validate it, then forward it to the director.`
       );
       setFile(null);
       setSelectedRecId('');
-      setFormData({
-        implementationActivities: '',
-        personCarriedOut: '',
-        detailDescription: '',
-        comment: '',
-      });
-      fetchAssignedRecs();
+      setFormData(BLANK_FORM);
+      setDrawerOpen(false);
+      fetchDeptRecs();
     } catch (err) {
       setError(err.message || 'Submission failed');
     } finally {
@@ -256,7 +325,23 @@ const DepartmentEvidencePage = () => {
     </div>
   ) : null;
 
-  const pageTitle = editingId ? (editingLinked ? 'Update sent evidence' : 'Edit pending evidence') : 'Submit department evidence';
+  const pageTitle = editingId ? (editingLinked ? 'Update sent evidence' : 'Edit pending evidence') : 'Audit Monitoring';
+
+  // ── Monitoring data ──
+  const counts = useMemo(() => {
+    const c = { validation: 0, open: 0, closed: 0 };
+    (recs || []).forEach((r) => {
+      c[bucketOf(r)] += 1;
+    });
+    return c;
+  }, [recs]);
+
+  const visibleRecs = useMemo(() => {
+    const list = bucket === 'all' ? recs : recs.filter((r) => bucketOf(r) === bucket);
+    return [...list].sort((a, b) => (b.id || 0) - (a.id || 0));
+  }, [recs, bucket]);
+
+  const selRec = recs.find((r) => String(r.id) === String(selectedRecId));
 
   return (
     <Navbar activePage="department-evidence">
@@ -275,233 +360,395 @@ const DepartmentEvidencePage = () => {
       <main className="dep-evidence-main">
         {noDepartmentMsg}
 
-        {userDepartment && loadingEditEvidence && editingId && (
-          <p className="dep-evidence-hint" style={{ marginBottom: '1rem' }}>
-            Loading evidence…
-          </p>
+        {success && !editingId && (
+          <div className="dep-evidence-banner dep-evidence-banner-success">{success}</div>
         )}
 
-        {userDepartment && !editingId && loadingRecs && (
-          <p className="dep-evidence-hint" style={{ marginBottom: '1rem' }}>
-            Loading the recommendations assigned to your department…
-          </p>
-        )}
-
-        {userDepartment && !editingId && !loadingRecs && assignedRecs.length === 0 && (
-          <section className="dep-evidence-intro" style={{ textAlign: 'center' }}>
-            <h2>No recommendations assigned yet</h2>
-            <p className="dep-evidence-hint">
-              Your department has no recommendations awaiting evidence right now. Once Internal Audit dispatches a
-              recommendation to <strong>{userDepartment}</strong>, it will appear here for you to submit evidence.
-            </p>
-            <button type="button" className="dep-evidence-btn-secondary" onClick={() => navigate('/reports')}>
-              View your recommendations in Reports
-            </button>
-          </section>
-        )}
-
-        {userDepartment && !loadingEditEvidence && (editingId || (!loadingRecs && assignedRecs.length > 0)) && (
-          <form className="dep-evidence-form" onSubmit={handleSubmit}>
-            {error && <div className="dep-evidence-banner dep-evidence-banner-error">{error}</div>}
-            {success && <div className="dep-evidence-banner dep-evidence-banner-success">{success}</div>}
-
-            {!editingId && (
-              <div className="dep-evidence-field">
-                <label htmlFor="responseRec">
-                  Recommendation you are responding to <span className="dep-evidence-req">*</span>
-                </label>
-                <p className="dep-evidence-hint" style={{ marginTop: 0 }}>
-                  Only recommendations Internal Audit has dispatched to your department appear here.
-                </p>
-                <select
-                  id="responseRec"
-                  value={selectedRecId}
-                  onChange={(e) => { setSelectedRecId(e.target.value); setError(''); setSuccess(''); }}
-                  required
-                  style={{ width: '100%', padding: '0.65rem 0.85rem', borderRadius: '8px', border: '1px solid var(--color-border-strong)', background: 'var(--color-surface)', color: 'var(--color-text)', fontSize: '0.95rem' }}
-                >
-                  <option value="">— Select a recommendation —</option>
-                  {assignedRecs.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.recommendationNumber} — {r.findingTitle || 'Untitled'}
-                      {(r.workflowStatus === 'RETURNED_BY_AUDITOR' || r.workflowStatus === 'RETURNED_TO_FOCAL_PERSON') ? ' (returned for revision)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
+        {editingId ? (
+          // ── Legacy standalone-evidence edit form ──
+          <>
+            {loadingEditEvidence && (
+              <p className="dep-evidence-hint" style={{ marginBottom: '1rem' }}>Loading evidence…</p>
             )}
+            {!loadingEditEvidence && (
+              <form className="dep-evidence-form" onSubmit={handleSubmit}>
+                {error && <div className="dep-evidence-banner dep-evidence-banner-error">{error}</div>}
+                {success && <div className="dep-evidence-banner dep-evidence-banner-success">{success}</div>}
 
-            {!editingId && !selectedRecId && (
-              <div className="dep-evidence-banner" style={{ background: 'var(--color-surface-alt)', borderColor: 'var(--color-border)', color: 'var(--color-text-secondary)', textAlign: 'center' }}>
-                Select a recommendation above to continue.
-              </div>
-            )}
-
-            {(() => {
-              if (!selectedRecId) return null;
-              const selRec = assignedRecs.find((r) => String(r.id) === String(selectedRecId));
-              if (!selRec) return null;
-              const isReturned = selRec.workflowStatus === 'RETURNED_BY_AUDITOR' || selRec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON';
-              if (!isReturned || !selRec.auditorReturnComment) return null;
-              return (
-                <div style={{ padding: '0.85rem 1rem', borderRadius: 8, background: 'var(--danger-bg)', border: '1.5px solid var(--danger)', borderLeft: '4px solid var(--danger)', marginBottom: '0.5rem' }}>
-                  <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--danger)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.35rem' }}>
-                    Reason for return (from auditor)
+                {editingLinked && (
+                  <div className="dep-evidence-banner" style={{ background: 'var(--info-bg)', borderColor: 'var(--info-border)', color: 'var(--info-ink)' }}>
+                    This submission is <strong>linked to a recommendation</strong>. You can update the <strong>detail description</strong>{' '}
+                    and <strong>comment</strong> only. Implementation activities, responsible person, and the file stay as recorded.
                   </div>
-                  <p style={{ margin: 0, color: 'var(--color-text)', fontSize: '0.9rem', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{selRec.auditorReturnComment}</p>
-                </div>
-              );
-            })()}
+                )}
 
-            {editingId && editingLinked && (
-              <div className="dep-evidence-banner" style={{ background: 'var(--info-bg)', borderColor: 'var(--info-border)', color: 'var(--info-ink)' }}>
-                This submission is <strong>linked to a recommendation</strong>. You can update the <strong>detail description</strong>{' '}
-                and <strong>comment</strong> only. Implementation activities, responsible person, and the file stay as recorded.
-              </div>
+                <div className="dep-evidence-field">
+                  <label htmlFor="implementationActivities">
+                    Implementation activities {!editingLinked && <span className="dep-evidence-req">*</span>}
+                  </label>
+                  <textarea
+                    id="implementationActivities"
+                    name="implementationActivities"
+                    rows={4}
+                    value={formData.implementationActivities}
+                    onChange={handleChange}
+                    required={!editingLinked}
+                    readOnly={editingLinked}
+                    disabled={editingLinked}
+                    style={editingLinked ? { background: 'var(--color-surface-alt)' } : undefined}
+                    placeholder="Describe activities implemented or work done that this evidence supports"
+                  />
+                </div>
+
+                <div className="dep-evidence-field">
+                  <label htmlFor="personCarriedOut">
+                    Person who carried out the finding {!editingLinked && <span className="dep-evidence-req">*</span>}
+                  </label>
+                  <input
+                    id="personCarriedOut"
+                    name="personCarriedOut"
+                    type="text"
+                    value={formData.personCarriedOut}
+                    onChange={handleChange}
+                    required={!editingLinked}
+                    readOnly={editingLinked}
+                    disabled={editingLinked}
+                    style={editingLinked ? { background: 'var(--color-surface-alt)' } : undefined}
+                    placeholder="Name or role of the person responsible"
+                  />
+                </div>
+
+                <div className="dep-evidence-field">
+                  <label htmlFor="detailDescription">Detail description {!editingLinked && <span className="dep-evidence-req">*</span>}</label>
+                  <textarea
+                    id="detailDescription"
+                    name="detailDescription"
+                    rows={5}
+                    value={formData.detailDescription}
+                    onChange={handleChange}
+                    required={!editingLinked}
+                    placeholder="Describe the evidence and how it supports your department’s work"
+                  />
+                </div>
+
+                <div className="dep-evidence-field">
+                  <label htmlFor="comment">Comment {editingLinked ? '(optional)' : <span className="dep-evidence-req">*</span>}</label>
+                  <textarea
+                    id="comment"
+                    name="comment"
+                    rows={3}
+                    value={formData.comment}
+                    onChange={handleChange}
+                    required={!editingLinked}
+                    placeholder="Notes for the auditor who will validate this response"
+                  />
+                </div>
+
+                {existingFileName && !editingLinked && (
+                  <p className="dep-evidence-hint" style={{ marginBottom: '0.5rem' }}>
+                    <strong>Current file:</strong> {existingFileName}
+                  </p>
+                )}
+                {editingLinked && existingFileName && (
+                  <p className="dep-evidence-hint" style={{ marginBottom: '0.5rem' }}>
+                    <strong>Attached file:</strong> {existingFileName} (cannot be changed after linking)
+                  </p>
+                )}
+                {!editingLinked && (
+                  <div className="dep-evidence-field">
+                    <label htmlFor="evidenceFile">Evidence file</label>
+                    <input
+                      id="evidenceFile"
+                      type="file"
+                      onChange={(e) => {
+                        setFile(e.target.files?.[0] || null);
+                        setError('');
+                      }}
+                      accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                    />
+                    <p className="dep-evidence-hint">Optional — only choose a new file if you want to replace the current attachment.</p>
+                  </div>
+                )}
+
+                <div className="dep-evidence-actions">
+                  <button
+                    type="button"
+                    className="dep-evidence-btn-secondary"
+                    onClick={() => {
+                      setSuccess('');
+                      exitEditMode();
+                    }}
+                    disabled={submitting}
+                  >
+                    Cancel edit
+                  </button>
+                  <button type="submit" className="dep-evidence-btn-primary" disabled={submitting || loadingEditEvidence}>
+                    {submitting ? 'Saving…' : 'Save changes'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </>
+        ) : (
+          // ── Audit monitoring view ──
+          <>
+            {loadingRecs && (
+              <p className="dep-evidence-hint" style={{ marginBottom: '1rem' }}>
+                Loading the recommendations for your department…
+              </p>
             )}
 
-            {(editingId || selectedRecId) && <>
-            <div className="dep-evidence-field">
-              <label htmlFor="implementationActivities">
-                Implementation activities {!editingLinked && <span className="dep-evidence-req">*</span>}
-              </label>
-              <textarea
-                id="implementationActivities"
-                name="implementationActivities"
-                rows={4}
-                value={formData.implementationActivities}
-                onChange={handleChange}
-                required={!editingLinked}
-                readOnly={editingLinked}
-                disabled={editingLinked}
-                style={editingLinked ? { background: 'var(--color-surface-alt)' } : undefined}
-                placeholder="Describe activities implemented or work done that this evidence supports"
-              />
-            </div>
-
-            <div className="dep-evidence-field">
-              <label htmlFor="personCarriedOut">
-                Person who carried out the finding {!editingLinked && <span className="dep-evidence-req">*</span>}
-              </label>
-              <input
-                id="personCarriedOut"
-                name="personCarriedOut"
-                type="text"
-                value={formData.personCarriedOut}
-                onChange={handleChange}
-                required={!editingLinked}
-                readOnly={editingLinked}
-                disabled={editingLinked}
-                style={editingLinked ? { background: 'var(--color-surface-alt)' } : undefined}
-                placeholder="Name or role of the person responsible"
-              />
-            </div>
-
-            <div className="dep-evidence-field">
-              <label htmlFor="detailDescription">
-                Detail description {!editingId && <span className="dep-evidence-req">*</span>}
-              </label>
-              <p className="dep-evidence-hint" style={{ marginTop: 0 }}>
-                {!editingId && 'Describe the evidence and how it shows the recommendation was implemented.'}
-                {editingId && !editingLinked && 'Required unless you attach a file below (you may provide both).'}
-                {editingLinked && 'You can refine how this evidence is described for auditors.'}
-              </p>
-              <textarea
-                id="detailDescription"
-                name="detailDescription"
-                rows={5}
-                value={formData.detailDescription}
-                onChange={handleChange}
-                required={!editingId}
-                placeholder="Describe the evidence and how it supports your department’s work"
-              />
-            </div>
-
-            <div className="dep-evidence-field">
-              <label htmlFor="comment">
-                Comment {!editingId ? <span className="dep-evidence-req">*</span> : '(optional)'}
-              </label>
-              <textarea
-                id="comment"
-                name="comment"
-                rows={3}
-                value={formData.comment}
-                onChange={handleChange}
-                required={!editingId}
-                placeholder="Notes for the auditor who will validate this response"
-              />
-            </div>
-
-            <div className="dep-evidence-field">
-              <label htmlFor="evidenceFile">
-                Evidence file {!editingId && <span className="dep-evidence-req">*</span>}
-              </label>
-              {!editingId && (
-                <p className="dep-evidence-hint" style={{ marginTop: 0 }}>
-                  Attach a supporting document for the auditor (required).
+            {!loadingRecs && recs.length === 0 && (
+              <section className="dep-evidence-intro" style={{ textAlign: 'center' }}>
+                <h2>No recommendations for your department yet</h2>
+                <p className="dep-evidence-hint">
+                  Once Internal Audit dispatches a recommendation to <strong>{userDepartment}</strong>, it will appear here
+                  and you can submit implementation evidence.
                 </p>
-              )}
-              {editingId && !editingLinked && (
-                <p className="dep-evidence-hint" style={{ marginTop: 0 }}>
-                  Required unless you entered a detail description above (you may provide both). When editing, choose a new file only
-                  if you want to replace the current attachment.
-                </p>
-              )}
-              {existingFileName && !editingLinked && (
-                <p className="dep-evidence-hint" style={{ marginBottom: '0.5rem' }}>
-                  <strong>Current file:</strong> {existingFileName}
-                </p>
-              )}
-              {editingLinked && existingFileName && (
-                <p className="dep-evidence-hint" style={{ marginBottom: '0.5rem' }}>
-                  <strong>Attached file:</strong> {existingFileName} (cannot be changed after linking)
-                </p>
-              )}
-              <input
-                id="evidenceFile"
-                type="file"
-                disabled={editingLinked}
-                onChange={(e) => {
-                  setFile(e.target.files?.[0] || null);
-                  setError('');
-                }}
-                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
-              />
-              {!editingLinked && <p className="dep-evidence-hint">PDF, Word, or image.</p>}
-            </div>
-
-            <div className="dep-evidence-actions">
-              {editingId && (
-                <button
-                  type="button"
-                  className="dep-evidence-btn-secondary"
-                  onClick={() => {
-                    setSuccess('');
-                    exitEditMode();
-                  }}
-                  disabled={submitting}
-                >
-                  Cancel edit
+                <button type="button" className="dep-evidence-btn-secondary" onClick={() => navigate('/reports')}>
+                  View recommendations in Reports
                 </button>
-              )}
-              <button
-                type="submit"
-                className="dep-evidence-btn-primary"
-                disabled={submitting || loadingEditEvidence}
-              >
-                {submitting
-                  ? editingId
-                    ? 'Saving…'
-                    : 'Submitting…'
-                  : editingId
-                    ? 'Save changes'
-                    : 'Submit to auditor'}
-              </button>
-            </div>
-            </>}
-          </form>
+              </section>
+            )}
+
+            {!loadingRecs && recs.length > 0 && (
+              <>
+                {/* Summary tiles */}
+                <div className="am-tiles">
+                  {BUCKETS.filter((b) => b.key !== 'all').map((b) => (
+                    <button
+                      key={b.key}
+                      type="button"
+                      className={`am-tile${bucket === b.key ? ' active' : ''}`}
+                      onClick={() => setBucket(bucket === b.key ? 'all' : b.key)}
+                    >
+                      <span className="am-tile-label">{b.short}</span>
+                      <span className="am-tile-count">{counts[b.key]}</span>
+                      <span className="am-tile-hint">{b.label}</span>
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    className={`am-tile${bucket === 'all' ? ' active' : ''}`}
+                    onClick={() => setBucket('all')}
+                  >
+                    <span className="am-tile-label">All</span>
+                    <span className="am-tile-count">{recs.length}</span>
+                    <span className="am-tile-hint">Everything assigned to your department</span>
+                  </button>
+                </div>
+
+                {/* Colour matrix legend */}
+                <div className="am-legend">
+                  {LEGEND.map((l) => (
+                    <span key={l.key} className="am-legend-item">
+                      <span className={`am-legend-dot ${l.className}`} />
+                      {l.label}
+                    </span>
+                  ))}
+                </div>
+
+                {/* Status table */}
+                <div className="am-table-wrap">
+                  <table className="am-table">
+                    <thead>
+                      <tr>
+                        <th>Rec #</th>
+                        <th>Finding</th>
+                        <th>Stage</th>
+                        <th>Status</th>
+                        <th>Deadline</th>
+                        <th style={{ textAlign: 'right' }}>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visibleRecs.map((r) => {
+                        const statusKey = resolveStatus(r);
+                        const meta = STATUS_META[statusKey] || STATUS_META.PENDING;
+                        const canSubmit = canSubmitEvidence(r);
+                        const isReturned = r.workflowStatus === 'RETURNED_BY_AUDITOR' || r.workflowStatus === 'RETURNED_TO_FOCAL_PERSON';
+                        return (
+                          <tr key={r.id}>
+                            <td>
+                              <span style={{ fontWeight: 700, color: 'var(--color-heading)', whiteSpace: 'nowrap' }}>{r.recommendationNumber}</span>
+                            </td>
+                            <td style={{ maxWidth: '280px' }}>
+                              <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.findingTitle || ''}>
+                                {r.findingTitle || '—'}
+                              </div>
+                            </td>
+                            <td>
+                              <span className="am-stage-pill">{STAGE_LABELS[r.workflowStatus] || (r.workflowStatus || '').replace(/_/g, ' ')}</span>
+                              {r.workflowStatus === 'PROPOSED_TO_DIRECTOR' && (
+                                <div className="am-stage-note">At director — you may still resubmit evidence</div>
+                              )}
+                              {isReturned && r.auditorReturnComment && (
+                                <div className="am-return-reason" title={r.auditorReturnComment}>
+                                  Reason: {r.auditorReturnComment}
+                                </div>
+                              )}
+                            </td>
+                            <td>
+                              <span className={`am-badge ${meta.className}`}>{meta.label}</span>
+                            </td>
+                            <td style={{ whiteSpace: 'nowrap', color: 'var(--color-text-secondary)' }}>
+                              {r.initialDeadline ? new Date(r.initialDeadline).toLocaleDateString() : '—'}
+                            </td>
+                            <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                              <button className="am-btn am-btn-view" onClick={() => navigate(`/recommendations/${r.id}`)}>
+                                View
+                              </button>
+                              {canSubmit && (
+                                <button
+                                  className={`am-btn ${isReturned ? 'am-btn-resubmit' : 'am-btn-submit'}`}
+                                  onClick={() => openResponse(r)}
+                                  title="Submit or resubmit implementation evidence"
+                                >
+                                  {isReturned ? 'Resubmit evidence' : 'Submit evidence'}
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                  {visibleRecs.length === 0 && (
+                    <div className="am-table-empty">
+                      No recommendations in this category right now.
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </>
         )}
 
+        {/* Evidence submission drawer */}
+        {drawerOpen && selRec && (
+          <div className="am-drawer" onClick={closeDrawer}>
+            <div className="am-drawer-panel" onClick={(e) => e.stopPropagation()}>
+              <div className="am-drawer-head">
+                <div>
+                  <h3 className="am-drawer-title">
+                    {selRec.workflowStatus === 'RETURNED_BY_AUDITOR' || selRec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON'
+                      ? 'Resubmit evidence'
+                      : 'Submit evidence'}
+                  </h3>
+                  <p className="am-drawer-sub">
+                    {selRec.recommendationNumber} — {selRec.findingTitle || 'Untitled'}
+                  </p>
+                </div>
+                <button type="button" className="am-drawer-close" onClick={closeDrawer} aria-label="Close">×</button>
+              </div>
+
+              <div className="am-drawer-body">
+                <form className="dep-evidence-form" onSubmit={handleSubmit}>
+                  {error && <div className="dep-evidence-banner dep-evidence-banner-error">{error}</div>}
+
+                  {(() => {
+                    const isReturned = selRec.workflowStatus === 'RETURNED_BY_AUDITOR' || selRec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON';
+                    if (!isReturned || !selRec.auditorReturnComment) return null;
+                    return (
+                      <div style={{ padding: '0.85rem 1rem', borderRadius: 8, background: 'var(--danger-bg)', border: '1.5px solid var(--danger)', borderLeft: '4px solid var(--danger)', marginBottom: '0.5rem' }}>
+                        <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--danger)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.35rem' }}>
+                          Reason for return (from auditor)
+                        </div>
+                        <p style={{ margin: 0, color: 'var(--color-text)', fontSize: '0.9rem', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{selRec.auditorReturnComment}</p>
+                      </div>
+                    );
+                  })()}
+
+                  <div className="dep-evidence-field">
+                    <label htmlFor="implementationActivities">
+                      Implementation activities <span className="dep-evidence-req">*</span>
+                    </label>
+                    <textarea
+                      id="implementationActivities"
+                      name="implementationActivities"
+                      rows={4}
+                      value={formData.implementationActivities}
+                      onChange={handleChange}
+                      required
+                      placeholder="Describe activities implemented or work done that this evidence supports"
+                    />
+                  </div>
+
+                  <div className="dep-evidence-field">
+                    <label htmlFor="personCarriedOut">
+                      Person who carried out the finding <span className="dep-evidence-req">*</span>
+                    </label>
+                    <input
+                      id="personCarriedOut"
+                      name="personCarriedOut"
+                      type="text"
+                      value={formData.personCarriedOut}
+                      onChange={handleChange}
+                      required
+                      placeholder="Name or role of the person responsible"
+                    />
+                  </div>
+
+                  <div className="dep-evidence-field">
+                    <label htmlFor="detailDescription">
+                      Detail description <span className="dep-evidence-req">*</span>
+                    </label>
+                    <textarea
+                      id="detailDescription"
+                      name="detailDescription"
+                      rows={5}
+                      value={formData.detailDescription}
+                      onChange={handleChange}
+                      required
+                      placeholder="Describe the evidence and how it supports your department’s work"
+                    />
+                  </div>
+
+                  <div className="dep-evidence-field">
+                    <label htmlFor="comment">
+                      Comment <span className="dep-evidence-req">*</span>
+                    </label>
+                    <textarea
+                      id="comment"
+                      name="comment"
+                      rows={3}
+                      value={formData.comment}
+                      onChange={handleChange}
+                      required
+                      placeholder="Notes for the auditor who will validate this response"
+                    />
+                  </div>
+
+                  <div className="dep-evidence-field">
+                    <label htmlFor="evidenceFile">
+                      Evidence file <span className="dep-evidence-req">*</span>
+                    </label>
+                    <input
+                      id="evidenceFile"
+                      type="file"
+                      required
+                      onChange={(e) => {
+                        setFile(e.target.files?.[0] || null);
+                        setError('');
+                      }}
+                      accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+                    />
+                    <p className="dep-evidence-hint">PDF, Word, or image.</p>
+                  </div>
+
+                  <div className="dep-evidence-actions">
+                    <button type="button" className="dep-evidence-btn-secondary" onClick={closeDrawer} disabled={submitting}>
+                      Cancel
+                    </button>
+                    <button type="submit" className="dep-evidence-btn-primary" disabled={submitting}>
+                      {submitting ? 'Submitting…' : 'Submit to auditor'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+        )}
       </main>
 
       <footer className="dep-evidence-footer">
