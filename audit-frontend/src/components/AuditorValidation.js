@@ -5,13 +5,13 @@ import EvidenceUpload from './EvidenceUpload';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
 import { isAuditor, getUserRole, trackForRole, ROLES } from '../utils/roleUtils';
+import Navbar from './Navbar';
+import './DirectorReview.css';
 
 const isQmsRec = (rec) => {
   const t = (rec.recommendationType || '').toUpperCase();
   return t.startsWith('QMS');
 };
-import Navbar from './Navbar';
-import './DirectorReview.css';
 
 function valPageBtn(disabled, active = false) {
   return {
@@ -31,6 +31,8 @@ const IMPL_OPTIONS = [
   { value: 'NOT_APPLICABLE', label: 'Not Applicable', color: 'var(--brand-400)', desc: 'The recommendation no longer applies.' },
   { value: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA Management Control', color: 'var(--neutral-status)', desc: 'Outside the authority of RRA management.' },
 ];
+
+const NEEDS_MORE_EVIDENCE = new Set(['PARTIALLY_IMPLEMENTED', 'IN_PROGRESS', 'NOT_IMPLEMENTED']);
 
 const HISTORY_STATUSES = new Set([
   'PROPOSED_TO_DIRECTOR',
@@ -210,7 +212,14 @@ const AuditorValidation = () => {
     try {
       setSubmitting(true);
       await departmentResponseService.validate(response.id, true, implStatus, comment);
-      showToast({ type: 'success', message: 'Approved — sent to director', subMessage: 'The responsible director will give final validation.' });
+      const needsEvidence = NEEDS_MORE_EVIDENCE.has(implStatus);
+      showToast({
+        type: 'success',
+        message: needsEvidence ? 'Requested more evidence' : 'Approved — sent to director',
+        subMessage: needsEvidence
+          ? 'The department can add more evidence and resubmit until fully implemented.'
+          : 'The responsible director will give final validation.',
+      });
       setSelected(null);
       fetchRecs();
     } catch (e) {
@@ -287,6 +296,7 @@ const AuditorValidation = () => {
   };
 
   const isReturnedByDirector = selected?.workflowStatus === 'RETURNED_TO_AUDITOR' && selected?.dispatchedAt != null;
+  const needsEvidence = NEEDS_MORE_EVIDENCE.has(implStatus);
 
   const trackLabel = trackForRole(userRole) === 'QMS' ? 'QMS' : 'Internal Audit';
 
@@ -376,7 +386,9 @@ const AuditorValidation = () => {
             <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.5rem' }}>
               {isReturnedByDirector
                 ? 'Re-assess the implementation status. Use "Re-submit to Director" to approve or "Return to Department" to send it back.'
-                : 'Assess the implementation based on the response and evidence. Approve to send to the director, or return to department with a clear reason.'}
+                : needsEvidence
+                  ? 'The department can add more evidence and resubmit until the recommendation is fully implemented. Use "Request More Evidence" to send it back with the reason below.'
+                  : 'Assess the implementation based on the response and evidence. Approve to send to the director, or return to department with a clear reason.'}
             </p>
 
             {/* Implementation status */}
@@ -399,7 +411,7 @@ const AuditorValidation = () => {
             {/* ── Approve block ── */}
             <div style={{ marginTop: '1.5rem', padding: '1.25rem', borderRadius: 10, border: '1.5px solid var(--color-border)', background: 'var(--color-surface)' }}>
               <div style={{ fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)', marginBottom: '0.75rem' }}>
-                {isReturnedByDirector ? 'Re-submit to Director' : 'Approve & Send to Director'}
+                {isReturnedByDirector ? 'Re-submit to Director' : needsEvidence ? 'Request More Evidence' : 'Approve & Send to Director'}
               </div>
               <div className="comment-field">
                 <label htmlFor="auditorComment">
@@ -411,7 +423,7 @@ const AuditorValidation = () => {
                   onChange={(e) => setComment(e.target.value)}
                   className="comment-textarea"
                   rows="3"
-                  placeholder={isReturnedByDirector ? 'Explain your updated assessment for the director…' : 'Summarise your assessment for the director…'}
+                  placeholder={isReturnedByDirector ? 'Explain your updated assessment for the director…' : needsEvidence ? 'Explain what further evidence the department must provide…' : 'Summarise your assessment for the director…'}
                 />
               </div>
               {isReturnedByDirector ? (
@@ -430,7 +442,7 @@ const AuditorValidation = () => {
                   disabled={submitting || !implStatus || !comment.trim() || !response}
                   style={{ marginTop: '0.5rem' }}
                 >
-                  {submitting ? 'Submitting…' : 'Approve & Send to Director'}
+                  {submitting ? 'Submitting…' : needsEvidence ? 'Request More Evidence' : 'Approve & Send to Director'}
                 </button>
               )}
             </div>

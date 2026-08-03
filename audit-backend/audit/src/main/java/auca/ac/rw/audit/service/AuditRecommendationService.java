@@ -167,8 +167,8 @@ public class AuditRecommendationService {
         if (PermissionUtil.canUploadOrEditRecommendations(user) || PermissionUtil.isCommissionerGeneral(user)) {
             recommendations = auditRecommendationRepository.findAll();
         } else {
-            // Departmental staff only see their department's recommendations
-            recommendations = auditRecommendationRepository.findByResponsibleDepartment(user.getDepartment());
+            // Departmental staff only see their department's recommendations AFTER the director dispatches them.
+            recommendations = auditRecommendationRepository.findByResponsibleDepartmentAndDispatchedAtIsNotNull(user.getDepartment());
         }
         
         return recommendations.stream()
@@ -181,7 +181,7 @@ public class AuditRecommendationService {
                     if (role == Role.TEAM_LEADER_QMS || role == Role.QMS_AUDITOR) {
                         return PermissionUtil.isQmsRecommendation(rec);
                     }
-                    // Department staff see all recommendations for their department (no workflow-status filter).
+                    // Department staff see all dispatched recommendations for their department.
                     return true; // DEPARTMENTAL_STAFF / COMMISSIONER / ADMIN: see all records in their scope
                 })
                 .map(this::mapToResponse)

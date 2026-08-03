@@ -679,7 +679,7 @@ const Reports = () => {
                         <th>Initial impl. deadline</th>
                         <th>Actual implementation</th>
                         <th>Red flag</th>
-                        <th>Actions</th>
+                        <th className="rec-actions-head">Actions</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -744,8 +744,17 @@ const Reports = () => {
                               >
                                 View
                               </button>
-                              {/* Submit / resubmit evidence — dept staff only */}
+                              {/* Submit / resubmit evidence — dept staff only, and only when the rec is awaiting a dept response
+                                  or still not fully implemented (auditee can add evidence until FULLY_IMPLEMENTED) */}
                               {canSubmitDepartmentEvidence(userRole) && (
+                                rec.workflowStatus === 'ASSIGNED_TO_FOCAL_PERSON' ||
+                                rec.workflowStatus === 'RETURNED_BY_AUDITOR' ||
+                                rec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON' ||
+                                ((rec.implementationStatus === 'PARTIALLY_IMPLEMENTED' ||
+                                  rec.implementationStatus === 'IN_PROGRESS' ||
+                                  rec.implementationStatus === 'NOT_IMPLEMENTED') &&
+                                 rec.workflowStatus !== 'SUBMITTED_FOR_VALIDATION')
+                              ) && (
                                 <button
                                   type="button"
                                   className="btn-submit-evidence"

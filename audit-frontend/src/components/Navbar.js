@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   getUserRole, getUserEmail, logout,
   canUploadRecommendations, canCreateRecommendation, isAuditor,
@@ -9,10 +9,20 @@ import './Home.css';
 
 const Navbar = ({ children, activePage }) => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [sidebarHidden, setSidebarHidden] = useState(true);
 
   const userRole = getUserRole();
   const userEmail = getUserEmail();
+
+  const monitoringOn = activePage === 'auditor-monitoring';
+  const [monitoringOpen, setMonitoringOpen] = useState(monitoringOn);
+  const monitoringView = new URLSearchParams(location.search).get('view');
+  const subActive = (view) => (monitoringOn && monitoringView === view ? ' active' : '');
+
+  useEffect(() => {
+    if (monitoringOn) setMonitoringOpen(true);
+  }, [monitoringOn]);
 
   const handleLogout = () => logout(navigate);
   const active = (page) => (activePage === page ? ' active' : '');
@@ -101,6 +111,37 @@ const Navbar = ({ children, activePage }) => {
               </svg>
               <span className="nav-label">Validation</span>
             </button>
+          )}
+
+          {/* Monitoring — auditors only (dropdown: under submission / open / closed) */}
+          {userRole && isAuditor(userRole) && (
+            <>
+              <button
+                className={`nav-item${monitoringOn || monitoringOpen ? ' active' : ''}`}
+                onClick={() => setMonitoringOpen((v) => !v)}
+              >
+                <svg className="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
+                </svg>
+                <span className="nav-label">Monitoring</span>
+                <svg className="nav-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points={monitoringOpen ? "18 15 12 9 6 15" : "9 18 15 12 9 6"} />
+                </svg>
+              </button>
+              {monitoringOpen && (
+                <div className="nav-sub">
+                  <button className={`nav-sub-item${subActive('submission')}`} onClick={() => navigate('/audit/monitoring?view=submission')}>
+                    Under submission
+                  </button>
+                  <button className={`nav-sub-item${subActive('open')}`} onClick={() => navigate('/audit/monitoring?view=open')}>
+                    Open audit recommendations
+                  </button>
+                  <button className={`nav-sub-item${subActive('closed')}`} onClick={() => navigate('/audit/monitoring?view=closed')}>
+                    Closed audit recommendations
+                  </button>
+                </div>
+              )}
+            </>
           )}
 
           {/* Sent Evidence — auditors only */}

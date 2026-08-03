@@ -166,11 +166,30 @@
 }
 
 .recommendations-table tbody tr:nth-child(even) td {
-  background: rgba(0,0,0,.012);
+  background: color-mix(in srgb, var(--color-surface) 98%, var(--color-text));
 }
 
 .recommendations-table tbody tr:hover td {
-  background: color-mix(in srgb, var(--color-primary, #3b82f6) 5%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 94%, var(--color-primary));
+}
+
+/* Actions column stays pinned to the right edge so buttons are always visible
+   even when the wide table overflows the screen. */
+.rec-actions-head,
+.rec-actions-cell {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  box-shadow: -1px 0 0 var(--color-border);
+}
+
+.rec-actions-head {
+  background: var(--color-surface-alt);
+  z-index: 3;
+}
+
+.rec-actions-cell {
+  background: var(--color-surface);
 }
 
 /* Highlighted row from notification click */
