@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { auditRecommendationService, evidenceService } from '../services/api';
+import { getUserRole, isAuditee, isRecommendationDispatched } from '../utils/roleUtils';
 import './DirectorReview.css';
 
 // Format enum strings like FULLY_IMPLEMENTED -> Fully Implemented
@@ -51,17 +52,26 @@ const Pill = ({ value }) => {
 const RecommendationDetailPage = () => {
   const navigate = useNavigate();
   const { id } = useParams();
+  const userRole = getUserRole();
   const [rec, setRec] = useState(null);
   const [attachments, setAttachments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [hiddenPreDispatch, setHiddenPreDispatch] = useState(false);
 
   useEffect(() => {
     const load = async () => {
       try {
         setLoading(true);
         setError('');
+        setHiddenPreDispatch(false);
         const data = await auditRecommendationService.getRecommendationById(id);
+        // Auditees must not see recommendations before they are officially dispatched.
+        if (isAuditee(userRole) && !isRecommendationDispatched(data)) {
+          setHiddenPreDispatch(true);
+          setRec(null);
+          return;
+        }
         setRec(data);
         try {
           const files = await evidenceService.getEvidence(id);
@@ -70,13 +80,18 @@ const RecommendationDetailPage = () => {
           setAttachments([]);
         }
       } catch (e) {
-        setError(e.message || 'Failed to load recommendation details.');
+        // Backend now returns 403 for pre-dispatch access by auditees; show a friendly notice instead.
+        if (isAuditee(userRole)) {
+          setHiddenPreDispatch(true);
+        } else {
+          setError(e.message || 'Failed to load recommendation details.');
+        }
       } finally {
         setLoading(false);
       }
     };
     load();
-  }, [id]);
+  }, [id, userRole]);
 
   return (
     <div className="director-review-container">
@@ -107,7 +122,17 @@ const RecommendationDetailPage = () => {
         {loading && <div className="director-loading">Loading…</div>}
         {error && <div className="director-error">{error}</div>}
 
-        {!loading && !error && rec && (
+        {!loading && !error && hiddenPreDispatch && (
+          <section className="director-section">
+            <h2>Not Available</h2>
+            <p style={{ color: 'var(--color-text-muted)', lineHeight: 1.7 }}>
+              This recommendation has not yet been dispatched to your department. It will become
+              visible here once the audit team officially dispatches it.
+            </p>
+          </section>
+        )}
+
+        {!loading && !error && !hiddenPreDispatch && rec && (
           <>
             {rec.findingTitle && (
               <section className="director-section">

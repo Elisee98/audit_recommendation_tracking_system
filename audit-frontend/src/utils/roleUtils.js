@@ -69,6 +69,27 @@ export const canSubmitDepartmentEvidence = (role) => {
   return role === ROLES.DEPARTMENTAL_STAFF;
 };
 
+/** Auditee = the audited department user. They may only see recommendations once officially dispatched. */
+export const isAuditee = (role) => role === ROLES.DEPARTMENTAL_STAFF;
+
+/** Workflow statuses that only exist AFTER a recommendation has been dispatched to its department. */
+const DISPATCHED_WORKFLOW_STATUSES = new Set([
+  'ASSIGNED_TO_FOCAL_PERSON',
+  'RETURNED_BY_AUDITOR',
+  'RETURNED_TO_FOCAL_PERSON',
+  'SUBMITTED_FOR_VALIDATION',
+  'PROPOSED_TO_DIRECTOR',
+  'VALIDATED_BY_DIRECTOR',
+]);
+
+/** True when a recommendation has officially been dispatched (dispatchedAt set, or a post-dispatch workflow status). */
+export const isRecommendationDispatched = (rec) =>
+  !!rec && (rec.dispatchedAt != null || DISPATCHED_WORKFLOW_STATUSES.has(rec.workflowStatus));
+
+/** True when an auditee must NOT see this recommendation yet (pre-dispatch). */
+export const shouldHideFromAuditee = (role, rec) =>
+  isAuditee(role) && !isRecommendationDispatched(rec);
+
 export const isDirector = (role) => {
   return role === ROLES.DIRECTOR_IA || role === ROLES.TEAM_LEADER_QMS;
 };

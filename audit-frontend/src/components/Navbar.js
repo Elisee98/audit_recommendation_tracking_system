@@ -10,7 +10,9 @@ import './Home.css';
 const Navbar = ({ children, activePage }) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const location = useLocation();
   const [sidebarHidden, setSidebarHidden] = useState(true);
+  const [reportsOpen, setReportsOpen] = useState(location.pathname === '/reports');
 
   const userRole = getUserRole();
   const userEmail = getUserEmail();
@@ -26,6 +28,7 @@ const Navbar = ({ children, activePage }) => {
 
   const handleLogout = () => logout(navigate);
   const active = (page) => (activePage === page ? ' active' : '');
+  const statusParam = new URLSearchParams(location.search).get('status') || 'ALL';
 
   return (
     <div className="home-container-with-sidebar">
@@ -43,8 +46,8 @@ const Navbar = ({ children, activePage }) => {
               style={{ width: '36px', height: '36px', borderRadius: '50%', objectFit: 'cover' }}
             />
             <div>
-              <div style={{ fontWeight: 700, fontSize: '0.95rem', color: 'var(--color-text)' }}>ARTS</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--color-text-muted)' }}>Internal Audit</div>
+              <div style={{ fontWeight: 700, fontSize: '0.95rem', color: '#ffffff' }}>ARTS</div>
+              <div style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.65)' }}>Internal Audit</div>
             </div>
           </div>
           <button className="sidebar-toggle" onClick={() => setSidebarHidden(true)} title="Hide sidebar">
@@ -72,13 +75,76 @@ const Navbar = ({ children, activePage }) => {
             <span className="nav-label">Dashboard</span>
           </button>
 
-          {/* Reports */}
-          <button className={`nav-item${active('reports')}`} onClick={() => navigate('/reports')}>
-            <svg className="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
-            </svg>
-            <span className="nav-label">Reports</span>
-          </button>
+          {/* Reports — solid sky-blue button + light card sub-menu */}
+          <div className="nav-reports">
+            <button
+              className="nav-reports-btn"
+              onClick={() => {
+                setReportsOpen((o) => !o);
+                if (location.pathname !== '/reports') navigate('/reports');
+              }}
+            >
+              <svg className="nav-reports-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
+              </svg>
+              <span className="nav-reports-btn-label">Reports</span>
+              <svg className={`nav-reports-caret${reportsOpen ? ' open' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+
+            {reportsOpen && (
+              <div className="nav-reports-card">
+                {/* All recommendations */}
+                <button
+                  className={`nav-reports-row${statusParam === 'ALL' ? ' active' : ''}`}
+                  onClick={() => navigate('/reports?status=ALL')}
+                >
+                  <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="10" /><line x1="2" y1="12" x2="22" y2="12" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                  </svg>
+                  <span className="nav-reports-row-label">All recommendations</span>
+                  {statusParam === 'ALL' && (
+                    <svg className="nav-reports-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="9 18 15 12 9 6" />
+                    </svg>
+                  )}
+                </button>
+
+                {/* Open recommendations */}
+                <button
+                  className={`nav-reports-row${statusParam === 'OPEN' ? ' active' : ''}`}
+                  onClick={() => navigate('/reports?status=OPEN')}
+                >
+                  <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                  </svg>
+                  <span className="nav-reports-row-label">Open recommendations</span>
+                  {statusParam === 'OPEN' && (
+                    <svg className="nav-reports-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="9 18 15 12 9 6" />
+                    </svg>
+                  )}
+                </button>
+
+                {/* Closed recommendations */}
+                <button
+                  className={`nav-reports-row${statusParam === 'CLOSED' ? ' active' : ''}`}
+                  onClick={() => navigate('/reports?status=CLOSED')}
+                >
+                  <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  <span className="nav-reports-row-label">Closed recommendations</span>
+                  {statusParam === 'CLOSED' && (
+                    <svg className="nav-reports-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="9 18 15 12 9 6" />
+                    </svg>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
 
           {/* New Entry — auditors only */}
           {userRole && canUploadRecommendations(userRole) && (

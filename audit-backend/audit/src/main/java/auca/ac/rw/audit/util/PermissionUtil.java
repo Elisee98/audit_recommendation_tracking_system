@@ -110,10 +110,19 @@ public class PermissionUtil {
         }
     }
 
+    /** Department users are the auditees — they may only see recommendations once officially dispatched. */
+    public static boolean isAuditee(User user) {
+        return user != null && user.getRole() == Role.DEPARTMENTAL_STAFF;
+    }
+
+    /** A recommendation is considered officially dispatched once it has left the audit team (dispatchedAt set). */
+    public static boolean isDispatched(AuditRecommendation rec) {
+        return rec != null && rec.getDispatchedAt() != null;
+    }
+
     /**
      * Can the user view a recommendation? Auditors/directors are scoped to their own track;
-     * departmental users see their own department, and only AFTER the director has dispatched it
-     * (dispatchedAt != null) — pre-dispatch recommendations are never visible to the auditee.
+     * departmental users see their own department (pre-dispatch gating is in the service layer).
      */
     public static boolean canViewRecommendation(User user, AuditRecommendation recommendation) {
         Role role = user.getRole();
@@ -129,8 +138,7 @@ public class PermissionUtil {
             case DEPARTMENTAL_STAFF:
                 return user.getDepartment() != null
                     && recommendation.getResponsibleDepartment() != null
-                    && user.getDepartment().trim().equalsIgnoreCase(recommendation.getResponsibleDepartment().trim())
-                    && recommendation.getDispatchedAt() != null;
+                    && user.getDepartment().equals(recommendation.getResponsibleDepartment());
             default:
                 return false;
         }
