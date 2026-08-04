@@ -9,8 +9,6 @@ import './DepartmentEvidencePage.css';
 
 // ── Audit monitoring buckets / colour matrix (Green/Yellow/Red/Purple/Blue/Grey) ──
 const CLOSED_STATUSES = new Set(['FULLY_IMPLEMENTED', 'NOT_APPLICABLE', 'BEYOND_RRA_MANAGEMENT_CONTROL']);
-const OPEN_WORKFLOW_STATUSES = new Set(['ASSIGNED_TO_FOCAL_PERSON', 'RETURNED_BY_AUDITOR', 'RETURNED_TO_FOCAL_PERSON']);
-const INCOMPLETE_IMPL_STATUSES = new Set(['PARTIALLY_IMPLEMENTED', 'IN_PROGRESS', 'NOT_IMPLEMENTED']);
 
 const STATUS_META = {
   FULLY_IMPLEMENTED: { label: 'Fully implemented', className: 'am-badge-green' },
@@ -28,7 +26,9 @@ const STAGE_LABELS = {
   ASSIGNED_TO_FOCAL_PERSON: 'Open — awaiting evidence',
   RETURNED_BY_AUDITOR: 'Returned — awaiting resubmit',
   RETURNED_TO_FOCAL_PERSON: 'Returned — awaiting resubmit',
+  RETURNED_BY_DIRECTOR: 'Returned — awaiting resubmit',
   SUBMITTED_FOR_VALIDATION: 'In validation',
+  AUDITOR_VALIDATED: 'In validation',
   RETURNED_TO_AUDITOR: 'Back at auditor',
   PROPOSED_TO_DIRECTOR: 'At director',
   VALIDATED_BY_DIRECTOR: 'Closed (final)',
@@ -48,26 +48,21 @@ const LEGEND = [
 // implementation status recorded on the recommendation, otherwise "pending".
 const resolveStatus = (r) => r.validationStatus || r.implementationStatus || 'PENDING';
 
-// Submission for validation / Open (after dispatch) / Closed.
-const bucketOf = (r) => {
-  if (CLOSED_STATUSES.has(resolveStatus(r))) return 'closed';
-  if (r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || r.workflowStatus === 'RETURNED_TO_AUDITOR') return 'validation';
-  return 'open';
-};
-
 // Departments may submit evidence while the rec is awaiting their response, or while it is
 // still not fully implemented (auditee can keep adding evidence until FULLY_IMPLEMENTED).
 const canSubmitEvidence = (r) => {
-  if (OPEN_WORKFLOW_STATUSES.has(r.workflowStatus)) return true;
-  return INCOMPLETE_IMPL_STATUSES.has(resolveStatus(r)) && r.workflowStatus !== 'SUBMITTED_FOR_VALIDATION';
+  if (r.dispatchedAt == null) return false;
+  return !CLOSED_STATUSES.has(resolveStatus(r));
 };
 
-const BUCKETS = [
-  { key: 'all', label: 'All recommendations' },
-  { key: 'validation', label: 'Submission for validation', short: 'In validation' },
-  { key: 'open', label: 'Open (after dispatch)', short: 'Open' },
-  { key: 'closed', label: 'Closed', short: 'Closed' },
-];
+// Whether the department has already submitted a response at least once (drives the
+// "Resubmit evidence" vs "Submit evidence" label).
+const hasBeenSubmitted = (r) =>
+  r.submittedAt != null ||
+  r.validationStatus != null ||
+  (r.implementationStatus && r.implementationStatus !== 'PENDING') ||
+  ['SUBMITTED_FOR_VALIDATION', 'AUDITOR_VALIDATED', 'RETURNED_BY_AUDITOR', 'RETURNED_TO_FOCAL_PERSON',
+    'RETURNED_BY_DIRECTOR', 'RETURNED_TO_AUDITOR', 'PROPOSED_TO_DIRECTOR', 'VALIDATED_BY_DIRECTOR'].includes(r.workflowStatus);
 
 const BLANK_FORM = {
   implementationActivities: '',
@@ -88,7 +83,6 @@ const DepartmentEvidencePage = () => {
   // Audit monitoring state.
   const [recs, setRecs] = useState([]);
   const [loadingRecs, setLoadingRecs] = useState(false);
-  const [bucket, setBucket] = useState('all');
   const [drawerOpen, setDrawerOpen] = useState(false);
 
   // Evidence response / standalone-edit state.
@@ -305,7 +299,7 @@ const DepartmentEvidencePage = () => {
       await departmentResponseService.submitToAuditor(recId);
       const rec = recs.find((r) => String(r.id) === String(recId));
       setSuccess(
-        `Evidence submitted for ${rec ? rec.recommendationNumber : 'the recommendation'}. The auditor has been notified and will validate it, then forward it to the director.`
+        `Evidence submitted successfully${rec ? ` for ${rec.recommendationNumber}` : ''}. The auditor and director have been notified and will validate it — the director gives the final verdict.`
       );
       setFile(null);
       setSelectedRecId('');
@@ -325,21 +319,13 @@ const DepartmentEvidencePage = () => {
     </div>
   ) : null;
 
-  const pageTitle = editingId ? (editingLinked ? 'Update sent evidence' : 'Edit pending evidence') : 'Audit Monitoring';
+  const pageTitle = editingId ? (editingLinked ? 'Update sent evidence' : 'Edit pending evidence') : 'Submit Evidence';
 
-  // ── Monitoring data ──
-  const counts = useMemo(() => {
-    const c = { validation: 0, open: 0, closed: 0 };
-    (recs || []).forEach((r) => {
-      c[bucketOf(r)] += 1;
-    });
-    return c;
-  }, [recs]);
-
+  // ── Submission data ──
   const visibleRecs = useMemo(() => {
-    const list = bucket === 'all' ? recs : recs.filter((r) => bucketOf(r) === bucket);
+    const list = recs;
     return [...list].sort((a, b) => (b.id || 0) - (a.id || 0));
-  }, [recs, bucket]);
+  }, [recs]);
 
   const selRec = recs.find((r) => String(r.id) === String(selectedRecId));
 
@@ -513,31 +499,6 @@ const DepartmentEvidencePage = () => {
 
             {!loadingRecs && recs.length > 0 && (
               <>
-                {/* Summary tiles */}
-                <div className="am-tiles">
-                  {BUCKETS.filter((b) => b.key !== 'all').map((b) => (
-                    <button
-                      key={b.key}
-                      type="button"
-                      className={`am-tile${bucket === b.key ? ' active' : ''}`}
-                      onClick={() => setBucket(bucket === b.key ? 'all' : b.key)}
-                    >
-                      <span className="am-tile-label">{b.short}</span>
-                      <span className="am-tile-count">{counts[b.key]}</span>
-                      <span className="am-tile-hint">{b.label}</span>
-                    </button>
-                  ))}
-                  <button
-                    type="button"
-                    className={`am-tile${bucket === 'all' ? ' active' : ''}`}
-                    onClick={() => setBucket('all')}
-                  >
-                    <span className="am-tile-label">All</span>
-                    <span className="am-tile-count">{recs.length}</span>
-                    <span className="am-tile-hint">Everything assigned to your department</span>
-                  </button>
-                </div>
-
                 {/* Colour matrix legend */}
                 <div className="am-legend">
                   {LEGEND.map((l) => (
@@ -566,7 +527,7 @@ const DepartmentEvidencePage = () => {
                         const statusKey = resolveStatus(r);
                         const meta = STATUS_META[statusKey] || STATUS_META.PENDING;
                         const canSubmit = canSubmitEvidence(r);
-                        const isReturned = r.workflowStatus === 'RETURNED_BY_AUDITOR' || r.workflowStatus === 'RETURNED_TO_FOCAL_PERSON';
+                        const isReturned = r.workflowStatus === 'RETURNED_BY_AUDITOR' || r.workflowStatus === 'RETURNED_TO_FOCAL_PERSON' || r.workflowStatus === 'RETURNED_BY_DIRECTOR';
                         return (
                           <tr key={r.id}>
                             <td>
@@ -602,9 +563,9 @@ const DepartmentEvidencePage = () => {
                                 <button
                                   className={`am-btn ${isReturned ? 'am-btn-resubmit' : 'am-btn-submit'}`}
                                   onClick={() => openResponse(r)}
-                                  title="Submit or resubmit implementation evidence"
+                                  title={hasBeenSubmitted(r) ? 'Resubmit implementation evidence' : 'Submit implementation evidence'}
                                 >
-                                  {isReturned ? 'Resubmit evidence' : 'Submit evidence'}
+                                  {hasBeenSubmitted(r) ? 'Resubmit evidence' : 'Submit evidence'}
                                 </button>
                               )}
                             </td>
@@ -631,9 +592,7 @@ const DepartmentEvidencePage = () => {
               <div className="am-drawer-head">
                 <div>
                   <h3 className="am-drawer-title">
-                    {selRec.workflowStatus === 'RETURNED_BY_AUDITOR' || selRec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON'
-                      ? 'Resubmit evidence'
-                      : 'Submit evidence'}
+                    {hasBeenSubmitted(selRec) ? 'Resubmit evidence' : 'Submit evidence'}
                   </h3>
                   <p className="am-drawer-sub">
                     {selRec.recommendationNumber} — {selRec.findingTitle || 'Untitled'}
@@ -647,16 +606,29 @@ const DepartmentEvidencePage = () => {
                   {error && <div className="dep-evidence-banner dep-evidence-banner-error">{error}</div>}
 
                   {(() => {
-                    const isReturned = selRec.workflowStatus === 'RETURNED_BY_AUDITOR' || selRec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON';
-                    if (!isReturned || !selRec.auditorReturnComment) return null;
-                    return (
-                      <div style={{ padding: '0.85rem 1rem', borderRadius: 8, background: 'var(--danger-bg)', border: '1.5px solid var(--danger)', borderLeft: '4px solid var(--danger)', marginBottom: '0.5rem' }}>
-                        <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--danger)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.35rem' }}>
-                          Reason for return (from auditor)
+                    const isReturned = selRec.workflowStatus === 'RETURNED_BY_AUDITOR' || selRec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON' || selRec.workflowStatus === 'RETURNED_BY_DIRECTOR';
+                    const isPartialFinal = selRec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && selRec.validationStatus === 'PARTIALLY_IMPLEMENTED';
+                    if (isReturned && selRec.auditorReturnComment) {
+                      return (
+                        <div style={{ padding: '0.85rem 1rem', borderRadius: 8, background: 'var(--danger-bg)', border: '1.5px solid var(--danger)', borderLeft: '4px solid var(--danger)', marginBottom: '0.5rem' }}>
+                          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--danger)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.35rem' }}>
+                            Reason for return (from auditor)
+                          </div>
+                          <p style={{ margin: 0, color: 'var(--color-text)', fontSize: '0.9rem', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{selRec.auditorReturnComment}</p>
                         </div>
-                        <p style={{ margin: 0, color: 'var(--color-text)', fontSize: '0.9rem', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{selRec.auditorReturnComment}</p>
-                      </div>
-                    );
+                      );
+                    }
+                    if (isPartialFinal && selRec.directorComment) {
+                      return (
+                        <div style={{ padding: '0.85rem 1rem', borderRadius: 8, background: 'var(--warning-bg)', border: '1.5px solid var(--warning)', borderLeft: '4px solid var(--warning)', marginBottom: '0.5rem' }}>
+                          <div style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--warning-ink)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.35rem' }}>
+                            Partially implemented — please resubmit evidence (from director)
+                          </div>
+                          <p style={{ margin: 0, color: 'var(--color-text)', fontSize: '0.9rem', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{selRec.directorComment}</p>
+                        </div>
+                      );
+                    }
+                    return null;
                   })()}
 
                   <div className="dep-evidence-field">
@@ -741,7 +713,7 @@ const DepartmentEvidencePage = () => {
                       Cancel
                     </button>
                     <button type="submit" className="dep-evidence-btn-primary" disabled={submitting}>
-                      {submitting ? 'Submitting…' : 'Submit to auditor'}
+                      {submitting ? 'Submitting…' : 'Submit for validation'}
                     </button>
                   </div>
                 </form>

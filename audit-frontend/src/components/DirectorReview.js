@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { auditRecommendationService, evidenceService, dashboardService } from '../services/api';
+import { auditRecommendationService, evidenceService, dashboardService, departmentResponseService } from '../services/api';
 import EvidenceUpload from './EvidenceUpload';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
@@ -8,10 +8,13 @@ import { isManagementRole, getDirectorTitle, getUserRole, trackForRole } from '.
 import Navbar from './Navbar';
 import './DirectorReview.css';
 
-// Statuses the director should see/act on in the queue. Anything awaiting the
-// auditor's first validation stays hidden until the auditor forwards it.
+// Statuses the director should see/act on in the queue. Includes the parallel
+// validation phase (department submitted -> auditor + director both validate,
+// director's verdict is final).
 const DIRECTOR_QUEUE_STATUSES = new Set([
   'PENDING_DISPATCH',
+  'SUBMITTED_FOR_VALIDATION',
+  'AUDITOR_VALIDATED',
   'PROPOSED_TO_DIRECTOR',
   'RETURNED_TO_AUDITOR',
   'VALIDATED_BY_DIRECTOR',
@@ -40,10 +43,15 @@ const DirectorReview = () => {
   const [dispatchDepartment, setDispatchDepartment] = useState('');
   const [returnReason, setReturnReason] = useState('');
   const [showReturnForm, setShowReturnForm] = useState(false);
+  const [showReassignForm, setShowReassignForm] = useState(false);
+  const [reassignDepartment, setReassignDepartment] = useState('');
+  const [reassignReason, setReassignReason] = useState('');
+  const [reassignRec, setReassignRec] = useState(null);
   const [sortField, setSortField] = useState('uploadedAt');
   const [sortDir, setSortDir] = useState('desc');
   const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState('');
+  const [departmentResponse, setDepartmentResponse] = useState(null);
   const PAGE_SIZE = 5;
 
   useEffect(() => {
@@ -107,6 +115,19 @@ const DirectorReview = () => {
     setDispatchDepartment(rec.responsibleDepartment || '');
     setReturnReason('');
     setShowReturnForm(false);
+    setShowReassignForm(false);
+    setReassignDepartment('');
+    setReassignReason('');
+    setDepartmentResponse(null);
+    const ws = rec.workflowStatus;
+    if (ws === 'SUBMITTED_FOR_VALIDATION' || ws === 'AUDITOR_VALIDATED') {
+      try {
+        const resp = await departmentResponseService.getByRecommendation(rec.id);
+        setDepartmentResponse(resp || null);
+      } catch {
+        setDepartmentResponse(null);
+      }
+    }
   };
 
   const handleReturnToAuditor = async (rec) => {
@@ -176,6 +197,95 @@ const DirectorReview = () => {
     }
   };
 
+  const handleDirectorValidate = async () => {
+    if (!selectedStatus) {
+      showToast({ type: 'warning', message: 'No verdict selected', subMessage: 'Please choose a final validation status before submitting.' });
+      return;
+    }
+    if (!comment.trim()) {
+      showToast({ type: 'warning', message: 'Comment required', subMessage: 'Please add a comment explaining your final validation decision.' });
+      return;
+    }
+    if (!departmentResponse) {
+      showToast({ type: 'error', message: 'No response found', subMessage: 'No department evidence is attached to this recommendation.' });
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await departmentResponseService.validateByDirector(departmentResponse.id, selectedStatus, comment);
+      showToast({ type: 'success', message: 'Final validation submitted', subMessage: `${selectedRec.recommendationNumber} has been finally validated by you.` });
+      setSelectedRec(null);
+      fetchRecommendations();
+    } catch (err) {
+      showToast({ type: 'error', message: 'Validation failed', subMessage: err.message || 'Please try again or contact support.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDirectorReturnToDepartment = async () => {
+    if (!returnReason.trim()) {
+      showToast({ type: 'warning', message: 'Reason required', subMessage: 'Please provide a reason for returning the evidence to the department.' });
+      return;
+    }
+    if (!departmentResponse) {
+      showToast({ type: 'error', message: 'No response found', subMessage: 'No department evidence is attached to this recommendation.' });
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await departmentResponseService.returnByDirector(departmentResponse.id, returnReason);
+      showToast({ type: 'success', message: 'Returned to department', subMessage: `${selectedRec.recommendationNumber} evidence has been returned for revision.` });
+      setSelectedRec(null);
+      fetchRecommendations();
+    } catch (err) {
+      showToast({ type: 'error', message: 'Return failed', subMessage: err.message || 'Please try again.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReassign = async () => {
+    const target = reassignRec || selectedRec;
+    if (!target) return;
+    if (!reassignDepartment) {
+      showToast({ type: 'warning', message: 'Department required', subMessage: 'Please choose a target department for the reassignment.' });
+      return;
+    }
+    if (reassignDepartment === target.responsibleDepartment) {
+      showToast({ type: 'warning', message: 'Same department', subMessage: 'Choose a department different from the current one.' });
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await auditRecommendationService.reassignRecommendation(target.id, reassignDepartment, reassignReason);
+      showToast({ type: 'success', message: 'Reassigned', subMessage: `${target.recommendationNumber} was cloned to ${reassignDepartment}. The new department can now respond.` });
+      setSelectedRec(null);
+      setReassignRec(null);
+      setShowReassignForm(false);
+      setReassignDepartment('');
+      setReassignReason('');
+      fetchRecommendations();
+    } catch (err) {
+      showToast({ type: 'error', message: 'Reassignment failed', subMessage: err.message || 'Please try again.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openReassignDialog = (rec) => {
+    setReassignRec(rec);
+    setReassignDepartment('');
+    setReassignReason('');
+  };
+
+  const closeReassignDialog = () => {
+    if (submitting) return;
+    setReassignRec(null);
+    setReassignDepartment('');
+    setReassignReason('');
+  };
+
   const departments = [...new Set(recommendations.map((r) => r.responsibleDepartment).filter(Boolean))].sort();
 
   const ALL_DEPARTMENTS = [
@@ -204,6 +314,8 @@ const DirectorReview = () => {
     'Revenue Accounting Division (RAD)',
   ];
 
+  const reassignDepartments = [...new Set([...ALL_DEPARTMENTS, ...departments])].sort();
+
   const getFilteredSorted = () => {
     let list = [...recommendations];
 
@@ -223,6 +335,7 @@ const DirectorReview = () => {
     if (filterStatus === 'ALL') list = list.filter((r) => DIRECTOR_QUEUE_STATUSES.has(r.workflowStatus));
     else if (filterStatus === 'DISPATCH') list = list.filter((r) => r.workflowStatus === 'PENDING_DISPATCH');
     else if (filterStatus === 'PENDING') list = list.filter((r) => r.workflowStatus === 'PROPOSED_TO_DIRECTOR');
+    else if (filterStatus === 'VALIDATION_PHASE') list = list.filter((r) => r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || r.workflowStatus === 'AUDITOR_VALIDATED');
     else if (filterStatus === 'RETURNED') list = list.filter((r) => r.workflowStatus === 'RETURNED_TO_AUDITOR');
     else if (filterStatus === 'VALIDATED') list = list.filter((r) => !!r.validationStatus);
 
@@ -265,6 +378,7 @@ const DirectorReview = () => {
 
   const pendingCount = recommendations.filter((r) => !r.validationStatus).length;
   const pendingDispatchCount = recommendations.filter((r) => r.workflowStatus === 'PENDING_DISPATCH').length;
+  const validationPhaseCount = recommendations.filter((r) => r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || r.workflowStatus === 'AUDITOR_VALIDATED').length;
   const awaitingValidationCount = recommendations.filter((r) => r.workflowStatus === 'PROPOSED_TO_DIRECTOR').length;
   const returnedCount = recommendations.filter((r) => r.workflowStatus === 'RETURNED_TO_AUDITOR').length;
 
@@ -472,6 +586,184 @@ const DirectorReview = () => {
                 </div>
               )}
             </section>
+          ) : selectedRec.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || selectedRec.workflowStatus === 'AUDITOR_VALIDATED' ? (
+          <section className="director-section status-selection">
+            <h2>Final Validation — Department Response</h2>
+            <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.5rem' }}>
+              The department has submitted evidence that awaits <strong>your final validation</strong>.
+              Your verdict is final — you may validate the recommendation directly or return the evidence
+              to the department for revision.
+            </p>
+
+            {departmentResponse ? (
+              <>
+                {/* Department's submitted response (read-only) */}
+                <div style={{ background: 'var(--color-surface-alt)', borderRadius: '10px', border: '1px solid var(--color-border)', padding: '1.25rem', marginBottom: '1.5rem' }}>
+                  <h3 style={{ fontSize: '0.95rem', margin: '0 0 1rem', color: 'var(--color-heading)' }}>Department Submission</h3>
+                  <div className="info-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+                    <div className="info-item">
+                      <label>Submitted by:</label>
+                      <span>{departmentResponse.submittedByName || departmentResponse.submittedByEmail || 'Unknown'}</span>
+                    </div>
+                    <div className="info-item">
+                      <label>Submitted at:</label>
+                      <span>{departmentResponse.submittedAt ? new Date(departmentResponse.submittedAt).toLocaleString() : '—'}</span>
+                    </div>
+                  </div>
+                  <div className="info-item full-width" style={{ marginTop: '1rem' }}>
+                    <label>Implementation Activities:</label>
+                    <p>{departmentResponse.implementationActivities || '—'}</p>
+                  </div>
+                  <div className="info-item full-width" style={{ marginTop: '0.75rem' }}>
+                    <label>Person Who Carried Out the Finding:</label>
+                    <p>{departmentResponse.personCarriedOut || '—'}</p>
+                  </div>
+                  <div className="info-item full-width" style={{ marginTop: '0.75rem' }}>
+                    <label>Description:</label>
+                    <p>{departmentResponse.description || '—'}</p>
+                  </div>
+                  <div className="info-item full-width" style={{ marginTop: '0.75rem' }}>
+                    <label>Department Comment:</label>
+                    <p>{departmentResponse.comment || '—'}</p>
+                  </div>
+                </div>
+
+                {/* Auditor's verdict (advisory only) */}
+                <div style={{ background: 'color-mix(in srgb, var(--brand-50) 60%, var(--color-surface))', borderRadius: '10px', border: '1px solid var(--color-border)', padding: '1.25rem', marginBottom: '1.5rem' }}>
+                  <h3 style={{ fontSize: '0.95rem', margin: '0 0 0.75rem', color: 'var(--color-heading)' }}>Auditor's Verdict (for reference only)</h3>
+                  {departmentResponse.auditorVerdict ? (
+                    <>
+                      <p style={{ margin: '0 0 0.5rem' }}>
+                        <span className={`status-badge status-${departmentResponse.auditorVerdict.toLowerCase()}`}>
+                          {departmentResponse.auditorVerdict.replace(/_/g, ' ')}
+                        </span>
+                        {departmentResponse.auditorValidatedBy && (
+                          <span style={{ marginLeft: '1rem', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                            by {departmentResponse.auditorValidatedBy}
+                            {departmentResponse.auditorValidatedAt ? ` on ${new Date(departmentResponse.auditorValidatedAt).toLocaleDateString()}` : ''}
+                          </span>
+                        )}
+                      </p>
+                      {departmentResponse.auditorComment && (
+                        <p style={{ margin: '0', fontSize: '0.9rem', color: 'var(--color-text-secondary)' }}>
+                          <strong>Comment:</strong> {departmentResponse.auditorComment}
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <p style={{ margin: '0', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
+                      The auditor has not validated yet. You may still give your final validation without waiting.
+                    </p>
+                  )}
+                </div>
+
+                <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.5rem' }}>
+                  Choose the final validation status for this recommendation:
+                </p>
+
+                <div className="validation-options">
+                  {[
+                    { value: 'FULLY_IMPLEMENTED', label: 'Fully Implemented', color: 'var(--success)', desc: 'All corrective actions completed and evidence confirmed.' },
+                    { value: 'PARTIALLY_IMPLEMENTED', label: 'Partially Implemented', color: 'var(--warning)', desc: 'Some corrective actions completed; further work remains.' },
+                    { value: 'NOT_APPLICABLE', label: 'Not Applicable', color: 'var(--brand-400)', desc: 'The recommendation no longer applies.' },
+                    { value: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA Management Control', color: 'var(--danger)', desc: 'Implementation is outside the authority of RRA management.' },
+                  ].map((opt) => (
+                    <label
+                      key={opt.value}
+                      className={`validation-option ${selectedStatus === opt.value ? 'selected' : ''}`}
+                      style={{ borderColor: selectedStatus === opt.value ? opt.color : 'var(--color-border-strong)' }}
+                    >
+                      <input
+                        type="radio"
+                        name="validationStatus"
+                        value={opt.value}
+                        checked={selectedStatus === opt.value}
+                        onChange={(e) => setSelectedStatus(e.target.value)}
+                      />
+                      <div className="option-content">
+                        <span className="option-label" style={{ color: opt.color }}>{opt.label}</span>
+                        <span className="option-desc">{opt.desc}</span>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+
+                <div className="comment-field" style={{ marginTop: '1.5rem' }}>
+                  <label htmlFor="directorComment">Comment / Justification <span style={{ color: 'var(--danger)' }}>*</span></label>
+                  <textarea
+                    id="directorComment"
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    className="comment-textarea"
+                    rows="4"
+                    placeholder="Provide your justification for this final validation status..."
+                  />
+                </div>
+
+                <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap', marginTop: '1rem' }}>
+                  <button
+                    className="btn-submit"
+                    onClick={handleDirectorValidate}
+                    disabled={submitting || !selectedStatus || !comment.trim()}
+                    style={{ flex: 'none' }}
+                  >
+                    {submitting ? 'Submitting...' : 'Submit Final Validation'}
+                  </button>
+                  <button
+                    onClick={() => setShowReturnForm((v) => !v)}
+                    disabled={submitting}
+                    style={{
+                      padding: '0.65rem 1.4rem', borderRadius: '8px',
+                      border: '2px solid var(--warning)',
+                      background: showReturnForm ? 'var(--warning)' : 'transparent',
+                      color: showReturnForm ? '#fff' : 'var(--warning)',
+                      cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem', transition: 'all 0.2s',
+                    }}
+                  >
+                    ↩ Return to Department
+                  </button>
+                </div>
+
+                {showReturnForm && (
+                  <div style={{ padding: '1.25rem', background: 'color-mix(in srgb, var(--warning) 8%, var(--color-surface))', borderRadius: '10px', border: '2px solid var(--warning)', marginTop: '1rem' }}>
+                    <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.5rem', color: 'var(--color-text)' }}>
+                      Reason for returning to the department <span style={{ color: 'var(--danger)' }}>*</span>
+                    </label>
+                    <p style={{ margin: '0 0 0.75rem', fontSize: '0.88rem', color: 'var(--color-text-secondary)' }}>
+                      The evidence will be sent back to the department and both the auditor's and your verdicts will be reset.
+                    </p>
+                    <textarea
+                      value={returnReason}
+                      onChange={(e) => setReturnReason(e.target.value)}
+                      rows={3}
+                      placeholder="Explain what needs to be revised before final validation..."
+                      style={{
+                        width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px',
+                        border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
+                        color: 'var(--color-text)', background: 'var(--color-surface)', resize: 'vertical',
+                        boxSizing: 'border-box',
+                      }}
+                    />
+                    <button
+                      onClick={handleDirectorReturnToDepartment}
+                      disabled={submitting || !returnReason.trim()}
+                      style={{
+                        marginTop: '0.75rem', padding: '0.6rem 1.4rem', borderRadius: '8px',
+                        border: 'none', background: 'var(--warning)', color: '#fff',
+                        cursor: 'pointer', fontWeight: 700, fontSize: '0.9rem',
+                      }}
+                    >
+                      {submitting ? 'Returning...' : 'Confirm Return to Department'}
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <p style={{ fontSize: '0.95rem', color: 'var(--color-text-secondary)' }}>
+                No department response was found for this recommendation. It may still be with the department.
+              </p>
+            )}
+          </section>
           ) : selectedRec.workflowStatus === 'PROPOSED_TO_DIRECTOR' ? (
           <section className="director-section status-selection">
             <h2>Director / Team Leader QMS Validation</h2>
@@ -582,6 +874,72 @@ const DirectorReview = () => {
                   ? ' — it has been finally validated.'
                   : ' and is not awaiting your action yet (it is with the department or auditor).'}
               </p>
+
+              {selectedRec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && (
+                <div style={{ marginTop: '1.5rem', borderTop: '1px solid var(--color-border)', paddingTop: '1.5rem' }}>
+                  <h3 style={{ fontSize: '1rem', margin: '0 0 0.5rem', color: 'var(--color-heading)' }}>Reassign to Another Department</h3>
+                  <p style={{ margin: '0 0 1.25rem', fontSize: '0.9rem', color: 'var(--color-text-secondary)' }}>
+                    Create a linked copy for a different department that still needs to implement and submit evidence.
+                    Your current record is kept unchanged and stays valid.
+                  </p>
+                  <button
+                    className="btn-secondary"
+                    onClick={() => setShowReassignForm((v) => !v)}
+                    disabled={submitting}
+                  >
+                    {showReassignForm ? 'Cancel Reassignment' : '↗ Reassign to Another Department'}
+                  </button>
+
+                  {showReassignForm && (
+                    <div style={{ padding: '1.25rem', background: 'color-mix(in srgb, var(--info) 8%, var(--color-surface))', borderRadius: '10px', border: '2px solid var(--info)', marginTop: '1rem' }}>
+                      <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+                        Target Department <span style={{ color: 'var(--danger)' }}>*</span>
+                      </label>
+                      <select
+                        value={reassignDepartment}
+                        onChange={(e) => setReassignDepartment(e.target.value)}
+                        style={{
+                          width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px',
+                          border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
+                          color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box',
+                        }}
+                      >
+                        <option value="">— Select department —</option>
+                        {reassignDepartments
+                          .filter((d) => d !== selectedRec.responsibleDepartment)
+                          .map((d) => (
+                            <option key={d} value={d}>{d}</option>
+                          ))}
+                      </select>
+
+                      <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', marginTop: '1rem', color: 'var(--color-text)' }}>
+                        Reason (optional)
+                      </label>
+                      <textarea
+                        value={reassignReason}
+                        onChange={(e) => setReassignReason(e.target.value)}
+                        rows={3}
+                        placeholder="Explain why this recommendation is being reassigned..."
+                        style={{
+                          width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px',
+                          border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
+                          color: 'var(--color-text)', background: 'var(--color-surface)', resize: 'vertical',
+                          boxSizing: 'border-box',
+                        }}
+                      />
+
+                      <button
+                        className="btn-submit"
+                        onClick={handleReassign}
+                        disabled={submitting || !reassignDepartment}
+                        style={{ marginTop: '1rem' }}
+                      >
+                        {submitting ? 'Reassigning...' : 'Confirm Reassignment'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </section>
           )}
         </main>
@@ -625,6 +983,16 @@ const DirectorReview = () => {
             <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--warning)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.5rem' }}>Awaiting Final Validation</div>
             <div className="summary-value" style={{ color: 'var(--warning)', fontSize: '2.5rem', fontWeight: 700, lineHeight: 1 }}>{awaitingValidationCount}</div>
           </div>
+          <div
+            className="director-summary-card"
+            onClick={() => { setFilterStatus('VALIDATION_PHASE'); setPage(1); }}
+            title="Show department responses awaiting your final validation (parallel validation)"
+            style={{ borderLeft: '5px solid var(--brand-400)', background: filterStatus === 'VALIDATION_PHASE' ? 'var(--brand-50)' : 'var(--color-surface)', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)', cursor: 'pointer', outline: filterStatus === 'VALIDATION_PHASE' ? '2px solid var(--color-primary)' : 'none' }}
+          >
+            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--brand-400)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.5rem' }}>Department Responses Awaiting You</div>
+            <div className="summary-value" style={{ color: 'var(--brand-400)', fontSize: '2.5rem', fontWeight: 700, lineHeight: 1 }}>{validationPhaseCount}</div>
+            <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', marginTop: '0.35rem', fontWeight: 600 }}>Validate or return →</div>
+          </div>
           <div className="director-summary-card" style={{ borderLeft: '5px solid var(--success)', background: 'var(--color-surface)', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
             <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--success)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.5rem' }}>Validated</div>
             <div className="summary-value" style={{ color: 'var(--success)', fontSize: '2.5rem', fontWeight: 700, lineHeight: 1 }}>{recommendations.length - pendingCount}</div>
@@ -642,10 +1010,18 @@ const DirectorReview = () => {
           <section className="director-section">
             <h2 style={{ marginBottom: '0.5rem' }}>
               {filterStatus === 'DISPATCH' ? 'Dispatch to Departments'
+                : filterStatus === 'VALIDATION_PHASE' ? 'Department Responses Awaiting Your Final Validation'
                 : filterStatus === 'PENDING' ? 'Awaiting Final Validation'
                 : filterStatus === 'VALIDATED' ? 'Validated Recommendations'
                 : 'All Audit Recommendations'}
             </h2>
+            {filterStatus === 'VALIDATION_PHASE' && (
+              <p style={{ margin: '0 0 1.5rem', color: 'var(--color-text-secondary)', fontSize: '0.9rem' }}>
+                The department has submitted evidence that now awaits <strong>your final validation</strong>.
+                You may validate it directly (your verdict is final) or return it to the department for revision.
+                The auditor's verdict (if given) is shown for your reference.
+              </p>
+            )}
             {filterStatus === 'DISPATCH' && (
               <p style={{ margin: '0 0 1.5rem', color: 'var(--color-text-secondary)', fontSize: '0.9rem' }}>
                 These recommendations were submitted by auditors and are waiting for you to dispatch them to the
@@ -683,6 +1059,7 @@ const DirectorReview = () => {
                   {[
                     { key: 'ALL',             label: 'All' },
                     { key: 'DISPATCH',        label: `Pending Dispatch (${pendingDispatchCount})` },
+                    { key: 'VALIDATION_PHASE', label: `Dept Responses Awaiting You (${validationPhaseCount})` },
                     { key: 'PENDING',         label: `Awaiting Validation (${awaitingValidationCount})` },
                     { key: 'RETURNED',        label: `Returned (${returnedCount})` },
                     { key: 'VALIDATED',       label: 'Validated' },
@@ -839,8 +1216,12 @@ const DirectorReview = () => {
                           <td>
                             {rec.workflowStatus === 'PENDING_DISPATCH' ? (
                               <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ background: 'var(--color-primary)', color: '#fff', borderColor: 'var(--color-primary)' }}>Dispatch</button>
+                            ) : rec.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || rec.workflowStatus === 'AUDITOR_VALIDATED' ? (
+                              <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ background: 'var(--brand-400)', color: '#fff', borderColor: 'var(--brand-400)' }}>Validate</button>
                             ) : rec.workflowStatus === 'PROPOSED_TO_DIRECTOR' ? (
                               <button className="btn-review" onClick={() => handleReviewClick(rec)}>Validate</button>
+                            ) : rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' ? (
+                              <button className="btn-review" onClick={() => openReassignDialog(rec)} style={{ background: 'var(--info)', color: '#fff', borderColor: 'var(--info)' }} title="Send a linked copy to another department">Reassign</button>
                             ) : (
                               <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ opacity: 0.75 }}>View</button>
                             )}
@@ -902,6 +1283,89 @@ const DirectorReview = () => {
         )}
       </main>
     </div>
+
+    {reassignRec && (
+      <div
+        style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}
+        onClick={closeReassignDialog}
+      >
+        <div
+          style={{ background: 'var(--color-surface)', borderRadius: '16px', maxWidth: 520, width: '100%', padding: '1.75rem', boxShadow: '0 20px 50px rgba(0,0,0,0.25)' }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--color-heading)' }}>Reassign to Another Department</h3>
+              <p style={{ margin: '0.35rem 0 0', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                {reassignRec.recommendationNumber} · {reassignRec.findingTitle}
+              </p>
+            </div>
+            <button onClick={closeReassignDialog} disabled={submitting} style={{ border: 'none', background: 'transparent', color: 'var(--color-text-muted)', fontSize: '1.3rem', cursor: 'pointer', lineHeight: 1 }}>×</button>
+          </div>
+
+          <div style={{ background: 'var(--color-surface-alt)', borderRadius: '10px', padding: '0.9rem 1rem', marginBottom: '1.25rem', border: '1px solid var(--color-border)' }}>
+            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+              This sends a <strong>linked copy</strong> of the recommendation to another department so they can implement
+              it and submit evidence. Your current record stays unchanged. The new department gets a notification and can
+              act immediately.
+            </p>
+          </div>
+
+          <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+            Target department <span style={{ color: 'var(--danger)' }}>*</span>
+          </label>
+          <select
+            value={reassignDepartment}
+            onChange={(e) => setReassignDepartment(e.target.value)}
+            style={{
+              width: '100%', padding: '0.65rem 0.85rem', borderRadius: '8px',
+              border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
+              color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box', marginBottom: '1.25rem',
+            }}
+          >
+            <option value="">— Choose a department —</option>
+            {reassignDepartments
+              .filter((d) => d !== reassignRec.responsibleDepartment)
+              .map((d) => (
+                <option key={d} value={d}>{d}</option>
+              ))}
+          </select>
+
+          <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+            Reason (optional)
+          </label>
+          <textarea
+            value={reassignReason}
+            onChange={(e) => setReassignReason(e.target.value)}
+            rows={3}
+            placeholder="e.g. This finding also applies to your department — please take action."
+            style={{
+              width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px',
+              border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
+              color: 'var(--color-text)', background: 'var(--color-surface)', resize: 'vertical',
+              boxSizing: 'border-box',
+            }}
+          />
+
+          <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '1.5rem' }}>
+            <button
+              onClick={closeReassignDialog}
+              disabled={submitting}
+              className="btn-secondary"
+            >
+              Cancel
+            </button>
+            <button
+              className="btn-submit"
+              onClick={handleReassign}
+              disabled={submitting || !reassignDepartment}
+            >
+              {submitting ? 'Reassigning...' : 'Reassign'}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
     </Navbar>
   );
 };

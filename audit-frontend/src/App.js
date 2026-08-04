@@ -10,6 +10,7 @@ import HelpSupport from './components/HelpSupport';
 import DirectorReview from './components/DirectorReview';
 import RecommendationDetailPage from './components/RecommendationDetailPage';
 import DepartmentEvidencePage from './components/DepartmentEvidencePage';
+import DepartmentMonitoring from './components/DepartmentMonitoring';
 import DepartmentSentEvidencePage from './components/DepartmentSentEvidencePage';
 import AuditorSentEvidencePage from './components/AuditorSentEvidencePage';
 import DraftRecommendationsPage from './components/DraftRecommendationsPage';
@@ -118,6 +119,14 @@ function App() {
           element={
             <ProtectedRoute requireDepartmentEvidence={true}>
               <DepartmentEvidencePage />
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/department/monitoring" 
+          element={
+            <ProtectedRoute requireDepartmentEvidence={true}>
+              <DepartmentMonitoring />
             </ProtectedRoute>
           } 
         />
