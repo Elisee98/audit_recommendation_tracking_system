@@ -37,7 +37,11 @@ public class DashboardService {
         }
 
         if (user != null) {
-            if (user.getRole() == Role.DIRECTOR_IA || user.getRole() == Role.INTERNAL_AUDITOR) {
+            // Departmental staff (auditees) must not see pre-dispatch recommendations or their
+            // workflow-stage counts — only records that have officially been dispatched to their department.
+            if (user.getRole() == Role.DEPARTMENTAL_STAFF) {
+                base = base.stream().filter(PermissionUtil::isDispatched).collect(Collectors.toList());
+            } else if (user.getRole() == Role.DIRECTOR_IA || user.getRole() == Role.INTERNAL_AUDITOR) {
                 base = base.stream().filter(PermissionUtil::isIAEARecommendation).collect(Collectors.toList());
             } else if (user.getRole() == Role.TEAM_LEADER_QMS || user.getRole() == Role.QMS_AUDITOR) {
                 base = base.stream().filter(PermissionUtil::isQmsRecommendation).collect(Collectors.toList());

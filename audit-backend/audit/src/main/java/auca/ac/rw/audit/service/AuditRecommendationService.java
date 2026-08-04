@@ -20,6 +20,7 @@ import auca.ac.rw.audit.repository.DepartmentRepository;
 import auca.ac.rw.audit.repository.UserRepository;
 import auca.ac.rw.audit.util.PermissionUtil;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -150,7 +151,7 @@ public class AuditRecommendationService {
                 .orElseThrow(() -> new RuntimeException("User not found"));
         
         if (!PermissionUtil.canViewRecommendation(user, recommendation)) {
-            throw new RuntimeException("You do not have permission to view this recommendation");
+            throw new AccessDeniedException("You do not have permission to view this recommendation");
         }
         
         return mapToResponse(recommendation);
@@ -181,7 +182,11 @@ public class AuditRecommendationService {
                     if (role == Role.TEAM_LEADER_QMS || role == Role.QMS_AUDITOR) {
                         return PermissionUtil.isQmsRecommendation(rec);
                     }
-                    // Department staff see all recommendations for their department (no workflow-status filter).
+                    // Auditees (departmental staff) only see dispatched recommendations;
+                    // everyone else in scope sees all records.
+                    if (PermissionUtil.isAuditee(user)) {
+                        return PermissionUtil.isDispatched(rec);
+                    }
                     return true; // DEPARTMENTAL_STAFF / COMMISSIONER / ADMIN: see all records in their scope
                 })
                 .map(this::mapToResponse)
@@ -533,7 +538,7 @@ public class AuditRecommendationService {
                 .orElseThrow(() -> new RuntimeException("User not found"));
         
         if (!PermissionUtil.canViewRecommendation(user, recommendation)) {
-            throw new RuntimeException("You do not have permission to view change logs for this recommendation");
+            throw new AccessDeniedException("You do not have permission to view change logs for this recommendation");
         }
         
         List<AuditRecommendationChangeLog> logs = changeLogRepository.findByRecommendationIdOrderByChangedAtDesc(recommendationId);

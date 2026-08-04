@@ -4,7 +4,7 @@ import { auditRecommendationService, reportExportService } from '../services/api
 import NotificationBell from './NotificationBell';
 import RecommendationSearch from './RecommendationSearch';
 import DepartmentResponseModal from './DepartmentResponseModal';
-import { isSystemAdministrator, getUserRole, getUserDepartment, canUploadRecommendations, canSubmitDepartmentEvidence, canAccessAdminFeatures, isCommissionerGeneral, trackForRole, logout } from '../utils/roleUtils';
+import { isSystemAdministrator, getUserRole, getUserDepartment, canUploadRecommendations, canSubmitDepartmentEvidence, canAccessAdminFeatures, isCommissionerGeneral, trackForRole, logout, isRecommendationDispatched } from '../utils/roleUtils';
 import Toast, { useToast } from './Toast';
 import { statusColor } from '../styles/statusTokens';
 import Navbar from './Navbar';
@@ -131,6 +131,8 @@ const Reports = () => {
   const [listSortBy, setListSortBy] = useState('CREATED');
   /** ASC | DESC */
   const [listSortDir, setListSortDir] = useState('DESC');
+  /** ALL | OPEN | CLOSED — Open = not yet fully implemented; Closed = fully implemented */
+  const [listImplementation, setListImplementation] = useState('ALL');
   /** Inclusive period filter on the same calendar date as "Sort by" (yyyy-MM-dd from inputs) */
   const [listDateFrom, setListDateFrom] = useState('');
   const [listDateTo, setListDateTo] = useState('');
@@ -205,6 +207,14 @@ const Reports = () => {
       // Exact recommendation-type match (IA / EA / QMS_IA / QMS_EA) — QMS kept separate.
       list = list.filter((rec) => rec.recommendationType === listAuditScope);
     }
+    if (listImplementation === 'OPEN') {
+      list = list.filter((rec) => (rec.implementationStatus || 'PENDING') !== 'FULLY_IMPLEMENTED');
+    } else if (listImplementation === 'CLOSED') {
+      list = list.filter((rec) => (rec.implementationStatus || 'PENDING') === 'FULLY_IMPLEMENTED');
+    } else if (listImplementation !== 'ALL') {
+      // Specific implementation status (FULLY_IMPLEMENTED, PARTIALLY_IMPLEMENTED, …)
+      list = list.filter((rec) => (rec.implementationStatus || 'PENDING') === listImplementation);
+    }
     list = list.filter((rec) => passesListDateFilter(rec, listSortBy, listDateFrom, listDateTo));
     const asc = listSortDir === 'ASC';
     list.sort((a, b) => {
@@ -217,7 +227,7 @@ const Reports = () => {
       return asc ? cmp : -cmp;
     });
     return list;
-  }, [filteredRecommendations, listAuditScope, listSortBy, listSortDir, listDateFrom, listDateTo]);
+  }, [filteredRecommendations, listAuditScope, listImplementation, listSortBy, listSortDir, listDateFrom, listDateTo]);
 
   // Reset to page 1 whenever the filtered/sorted list changes
   useEffect(() => { setListPage(1); }, [listForTable]);
@@ -273,6 +283,15 @@ const Reports = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDepartment]);
 
+  // Read ?status=<ALL|OPEN|CLOSED|FULLY_IMPLEMENTED|…> from URL (set via the sidebar dropdown)
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const st = params.get('status');
+    if (st) {
+      setListImplementation(st);
+    }
+  }, [location.search]);
+
   // Read ?highlight=<id> from URL and scroll/highlight that row after data loads
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -299,17 +318,12 @@ const Reports = () => {
       setError('');
       const data = await auditRecommendationService.getAllRecommendations();
       
-      // Departmental staff: only dispatched recommendations for their own department.
+      // Departmental staff (auditees): only dispatched recommendations for their own department.
       // Undispatched items (DRAFT, PENDING_DISPATCH) are invisible to them.
       let filteredData = data;
       if (canSubmitDepartmentEvidence(userRole) && userDepartment) {
-        const DISPATCHED_STATUSES = new Set([
-          'ASSIGNED_TO_FOCAL_PERSON', 'RETURNED_BY_AUDITOR', 'RETURNED_TO_FOCAL_PERSON',
-          'SUBMITTED_FOR_VALIDATION', 'PROPOSED_TO_DIRECTOR', 'VALIDATED_BY_DIRECTOR',
-        ]);
-        filteredData = data.filter(rec =>
-          rec.responsibleDepartment === userDepartment &&
-          (rec.dispatchedAt != null || DISPATCHED_STATUSES.has(rec.workflowStatus))
+        filteredData = data.filter((rec) =>
+          rec.responsibleDepartment === userDepartment && isRecommendationDispatched(rec)
         );
       }
       
@@ -598,6 +612,33 @@ const Reports = () => {
                         <option value="QMS_EA">QMS External</option>
                       </>
                     )}
+                  </select>
+                </div>
+                <div className="reports-list-control">
+                  <label htmlFor="reports-impl-status">Status</label>
+                  <select
+                    id="reports-impl-status"
+                    className="filter-select"
+                    value={listImplementation}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setListImplementation(v);
+                      // Keep the sidebar dropdown in sync with the page-level selection
+                      const params = new URLSearchParams(location.search);
+                      params.set('status', v);
+                      navigate(`/reports?${params.toString()}`, { replace: true });
+                    }}
+                  >
+                    <option value="ALL">All recommendations</option>
+                    <option value="OPEN">Open (not fully implemented)</option>
+                    <option value="CLOSED">Closed (fully implemented)</option>
+                    <optgroup label="By implementation status">
+                      <option value="FULLY_IMPLEMENTED">Fully implemented</option>
+                      <option value="PARTIALLY_IMPLEMENTED">Partially implemented</option>
+                      <option value="NOT_IMPLEMENTED">Not implemented</option>
+                      <option value="BEYOND_RRA_MANAGEMENT_CONTROL">Beyond RRA management control</option>
+                      <option value="NOT_APPLICABLE">Not applicable</option>
+                    </optgroup>
                   </select>
                 </div>
                 <div className="reports-list-control">
