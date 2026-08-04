@@ -4,6 +4,7 @@ import { auditRecommendationService, evidenceService } from '../services/api';
 import { canCreateRecommendation, getUserRole, ROLES, isDirector } from '../utils/roleUtils';
 import Toast, { useToast } from './Toast';
 import Navbar from './Navbar';
+import SupportingFilesUpload, { uploadSupportingFiles } from './SupportingFilesUpload';
 import './AuditEntry.css';
 
 const AuditEntry = () => {
@@ -52,6 +53,7 @@ const AuditEntry = () => {
     correctiveActions: '',
     deadline: '',
     responsibleStaff: '',
+    supportingFiles: [],
   }]);
 
   const departments = [
@@ -250,6 +252,7 @@ const AuditEntry = () => {
           correctiveActions: rec.correctiveActions || '',
           deadline: rec.deadline || '',
           responsibleStaff: rec.responsibleStaff || '',
+          supportingFiles: [],
         }]);
 
         // Parse semicolon-separated multi-value fields back into list format
@@ -287,7 +290,9 @@ const AuditEntry = () => {
       if (saved) {
         const s = JSON.parse(saved);
         if (s.formData) setFormData((prev) => ({ ...prev, ...s.formData, attachment: null }));
-        if (Array.isArray(s.findings) && s.findings.length) setFindings(s.findings);
+        if (Array.isArray(s.findings) && s.findings.length) {
+          setFindings(s.findings.map((f) => ({ ...f, supportingFiles: [] })));
+        }
         if (Array.isArray(s.activities) && s.activities.length) setActivities(s.activities);
         if (Array.isArray(s.auditTeams) && s.auditTeams.length) setAuditTeams(s.auditTeams);
         if (Array.isArray(s.responsibleStaffList) && s.responsibleStaffList.length) setResponsibleStaffList(s.responsibleStaffList);
@@ -303,8 +308,11 @@ const AuditEntry = () => {
     if (isEditMode || !restoredRef.current) return;
     try {
       const { attachment, ...fd } = formData; // a File can't be serialized
+      // Strip staged File objects from each finding too — they can't be serialized,
+      // so a draft is restored with an empty supporting-files list.
+      const serializableFindings = findings.map(({ supportingFiles, ...finding }) => finding);
       sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({
-        formData: fd, findings, activities, auditTeams, responsibleStaffList, auditorFollowUpList,
+        formData: fd, findings: serializableFindings, activities, auditTeams, responsibleStaffList, auditorFollowUpList,
       }));
     } catch { /* ignore (e.g. storage full) */ }
   }, [isEditMode, formData, findings, activities, auditTeams, responsibleStaffList, auditorFollowUpList]);
@@ -369,6 +377,7 @@ const AuditEntry = () => {
       correctiveActions: '',
       deadline: '',
       responsibleStaff: '',
+      supportingFiles: [],
     }]);
   };
 
@@ -552,6 +561,40 @@ const AuditEntry = () => {
             type: 'warning',
             message: 'Recommendation saved, but attachment upload failed',
             subMessage: uploadErr.message || 'You can try uploading the attachment later by editing this recommendation.'
+          });
+        }
+      }
+
+      // Upload supporting files per finding. Each finding's staged array is mapped
+      // to that finding item in state and uploaded against the single saved
+      // recommendation (all findings merge into one record).
+      const findingsWithFiles = findings.filter(
+        (f) => Array.isArray(f.supportingFiles) && f.supportingFiles.length > 0
+      );
+      if (savedRecs.length > 0 && findingsWithFiles.length > 0) {
+        const rejections = [];
+        for (const [index, finding] of findingsWithFiles.entries()) {
+          const findingLabel = (finding.findingTitle || '').trim()
+            ? `Finding ${index + 1}: ${finding.findingTitle.trim()}`
+            : `Finding ${index + 1}`;
+          try {
+            const result = await uploadSupportingFiles(finding.supportingFiles, savedRecs[0].id);
+            const rejected = Array.isArray(result.rejected) ? result.rejected : [];
+            if (rejected.length > 0) {
+              rejections.push(`${findingLabel}: ${rejected.join('; ')}`);
+            }
+          } catch (uploadErr) {
+            console.error('Supporting files upload failed for', findingLabel, uploadErr);
+            rejections.push(`${findingLabel}: ${uploadErr.message || 'upload failed'}`);
+          }
+        }
+        // Clear staged files so a later save does not re-upload the same files.
+        setFindings((prev) => prev.map((f) => ({ ...f, supportingFiles: [] })));
+        if (rejections.length > 0) {
+          showToast({
+            type: 'warning',
+            message: 'Recommendation saved, but some supporting files were rejected',
+            subMessage: rejections.join('; ')
           });
         }
       }
@@ -883,6 +926,20 @@ const AuditEntry = () => {
                       placeholder="Enter responsible staff name(s)"
                     />
                   </div>
+                </div>
+
+                <div className="form-group full-width" style={{ marginTop: '0.75rem' }}>
+                  <label htmlFor={`supportingFiles_${finding.id}`}>Attachments</label>
+                  <SupportingFilesUpload
+                    id={`supportingFiles_${finding.id}`}
+                    files={finding.supportingFiles || []}
+                    onChange={(next) => handleFindingChange(finding.id, 'supportingFiles', next)}
+                    disabled={loading}
+                  />
+                  <span className="field-hint" style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                    Attach any number of supporting documents for this finding (evidence, photos, spreadsheets, emails, …).
+                    Files are scanned for malware on upload — all file types are accepted.
+                  </span>
                 </div>
               </div>
             ))}

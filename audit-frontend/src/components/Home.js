@@ -5,6 +5,24 @@ import NotificationBell from './NotificationBell';
 import { isManagementRole, getDirectorTitle, getUserRole, getUserDepartment, canAccessAdminFeatures, canSubmitDepartmentEvidence, canUploadRecommendations, isAuditor, logout, canRequestMeetings } from '../utils/roleUtils';
 import './Home.css';
 
+const DEPARTMENT_DISPLAY_NAME = 'Internal Audit and Integrity Dept';
+
+const LEGACY_DEPARTMENT_NAMES = [
+  'Internal Audit and Integrity Department',
+  'Internal audit and Integrity Department (IAID)',
+  'Internal Audit & Integrity Department',
+  'Internal Audit Department',
+];
+
+const mapDepartmentName = (name) => {
+  if (!name) return name;
+  const trimmed = String(name).trim();
+  const isLegacy = LEGACY_DEPARTMENT_NAMES.some(
+    (old) => trimmed.toLowerCase() === old.toLowerCase(),
+  );
+  return isLegacy ? DEPARTMENT_DISPLAY_NAME : trimmed;
+};
+
 const Home = () => {
   const navigate = useNavigate();
   const [selectedDepartment, setSelectedDepartment] = useState('');
@@ -88,8 +106,8 @@ const Home = () => {
 
   const getPageSubtitle = () => {
     if (isDirectorUser) return 'Audit Recommendation Validation';
-    if (isDeptStaff) return `Rwanda Revenue Authority${userDepartment ? ` — ${userDepartment}` : ''}`;
-    return 'Rwanda Revenue Authority — Internal Audit and Integrity Department';
+    if (isDeptStaff) return `Rwanda Revenue Authority${userDepartment ? ` — ${mapDepartmentName(userDepartment)}` : ''}`;
+    return `Rwanda Revenue Authority — ${DEPARTMENT_DISPLAY_NAME}`;
   };
 
   const pct = (part, total) => (total > 0 ? Math.round((part / total) * 100) : 0);
@@ -446,8 +464,8 @@ const Home = () => {
                   <div className="h-hero-inner">
                     <p className="h-hero-eyebrow">
                       {isDirectorUser ? 'Director — Internal Audit & Integrity'
-                        : isAuditor(userRole) ? 'Internal Audit Department'
-                        : isDeptStaff ? userDepartment || 'Department Staff'
+                        : isAuditor(userRole) ? DEPARTMENT_DISPLAY_NAME
+                        : isDeptStaff ? mapDepartmentName(userDepartment) || 'Department Staff'
                         : 'Rwanda Revenue Authority — ARTS'}
                     </p>
                     <h1 className="h-hero-title">
@@ -462,7 +480,7 @@ const Home = () => {
                         : isAuditor(userRole)
                         ? 'Create recommendations, validate department responses, and track implementation progress across all RRA departments.'
                         : isDeptStaff
-                        ? `Upload implementation evidence for recommendations assigned to ${userDepartment || 'your department'} and monitor compliance status.`
+                        ? `Upload implementation evidence for recommendations assigned to ${mapDepartmentName(userDepartment) || 'your department'} and monitor compliance status.`
                         : 'Manage users, generate reports, and oversee audit recommendation compliance across all RRA departments.'}
                     </p>
                     <div className="h-hero-btns">
@@ -564,7 +582,7 @@ const Home = () => {
                       <div className="h-feat-body">
                         <h3 className="h-feat-title">{card.label}</h3>
                         <p className="h-feat-sub">{card.sub}</p>
-                        <button className="h-feat-btn" onClick={() => navigate('/reports')} style={{ borderColor: card.color, color: card.color }}>
+                        <button className="h-feat-btn" onClick={() => navigate('/reports')}>
                           View Details →
                         </button>
                       </div>
@@ -609,7 +627,7 @@ const Home = () => {
         </main>
 
         <footer className="home-footer-compact">
-          <p>&copy; 2026 Rwanda Revenue Authority — Internal Audit and Integrity Department</p>
+          <p>&copy; 2026 Rwanda Revenue Authority — {DEPARTMENT_DISPLAY_NAME}</p>
         </footer>
       </div>
     </div>
