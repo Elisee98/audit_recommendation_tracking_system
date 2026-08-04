@@ -47,6 +47,63 @@ function buildOverallFromList(list) {
   return s;
 }
 
+/* Classify a record into a matrix bucket by its reported implementation status
+   (the same dimension the status cards / filters use). */
+function implBucket(rec) {
+  switch (rec.implementationStatus || 'PENDING') {
+    case 'FULLY_IMPLEMENTED':             return 'fullyImplemented';
+    case 'PARTIALLY_IMPLEMENTED':
+    case 'IN_PROGRESS':                   return 'partiallyImplemented';
+    case 'BEYOND_RRA_MANAGEMENT_CONTROL': return 'beyondControl';
+    case 'NOT_APPLICABLE':                return 'notApplicable';
+    default:                              return 'notImplemented';
+  }
+}
+
+function buildOverallFromImpl(list) {
+  const s = { total:0, fullyImplemented:0, partiallyImplemented:0, notImplemented:0, beyondControl:0, notApplicable:0 };
+  list.forEach((rec) => {
+    s.total++;
+    s[implBucket(rec)]++;
+  });
+  return s;
+}
+
+function buildDeptStatsImpl(list) {
+  const byDept = {};
+  list.forEach((rec) => {
+    const dept = rec.responsibleDepartment || 'Unknown';
+    if (!byDept[dept]) byDept[dept] = { total:0, fullyImplemented:0, partiallyImplemented:0, notImplemented:0, beyondControl:0, notApplicable:0 };
+    byDept[dept].total++;
+    byDept[dept][implBucket(rec)]++;
+  });
+  return byDept;
+}
+
+/* Status-card filter predicates (mirror backend DashboardService stats). */
+function matchesActiveFilter(rec, filter) {
+  const implStatus = rec.implementationStatus || 'PENDING';
+  switch (filter) {
+    case 'completed':
+      return implStatus === 'FULLY_IMPLEMENTED';
+    case 'pending':
+      return implStatus === 'PENDING';
+    case 'overdue': {
+      if (implStatus === 'FULLY_IMPLEMENTED') return false;
+      if (!rec.deadline) return false;
+      const due = new Date(rec.deadline);
+      due.setHours(0, 0, 0, 0);
+      if (Number.isNaN(due.getTime())) return false;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      return due < today;
+    }
+    case 'total':
+    default:
+      return true;
+  }
+}
+
 const STATUS_ITEMS = [
   { key: 'fullyImplemented',     label: 'Fully Implemented',    short: 'Fully'   },
   { key: 'partiallyImplemented', label: 'Partially Implemented', short: 'Partial' },
@@ -56,9 +113,17 @@ const STATUS_ITEMS = [
 ];
 
 /* ── Stat Card ── */
-function StatCard({ label, value, sub, color, bg, icon }) {
+function StatCard({ label, value, sub, color, bg, icon, active = false, onClick }) {
   return (
-    <div className="jh-stat-card">
+    <div
+      className="jh-stat-card"
+      onClick={onClick}
+      style={{
+        cursor: onClick ? 'pointer' : undefined,
+        borderColor: active ? color : undefined,
+        boxShadow: active ? `0 0 0 3px ${color}33` : undefined,
+      }}
+    >
       <div className="jh-stat-row">
         <p className="jh-stat-label">{label}</p>
         <div className="jh-stat-icon" style={{ background: bg, color }}>{icon}</div>
@@ -256,6 +321,7 @@ const Dashboard = () => {
   const [allRecs, setAllRecs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [matrixPage, setMatrixPage] = useState(1);
+  const [activeFilter, setActiveFilter] = useState('total');
   const MATRIX_PAGE_SIZE = 5;
 
   const [userEmail] = useState(() => localStorage.getItem('userEmail') || '');
@@ -283,8 +349,18 @@ const Dashboard = () => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const overall  = useMemo(() => buildOverallFromList(allRecs), [allRecs]);
-  const byDept   = useMemo(() => buildDeptStats(allRecs), [allRecs]);
+  const filteredRecs = useMemo(
+    () => (activeFilter === 'total' ? allRecs : allRecs.filter((r) => matchesActiveFilter(r, activeFilter))),
+    [allRecs, activeFilter],
+  );
+  const overall = useMemo(
+    () => (activeFilter === 'total' ? buildOverallFromList(allRecs) : buildOverallFromImpl(filteredRecs)),
+    [activeFilter, allRecs, filteredRecs],
+  );
+  const byDept = useMemo(
+    () => (activeFilter === 'total' ? buildDeptStats(allRecs) : buildDeptStatsImpl(filteredRecs)),
+    [activeFilter, allRecs, filteredRecs],
+  );
   const topDepts = useMemo(
     () => Object.entries(byDept).sort((a, b) => b[1].total - a[1].total).slice(0, 10),
     [byDept],
@@ -345,6 +421,8 @@ const Dashboard = () => {
                   sub={`${completionRate}% completion rate`}
                   color="#2563eb" bg="#eff6ff"
                   icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>}
+                  active={activeFilter === 'total'}
+                  onClick={() => { setActiveFilter('total'); setMatrixPage(1); }}
                 />
                 <StatCard
                   label="Completed"
@@ -352,6 +430,8 @@ const Dashboard = () => {
                   sub={`${dsStats.overdue} overdue items`}
                   color="#10b981" bg="#ecfdf5"
                   icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
+                  active={activeFilter === 'completed'}
+                  onClick={() => { setActiveFilter('completed'); setMatrixPage(1); }}
                 />
                 <StatCard
                   label="Pending Review"
@@ -359,6 +439,8 @@ const Dashboard = () => {
                   sub="Awaiting implementation"
                   color="#f59e0b" bg="#fffbeb"
                   icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>}
+                  active={activeFilter === 'pending'}
+                  onClick={() => { setActiveFilter('pending'); setMatrixPage(1); }}
                 />
                 <StatCard
                   label="Overdue"
@@ -366,6 +448,8 @@ const Dashboard = () => {
                   sub="Past deadline"
                   color="#ef4444" bg="#fef2f2"
                   icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>}
+                  active={activeFilter === 'overdue'}
+                  onClick={() => { setActiveFilter('overdue'); setMatrixPage(1); }}
                 />
               </div>
 
@@ -388,7 +472,7 @@ const Dashboard = () => {
               {/* Status donut */}
               <div className="jh-side-card">
                 <h3 className="jh-side-title">Status Breakdown</h3>
-                <p className="jh-side-sub">Implementation distribution by validation status</p>
+                <p className="jh-side-sub">Implementation distribution by status</p>
                 <StatusDonut overall={overall} />
               </div>
 
@@ -412,7 +496,10 @@ const Dashboard = () => {
                 <div className="jh-chart-head">
                   <div>
                     <h3 className="jh-chart-title">Implementation Status Matrix</h3>
-                    <p className="jh-chart-sub">Detailed breakdown by department</p>
+                    <p className="jh-chart-sub">
+                      Detailed breakdown by department
+                      {activeFilter !== 'total' && <> · Showing {filteredRecs.length} of {allRecs.length} recommendations</>}
+                    </p>
                   </div>
                 </div>
                 <div className="jh-table-scroll">
