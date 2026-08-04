@@ -64,6 +64,10 @@ const AuditorValidation = () => {
   const [userEmail, setUserEmail] = useState('');
   const [userRole, setUserRole] = useState(null);
   const { toasts, showToast, removeToast } = useToast();
+  const [showReassignForm, setShowReassignForm] = useState(false);
+  const [reassignDepartment, setReassignDepartment] = useState('');
+  const [reassignReason, setReassignReason] = useState('');
+  const [reassignRec, setReassignRec] = useState(null);
 
   // Pending queue
   const [valPage, setValPage] = useState(1);
@@ -156,6 +160,7 @@ const AuditorValidation = () => {
         .filter((r) =>
           trackMatch(r) && (
             r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' ||
+            r.workflowStatus === 'AUDITOR_VALIDATED' ||
             (r.workflowStatus === 'RETURNED_TO_AUDITOR' && r.dispatchedAt != null)
           )
         )
@@ -183,6 +188,9 @@ const AuditorValidation = () => {
     setImplStatus(rec.implementationStatus && rec.implementationStatus !== 'PENDING' ? rec.implementationStatus : '');
     setComment('');
     setReturnReason('');
+    setShowReassignForm(false);
+    setReassignDepartment('');
+    setReassignReason('');
     setResponse(null);
     setResponseLoading(true);
     try {
@@ -215,10 +223,10 @@ const AuditorValidation = () => {
       const needsEvidence = NEEDS_MORE_EVIDENCE.has(implStatus);
       showToast({
         type: 'success',
-        message: needsEvidence ? 'Requested more evidence' : 'Approved — sent to director',
+        message: needsEvidence ? 'Returned to department for more evidence' : 'Validation recorded',
         subMessage: needsEvidence
-          ? 'The department can add more evidence and resubmit until fully implemented.'
-          : 'The responsible director will give final validation.',
+          ? 'The evidence was sent back so the department can add more and resubmit — it will be re-validated after resubmission.'
+          : 'Your verdict was recorded. The responsible director will now give the final validation (director wins).',
       });
       setSelected(null);
       fetchRecs();
@@ -295,10 +303,52 @@ const AuditorValidation = () => {
     }
   };
 
+  const handleReassign = async () => {
+    const target = reassignRec || selected;
+    if (!target) return;
+    if (!reassignDepartment) {
+      showToast({ type: 'warning', message: 'Department required', subMessage: 'Please choose a target department for the reassignment.' });
+      return;
+    }
+    if (reassignDepartment === target.responsibleDepartment) {
+      showToast({ type: 'warning', message: 'Same department', subMessage: 'Choose a department different from the current one.' });
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await auditRecommendationService.reassignRecommendation(target.id, reassignDepartment, reassignReason);
+      showToast({ type: 'success', message: 'Reassigned', subMessage: `${target.recommendationNumber} was cloned to ${reassignDepartment}. The new department can now respond.` });
+      setSelected(null);
+      setReassignRec(null);
+      setReassignDepartment('');
+      setReassignReason('');
+      fetchRecs();
+    } catch (e) {
+      showToast({ type: 'error', message: 'Reassignment failed', subMessage: e.message || 'Please try again.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openReassignDialog = (rec) => {
+    setReassignRec(rec);
+    setReassignDepartment('');
+    setReassignReason('');
+  };
+
+  const closeReassignDialog = () => {
+    if (submitting) return;
+    setReassignRec(null);
+    setReassignDepartment('');
+    setReassignReason('');
+  };
+
   const isReturnedByDirector = selected?.workflowStatus === 'RETURNED_TO_AUDITOR' && selected?.dispatchedAt != null;
   const needsEvidence = NEEDS_MORE_EVIDENCE.has(implStatus);
 
   const trackLabel = trackForRole(userRole) === 'QMS' ? 'QMS' : 'Internal Audit';
+
+  const recDepartments = [...new Set([...recs, ...historyRecs].map((r) => r.responsibleDepartment).filter(Boolean))].sort();
 
   if (!userRole) {
     return <div className="director-review-container"><div className="director-loading">Loading...</div></div>;
@@ -380,15 +430,104 @@ const AuditorValidation = () => {
             <EvidenceUpload recommendationId={selected.id} readOnly={true} onUploadSuccess={() => {}} />
           </section>
 
+          {/* Parallel validation: director's verdict + auditor re-validation notice */}
+          {selected.workflowStatus === 'AUDITOR_VALIDATED' && !response?.directorVerdict && (
+            <section style={{ background: 'var(--brand-50)', border: '1px solid var(--color-border)', borderLeft: '4px solid var(--brand-400)', borderRadius: '10px', padding: '1rem 1.25rem', marginBottom: '1.25rem' }}>
+              <strong style={{ color: 'var(--color-heading)', fontSize: '0.95rem' }}>Your verdict has been recorded</strong>
+              <p style={{ margin: '0.3rem 0 0', color: 'var(--color-text-secondary)', fontSize: '0.88rem' }}>
+                This recommendation is in parallel validation: the responsible director has been notified and will give the
+                <strong> final validation</strong> (director's verdict wins). You can update your verdict here until the director decides.
+              </p>
+            </section>
+          )}
+          {response?.directorVerdict && (
+            <section style={{ background: 'var(--success-bg)', border: '1px solid var(--success-border)', borderLeft: '4px solid var(--success)', borderRadius: '10px', padding: '1rem 1.25rem', marginBottom: '1.25rem' }}>
+              <strong style={{ color: 'var(--success-ink)', fontSize: '0.95rem' }}>
+                Director's final verdict: {response.directorVerdict.replace(/_/g, ' ')}
+              </strong>
+              {response.directorComment && (
+                <p style={{ margin: '0.3rem 0 0', color: 'var(--color-text-secondary)', fontSize: '0.88rem' }}>
+                  <strong>Comment:</strong> {response.directorComment}
+                </p>
+              )}
+            </section>
+          )}
+
           {/* ── Action Section ─────────────────────────────────────────────── */}
+          {selected.workflowStatus === 'VALIDATED_BY_DIRECTOR' ? (
+            <section className="director-section status-selection">
+              <h2>Director-Validated Recommendation</h2>
+              <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.5rem' }}>
+                This recommendation has been finally validated by the director. The current department keeps its
+                closed record. If another department also needs to implement this recommendation, you can create
+                a linked copy for them — they will be notified and can respond and submit evidence right away.
+              </p>
+              <button
+                className="btn-secondary"
+                onClick={() => setShowReassignForm((v) => !v)}
+                disabled={submitting}
+              >
+                {showReassignForm ? 'Cancel Reassignment' : '↗ Reassign to Another Department'}
+              </button>
+
+              {showReassignForm && (
+                <div style={{ padding: '1.25rem', background: 'color-mix(in srgb, var(--info) 8%, var(--color-surface))', borderRadius: '10px', border: '2px solid var(--info)', marginTop: '1rem' }}>
+                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+                    Target Department <span style={{ color: 'var(--danger)' }}>*</span>
+                  </label>
+                  <select
+                    value={reassignDepartment}
+                    onChange={(e) => setReassignDepartment(e.target.value)}
+                    style={{
+                      width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px',
+                      border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
+                      color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box',
+                    }}
+                  >
+                    <option value="">— Select department —</option>
+                    {recDepartments
+                      .filter((d) => d !== selected.responsibleDepartment)
+                      .map((d) => (
+                        <option key={d} value={d}>{d}</option>
+                      ))}
+                  </select>
+
+                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', marginTop: '1rem', color: 'var(--color-text)' }}>
+                    Reason (optional)
+                  </label>
+                  <textarea
+                    value={reassignReason}
+                    onChange={(e) => setReassignReason(e.target.value)}
+                    rows={3}
+                    placeholder="Explain why this recommendation is being reassigned..."
+                    style={{
+                      width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px',
+                      border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
+                      color: 'var(--color-text)', background: 'var(--color-surface)', resize: 'vertical',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+
+                  <button
+                    className="btn-submit"
+                    onClick={handleReassign}
+                    disabled={submitting || !reassignDepartment}
+                    style={{ marginTop: '1rem' }}
+                  >
+                    {submitting ? 'Reassigning...' : 'Confirm Reassignment'}
+                  </button>
+                </div>
+              )}
+            </section>
+          ) : (
           <section className="director-section status-selection">
-            <h2>{isReturnedByDirector ? 'Re-validate — Returned by Director' : 'Your Validation (1st level)'}</h2>
+            <h2>{isReturnedByDirector ? 'Re-validate — Returned by Director' : 'Your Validation'}</h2>
             <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.5rem' }}>
               {isReturnedByDirector
                 ? 'Re-assess the implementation status. Use "Re-submit to Director" to approve or "Return to Department" to send it back.'
                 : needsEvidence
-                  ? 'The department can add more evidence and resubmit until the recommendation is fully implemented. Use "Request More Evidence" to send it back with the reason below.'
-                  : 'Assess the implementation based on the response and evidence. Approve to send to the director, or return to department with a clear reason.'}
+                  ? 'Record your verdict. The department can add more evidence and resubmit until the recommendation is fully implemented, and the director gives the final validation.'
+                  : 'Record your verdict based on the response and evidence. The responsible director will give the final validation (director wins).'}
             </p>
 
             {/* Implementation status */}
@@ -411,7 +550,7 @@ const AuditorValidation = () => {
             {/* ── Approve block ── */}
             <div style={{ marginTop: '1.5rem', padding: '1.25rem', borderRadius: 10, border: '1.5px solid var(--color-border)', background: 'var(--color-surface)' }}>
               <div style={{ fontSize: '0.8rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)', marginBottom: '0.75rem' }}>
-                {isReturnedByDirector ? 'Re-submit to Director' : needsEvidence ? 'Request More Evidence' : 'Approve & Send to Director'}
+                {isReturnedByDirector ? 'Re-submit to Director' : 'Record Your Validation'}
               </div>
               <div className="comment-field">
                 <label htmlFor="auditorComment">
@@ -423,7 +562,7 @@ const AuditorValidation = () => {
                   onChange={(e) => setComment(e.target.value)}
                   className="comment-textarea"
                   rows="3"
-                  placeholder={isReturnedByDirector ? 'Explain your updated assessment for the director…' : needsEvidence ? 'Explain what further evidence the department must provide…' : 'Summarise your assessment for the director…'}
+                  placeholder={isReturnedByDirector ? 'Explain your updated assessment for the director…' : needsEvidence ? 'Explain what further evidence the department must provide…' : 'Summarise your assessment. The director will see this before giving the final validation…'}
                 />
               </div>
               {isReturnedByDirector ? (
@@ -442,7 +581,7 @@ const AuditorValidation = () => {
                   disabled={submitting || !implStatus || !comment.trim() || !response}
                   style={{ marginTop: '0.5rem' }}
                 >
-                  {submitting ? 'Submitting…' : needsEvidence ? 'Request More Evidence' : 'Approve & Send to Director'}
+                  {submitting ? 'Submitting…' : needsEvidence ? 'Record Verdict & Request More Evidence' : 'Record Validation'}
                 </button>
               )}
             </div>
@@ -477,6 +616,7 @@ const AuditorValidation = () => {
               </button>
             </div>
           </section>
+          )}
         </main>
       </div>
     );
@@ -601,7 +741,8 @@ const AuditorValidation = () => {
                     sortDir={histSortDir}
                     onSort={handleHistSort}
                     SortIcon={SortIcon}
-                    onReview={null}
+                    onReview={openRec}
+                    onReassign={openReassignDialog}
                     showStatus={true}
                   />
                 )}
@@ -611,12 +752,95 @@ const AuditorValidation = () => {
         )}
       </main>
     </div>
+
+    {reassignRec && (
+      <div
+        style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}
+        onClick={closeReassignDialog}
+      >
+        <div
+          style={{ background: 'var(--color-surface)', borderRadius: '16px', maxWidth: 520, width: '100%', padding: '1.75rem', boxShadow: '0 20px 50px rgba(0,0,0,0.25)' }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
+            <div>
+              <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--color-heading)' }}>Reassign to Another Department</h3>
+              <p style={{ margin: '0.35rem 0 0', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
+                {reassignRec.recommendationNumber} · {reassignRec.findingTitle}
+              </p>
+            </div>
+            <button onClick={closeReassignDialog} disabled={submitting} style={{ border: 'none', background: 'transparent', color: 'var(--color-text-muted)', fontSize: '1.3rem', cursor: 'pointer', lineHeight: 1 }}>×</button>
+          </div>
+
+          <div style={{ background: 'var(--color-surface-alt)', borderRadius: '10px', padding: '0.9rem 1rem', marginBottom: '1.25rem', border: '1px solid var(--color-border)' }}>
+            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
+              This sends a <strong>linked copy</strong> of the recommendation to another department so they can implement
+              it and submit evidence. Your current record stays unchanged. The new department gets a notification and can
+              act immediately.
+            </p>
+          </div>
+
+          <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+            Target department <span style={{ color: 'var(--danger)' }}>*</span>
+          </label>
+          <select
+            value={reassignDepartment}
+            onChange={(e) => setReassignDepartment(e.target.value)}
+            style={{
+              width: '100%', padding: '0.65rem 0.85rem', borderRadius: '8px',
+              border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
+              color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box', marginBottom: '1.25rem',
+            }}
+          >
+            <option value="">— Choose a department —</option>
+            {recDepartments
+              .filter((d) => d !== reassignRec.responsibleDepartment)
+              .map((d) => (
+                <option key={d} value={d}>{d}</option>
+              ))}
+          </select>
+
+          <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+            Reason (optional)
+          </label>
+          <textarea
+            value={reassignReason}
+            onChange={(e) => setReassignReason(e.target.value)}
+            rows={3}
+            placeholder="e.g. This finding also applies to your department — please take action."
+            style={{
+              width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px',
+              border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
+              color: 'var(--color-text)', background: 'var(--color-surface)', resize: 'vertical',
+              boxSizing: 'border-box',
+            }}
+          />
+
+          <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '1.5rem' }}>
+            <button
+              onClick={closeReassignDialog}
+              disabled={submitting}
+              className="btn-secondary"
+            >
+              Cancel
+            </button>
+            <button
+              className="btn-submit"
+              onClick={handleReassign}
+              disabled={submitting || !reassignDepartment}
+            >
+              {submitting ? 'Reassigning...' : 'Reassign'}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
     </Navbar>
   );
 };
 
 // Shared table used for both pending queue and history
-const QueueTable = ({ rows, page, pageSize, setPage, sortField, sortDir, onSort, SortIcon, onReview, showStatus }) => {
+const QueueTable = ({ rows, page, pageSize, setPage, sortField, sortDir, onSort, SortIcon, onReview, onReassign, showStatus }) => {
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
 
@@ -695,9 +919,12 @@ const QueueTable = ({ rows, page, pageSize, setPage, sortField, sortDir, onSort,
                         </span>
                       )}
                       {onReview ? (
-                        <button className="btn-review" onClick={() => onReview(rec)}>Review &amp; Validate</button>
+                        <button className="btn-review" onClick={() => onReview(rec)}>{showStatus ? 'View' : 'Review &amp; Validate'}</button>
                       ) : (
                         <button className="btn-review" style={{ background: 'var(--color-surface-alt)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} onClick={() => {}}>View</button>
+                      )}
+                      {onReassign && rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && (
+                        <button className="btn-review" onClick={() => onReassign(rec)} style={{ background: 'var(--info)', color: '#fff', borderColor: 'var(--info)' }} title="Send a linked copy to another department">Reassign</button>
                       )}
                     </div>
                   </td>

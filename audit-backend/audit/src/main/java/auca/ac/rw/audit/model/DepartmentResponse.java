@@ -35,6 +35,33 @@ public class DepartmentResponse {
     @Column(name = "comment", columnDefinition = "TEXT")
     private String comment;
 
+    // Parallel validation (auditor + director validate independently; director wins).
+    @Enumerated(EnumType.STRING)
+    @Column(name = "auditor_verdict")
+    private AuditRecommendation.ImplementationStatus auditorVerdict;
+
+    @Column(name = "auditor_comment", columnDefinition = "TEXT")
+    private String auditorComment;
+
+    @Column(name = "auditor_validated_by")
+    private String auditorValidatedBy;
+
+    @Column(name = "auditor_validated_at")
+    private LocalDateTime auditorValidatedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "director_verdict")
+    private AuditRecommendation.ValidationStatus directorVerdict;
+
+    @Column(name = "director_comment", columnDefinition = "TEXT")
+    private String directorComment;
+
+    @Column(name = "director_validated_by")
+    private String directorValidatedBy;
+
+    @Column(name = "director_validated_at")
+    private LocalDateTime directorValidatedAt;
+
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "submitted_by_user_id")
     private User submittedBy;

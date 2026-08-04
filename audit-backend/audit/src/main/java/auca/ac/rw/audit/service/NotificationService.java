@@ -144,6 +144,11 @@ public class NotificationService {
 
     @Transactional
     public void notifyRecommendationValidated(AuditRecommendation recommendation) {
+        notifyRecommendationValidated(recommendation, null);
+    }
+
+    @Transactional
+    public void notifyRecommendationValidated(AuditRecommendation recommendation, String actingUserEmail) {
         String validationStatusLabel = recommendation.getValidationStatus() != null
             ? recommendation.getValidationStatus().toString().replace("_", " ") : "Unknown";
 
@@ -175,10 +180,10 @@ public class NotificationService {
         }
 
         // 2. Notify ALL registered users in the responsible department
-        notifyDepartmentUsers(recommendation, title, message, NotificationType.RECOMMENDATION_VALIDATED);
+        notifyDepartmentUsers(recommendation, title, message, NotificationType.RECOMMENDATION_VALIDATED, actingUserEmail);
 
-        // 3. Notify management
-        notifyManagement(title, message, NotificationType.RECOMMENDATION_VALIDATED, recommendation);
+        // 3. Notify management (excluding the director who performed the validation)
+        notifyManagement(title, message, NotificationType.RECOMMENDATION_VALIDATED, recommendation, actingUserEmail);
     }
 
     /**
@@ -401,6 +406,15 @@ public class NotificationService {
             String title,
             String message,
             NotificationType type) {
+        notifyDepartmentUsers(recommendation, title, message, type, null);
+    }
+
+    private void notifyDepartmentUsers(
+            AuditRecommendation recommendation,
+            String title,
+            String message,
+            NotificationType type,
+            String excludeEmail) {
 
         String dept = recommendation.getResponsibleDepartment();
         if (dept == null || dept.isBlank()) return;
@@ -411,6 +425,7 @@ public class NotificationService {
         List<User> deptUsers = userRepository.findByDepartment(dept);
         for (User user : deptUsers) {
             if (user.getEmail() != null && user.getEmail().equals(uploaderEmail)) continue;
+            if (excludeEmail != null && user.getEmail() != null && user.getEmail().equals(excludeEmail)) continue;
             if (user.getRole() == Role.DIRECTOR_IA
                     || user.getRole() == Role.TEAM_LEADER_QMS
                     || user.getRole() == Role.INTERNAL_AUDITOR
@@ -425,6 +440,10 @@ public class NotificationService {
     }
 
     private void notifyManagement(String title, String message, NotificationType type, AuditRecommendation recommendation) {
+        notifyManagement(title, message, type, recommendation, null);
+    }
+
+    private void notifyManagement(String title, String message, NotificationType type, AuditRecommendation recommendation, String excludeEmail) {
         String uploaderEmail = (recommendation.getUploadedBy() != null)
             ? recommendation.getUploadedBy().getEmail() : null;
 
@@ -437,6 +456,7 @@ public class NotificationService {
             for (User user : usersWithRole) {
                 if (user.getEmail() == null) continue;
                 if (user.getEmail().equals(uploaderEmail)) continue;
+                if (excludeEmail != null && user.getEmail().equals(excludeEmail)) continue;
                 createAndSendNotification(
                     user.getEmail(),
                     user.getUserId() != null ? user.getUserId() : user.getEmail(),
@@ -500,6 +520,65 @@ public class NotificationService {
                     recommendation.getUploadedBy().getUserId() != null ? recommendation.getUploadedBy().getUserId() : recommendation.getUploadedBy().getEmail(),
                     "Internal Auditor", title, message, NotificationType.RECOMMENDATION_SUBMITTED, recommendation
             );
+        }
+    }
+
+    /** Director is notified directly on department submission — parallel validation (director wins). */
+    @Transactional
+    public void notifyDirectorOfSubmission(AuditRecommendation recommendation) {
+        String title = "Department Response Submitted - Director Validation Required";
+        String message = String.format(
+            "A department has submitted their response and it now awaits YOUR final validation:\n\n" +
+            "Recommendation Number: %s\n" +
+            "Finding Title: %s\n" +
+            "Department: %s\n\n" +
+            "Please review and provide the final validation (your verdict is final).",
+            recommendation.getRecommendationNumber(),
+            recommendation.getFindingTitle(),
+            recommendation.getResponsibleDepartment() != null ? recommendation.getResponsibleDepartment() : "Not specified"
+        );
+        List<Role> directorRoles = Arrays.asList(directorRoleFor(recommendation));
+        for (Role role : directorRoles) {
+            for (User director : userRepository.findByRole(role)) {
+                if (director.getEmail() != null) {
+                    createAndSendNotification(
+                        director.getEmail(),
+                        director.getUserId() != null ? director.getUserId() : director.getEmail(),
+                        role.name(),
+                        title, message, NotificationType.RECOMMENDATION_SUBMITTED, recommendation
+                    );
+                }
+            }
+        }
+    }
+
+    /** Director is notified once the auditor has validated — final call still on the director. */
+    @Transactional
+    public void notifyDirectorOfAuditorValidation(AuditRecommendation recommendation) {
+        String title = "Auditor Validated - Director Final Validation Required";
+        String message = String.format(
+            "The auditor has validated a department response for your recommendation.\n" +
+            "Your final validation is still required (director's verdict is final):\n\n" +
+            "Recommendation Number: %s\n" +
+            "Finding Title: %s\n" +
+            "Department: %s\n\n" +
+            "Please review the auditor's verdict and give the final validation in ARTS.",
+            recommendation.getRecommendationNumber(),
+            recommendation.getFindingTitle(),
+            recommendation.getResponsibleDepartment() != null ? recommendation.getResponsibleDepartment() : "Not specified"
+        );
+        List<Role> directorRoles = Arrays.asList(directorRoleFor(recommendation));
+        for (Role role : directorRoles) {
+            for (User director : userRepository.findByRole(role)) {
+                if (director.getEmail() != null) {
+                    createAndSendNotification(
+                        director.getEmail(),
+                        director.getUserId() != null ? director.getUserId() : director.getEmail(),
+                        role.name(),
+                        title, message, NotificationType.RECOMMENDATION_VALIDATED, recommendation
+                    );
+                }
+            }
         }
     }
 

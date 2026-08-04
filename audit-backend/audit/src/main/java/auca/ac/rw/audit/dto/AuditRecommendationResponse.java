@@ -17,6 +17,7 @@ import java.util.List;
 public class AuditRecommendationResponse {
     private Long id;
     private String recommendationNumber;
+    private Long parentRecommendationId;
     
     // Basic Information
     private String auditTeam;
