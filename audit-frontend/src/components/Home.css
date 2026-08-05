@@ -144,6 +144,191 @@
   line-height: 1;
 }
 
+/* ── Reports: transparent button + light card sub-menu ── */
+.nav-reports {
+  position: relative;
+}
+
+/* Parent button */
+.nav-reports-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.6rem 1rem;
+  border: none;
+  border-radius: 10px;
+  background: transparent;         /* blend with the dark sidebar container */
+  color: #ffffff;                  /* bright white header text + icons */
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.2s ease;
+}
+.nav-reports-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.nav-reports-btn-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.nav-reports-btn-label {
+  flex: 1;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.nav-reports-caret {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  transition: transform 0.2s ease;
+}
+.nav-reports-caret.open {
+  transform: rotate(180deg);
+}
+
+/* Sub-menu — borderless white flat card panel */
+.nav-reports-card {
+  margin-top: 6px;
+  border-radius: 0;                /* completely square edges */
+  background: #ffffff;             /* white card */
+  box-shadow: 0 6px 18px rgba(3, 10, 24, 0.28);
+  overflow: hidden;
+}
+
+/* Each row */
+.nav-reports-row {
+  position: relative;              /* anchor for the active left indicator line */
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.6rem 0.75rem;
+  border: none;
+  background: transparent;
+  color: #334155;                  /* slate-700 — high-contrast text on white */
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  border-bottom: 1px solid #e2e8f0; /* slate-200 divider between rows */
+  transition: all 0.2s ease-in-out;
+}
+.nav-reports-row:last-child {
+  border-bottom: none;
+}
+.nav-reports-row:hover {
+  background: #f1f5f9;             /* slate-100 hover tint */
+  color: #0f172a;
+}
+
+/* Active row — deep slate navy fill (matches dark nav), white text/icon + chevron */
+.nav-reports-row.active,
+.nav-reports-row.active:hover {
+  background: #1e293b;             /* slate-800 — deep slate navy */
+  color: #ffffff;
+}
+.nav-reports-row.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 18px;
+  border-radius: 0 3px 3px 0;
+  background: rgba(255, 255, 255, 0.8);
+}
+
+.nav-reports-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.nav-reports-row-label {
+  flex: 1;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.nav-reports-chevron {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+/* ── Monitoring sub-menu chevron ── */
+.nav-chevron {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  opacity: 0.7;
+  transition: transform 0.2s ease;
+}
+
+/* ── Collapsible sub-menu (Monitoring dropdown) ── */
+.nav-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 4px;
+  padding-left: 0.75rem;
+}
+
+.nav-sub-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.9rem;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.74);
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  text-align: left;
+  border-radius: 8px;
+  width: 100%;
+}
+
+.nav-sub-item::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.nav-sub-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+.nav-sub-item.active {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.nav-sub-item.active::before {
+  background: #6ea8fe;
+  opacity: 1;
+}
+
 .nav-divider {
   height: 1px;
   background: rgba(255,255,255,0.08);

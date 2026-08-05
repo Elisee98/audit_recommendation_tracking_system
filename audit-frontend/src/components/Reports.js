@@ -4,7 +4,8 @@ import { auditRecommendationService, reportExportService } from '../services/api
 import NotificationBell from './NotificationBell';
 import RecommendationSearch from './RecommendationSearch';
 import DepartmentResponseModal from './DepartmentResponseModal';
-import { isSystemAdministrator, getUserRole, getUserDepartment, canUploadRecommendations, canSubmitDepartmentEvidence, canAccessAdminFeatures, isCommissionerGeneral, trackForRole, logout, isRecommendationDispatched } from '../utils/roleUtils';
+import ReassignModal from './ReassignModal';
+import { isSystemAdministrator, getUserRole, getUserDepartment, canUploadRecommendations, canSubmitDepartmentEvidence, canAccessAdminFeatures, isCommissionerGeneral, trackForRole, logout, isRecommendationDispatched, isAuditor, isManagementRole } from '../utils/roleUtils';
 import Toast, { useToast } from './Toast';
 import { statusColor } from '../styles/statusTokens';
 import Navbar from './Navbar';
@@ -143,6 +144,7 @@ const Reports = () => {
   const [highlightedId, setHighlightedId] = useState(null);
   const highlightedRowRef = useRef(null);
   const [responseRecId, setResponseRecId] = useState(null); // ID for the response modal
+  const [reassignRec, setReassignRec] = useState(null); // recommendation for the reassign modal
   const [exporting, setExporting] = useState(null);
   const { toasts, showToast, removeToast } = useToast();
   const [listPage, setListPage] = useState(1);
@@ -807,14 +809,24 @@ const Reports = () => {
                                     : 'Submit evidence'}
                                 </button>
                               )}
-                              {/* Edit — only for auditors (both tracks) */}
-                              {(userRole === 'INTERNAL_AUDITOR' || userRole === 'QMS_AUDITOR') && (
+                              {/* Edit — only for auditors (both tracks), until the rec is fully implemented */}
+                              {isAuditor(userRole) && rec.implementationStatus !== 'FULLY_IMPLEMENTED' && (
                                 <button
                                   className="btn-edit-rec"
                                   onClick={() => navigate(`/audit-entry/${rec.id}`)}
                                   title="Edit this recommendation"
                                 >
                                   Edit
+                                </button>
+                              )}
+                              {/* Reassign — auditors & directors, only on finally validated recommendations */}
+                              {(isAuditor(userRole) || isManagementRole(userRole)) && rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && (
+                                <button
+                                  className="btn-reassign-rec"
+                                  onClick={() => setReassignRec(rec)}
+                                  title="Send a linked copy of this recommendation to another department"
+                                >
+                                  Reassign
                                 </button>
                               )}
                             </td>
@@ -870,6 +882,14 @@ const Reports = () => {
             showToast={showToast}
           />
         )}
+        {/* Reassign Modal */}
+        <ReassignModal
+          rec={reassignRec}
+          departments={departments}
+          showToast={showToast}
+          onClose={() => setReassignRec(null)}
+          onReassigned={() => fetchRecommendations()}
+        />
         <Toast toasts={toasts} remove={removeToast} />
     </Navbar>
   );
