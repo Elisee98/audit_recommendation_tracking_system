@@ -10,6 +10,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Table(name = "audit_recommendations")
@@ -139,6 +140,11 @@ public class AuditRecommendation {
     @Column(name = "status", nullable = false)
     private String status;
 
+    // Reassignment: set when this recommendation was cloned from a director-validated
+    // recommendation and reassigned to another department (linked instance).
+    @Column(name = "parent_recommendation_id")
+    private Long parentRecommendationId;
+
     // Relationships
     @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "responsible_department_id")
@@ -213,7 +219,7 @@ public class AuditRecommendation {
     }
 
     private String generateRecommendationNumber() {
-        return "AR-" + System.currentTimeMillis();
+        return "AR-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
 
     public enum RecommendationType {
@@ -271,6 +277,8 @@ public class AuditRecommendation {
         RETURNED_TO_FOCAL_PERSON,
         SUBMITTED_FOR_VALIDATION,
         RETURNED_BY_AUDITOR,
+        RETURNED_BY_DIRECTOR,
+        AUDITOR_VALIDATED,
         PROPOSED_TO_DIRECTOR,
         RETURNED_TO_AUDITOR,
         VALIDATED_BY_DIRECTOR

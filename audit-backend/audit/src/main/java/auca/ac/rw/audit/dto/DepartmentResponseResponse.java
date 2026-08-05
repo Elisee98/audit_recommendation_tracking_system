@@ -24,4 +24,12 @@ public class DepartmentResponseResponse {
     private String status;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    private String auditorVerdict;
+    private String auditorComment;
+    private String auditorValidatedBy;
+    private LocalDateTime auditorValidatedAt;
+    private String directorVerdict;
+    private String directorComment;
+    private String directorValidatedBy;
+    private LocalDateTime directorValidatedAt;
 }

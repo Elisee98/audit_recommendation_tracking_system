@@ -6,6 +6,7 @@ import auca.ac.rw.audit.dto.BulkAuditRecommendationRequest;
 import auca.ac.rw.audit.dto.BulkAuditRecommendationResponse;
 import auca.ac.rw.audit.dto.ChangeLogResponse;
 import auca.ac.rw.audit.dto.DeadlineUpdateRequest;
+import auca.ac.rw.audit.dto.ReassignRecommendationRequest;
 import auca.ac.rw.audit.dto.WorkflowUpdateRequest;
 import auca.ac.rw.audit.service.AuditRecommendationService;
 import jakarta.validation.Valid;
@@ -117,6 +118,20 @@ public class AuditRecommendationController {
             @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
         try {
             AuditRecommendationResponse response = auditRecommendationService.dispatchToDepartment(id, userEmail);
+            return ResponseEntity.ok(response);
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(new ErrorResponse(e.getMessage()));
+        }
+    }
+
+    @PostMapping("/{id}/reassign")
+    public ResponseEntity<?> reassignRecommendation(
+            @PathVariable Long id,
+            @RequestBody ReassignRecommendationRequest request,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        try {
+            AuditRecommendationResponse response = auditRecommendationService.reassignRecommendation(id, request, userEmail);
             return ResponseEntity.ok(response);
         } catch (RuntimeException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST)

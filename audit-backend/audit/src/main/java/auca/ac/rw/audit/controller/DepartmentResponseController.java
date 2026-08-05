@@ -60,6 +60,35 @@ public class DepartmentResponseController {
         }
     }
 
+    @PostMapping("/{responseId}/validate-by-director")
+    public ResponseEntity<?> validateByDirector(
+            @PathVariable Long responseId,
+            @RequestParam String validationStatus,
+            @RequestParam(required = false) String comment,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        try {
+            DepartmentResponseResponse response = responseService.validateByDirector(responseId, validationStatus, comment, userEmail);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(new ErrorResponse(e.getMessage()));
+        }
+    }
+
+    @PostMapping("/{responseId}/return-by-director")
+    public ResponseEntity<?> returnByDirector(
+            @PathVariable Long responseId,
+            @RequestParam(required = false) String comment,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        try {
+            DepartmentResponseResponse response = responseService.returnByDirector(responseId, comment, userEmail);
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(new ErrorResponse(e.getMessage()));
+        }
+    }
+
     @GetMapping("/recommendation/{recommendationId}")
     public ResponseEntity<?> getResponseByRecommendationId(
             @PathVariable Long recommendationId,

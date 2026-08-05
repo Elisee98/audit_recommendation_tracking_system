@@ -25,14 +25,18 @@ public class ReminderController {
     }
     
     @GetMapping("/recommendation/{recommendationId}")
-    public ResponseEntity<List<Reminder>> getRemindersByRecommendationId(@PathVariable Long recommendationId) {
-        List<Reminder> reminders = reminderService.getRemindersByRecommendationId(recommendationId);
+    public ResponseEntity<List<Reminder>> getRemindersByRecommendationId(
+            @PathVariable Long recommendationId,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        List<Reminder> reminders = reminderService.getRemindersByRecommendationId(recommendationId, userEmail);
         return ResponseEntity.ok(reminders);
     }
     
     @GetMapping("/recipient/{recipientEmail}")
-    public ResponseEntity<List<Reminder>> getRemindersByRecipient(@PathVariable String recipientEmail) {
-        List<Reminder> reminders = reminderService.getRemindersByRecipient(recipientEmail);
+    public ResponseEntity<List<Reminder>> getRemindersByRecipient(
+            @PathVariable String recipientEmail,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        List<Reminder> reminders = reminderService.getRemindersByRecipient(recipientEmail, userEmail);
         return ResponseEntity.ok(reminders);
     }
 }

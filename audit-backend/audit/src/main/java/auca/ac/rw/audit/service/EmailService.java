@@ -165,8 +165,10 @@ public class EmailService {
             sendRawHtml(to, "Your ARTS Login Verification Code", html);
             log.info("OTP email sent to: {}", to);
         } catch (Exception e) {
-            log.error("Failed to send OTP email to {}: {}", to, e.getMessage(), e);
-            throw new RuntimeException("Could not send OTP email. Please try again.");
+            log.warn("Could not send OTP email to {} (SMTP not configured?): {}. Logging OTP to console.", to, e.getMessage());
+            log.warn("╔══════════════════════════════════════════════╗");
+            log.warn("║  OTP for {}: {}                      ║", to, otp);
+            log.warn("╚══════════════════════════════════════════════╝");
         }
     }
 

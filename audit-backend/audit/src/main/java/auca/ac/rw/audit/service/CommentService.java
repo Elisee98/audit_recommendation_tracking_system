@@ -50,7 +50,18 @@ public class CommentService {
     }
     
     @Transactional(readOnly = true)
-    public List<CommentResponse> getCommentsByRecommendationId(Long recommendationId) {
+    public List<CommentResponse> getCommentsByRecommendationId(Long recommendationId, String userEmail) {
+        // Get user and validate permissions
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        AuditRecommendation recommendation = auditRecommendationRepository.findById(recommendationId)
+                .orElseThrow(() -> new RuntimeException("Recommendation not found"));
+
+        if (!PermissionUtil.canViewRecommendation(user, recommendation)) {
+            throw new RuntimeException("You do not have permission to view comments on this recommendation");
+        }
+
         return commentRepository.findByAuditRecommendationIdOrderByCreatedAtDesc(recommendationId)
                 .stream()
                 .map(this::mapToResponse)

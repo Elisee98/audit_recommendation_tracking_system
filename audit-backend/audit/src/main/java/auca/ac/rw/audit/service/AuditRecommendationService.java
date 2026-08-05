@@ -6,6 +6,7 @@ import auca.ac.rw.audit.dto.BulkAuditRecommendationRequest;
 import auca.ac.rw.audit.dto.BulkAuditRecommendationResponse;
 import auca.ac.rw.audit.dto.ChangeLogResponse;
 import auca.ac.rw.audit.dto.DeadlineUpdateRequest;
+import auca.ac.rw.audit.dto.ReassignRecommendationRequest;
 import auca.ac.rw.audit.dto.WorkflowUpdateRequest;
 import auca.ac.rw.audit.model.AdministrativeChangeLog;
 import auca.ac.rw.audit.model.AuditRecommendation;
@@ -168,8 +169,8 @@ public class AuditRecommendationService {
         if (PermissionUtil.canUploadOrEditRecommendations(user) || PermissionUtil.isCommissionerGeneral(user)) {
             recommendations = auditRecommendationRepository.findAll();
         } else {
-            // Departmental staff only see their department's recommendations
-            recommendations = auditRecommendationRepository.findByResponsibleDepartment(user.getDepartment());
+            // Departmental staff only see their department's recommendations AFTER the director dispatches them.
+            recommendations = auditRecommendationRepository.findByResponsibleDepartmentAndDispatchedAtIsNotNull(user.getDepartment());
         }
         
         return recommendations.stream()
@@ -182,11 +183,7 @@ public class AuditRecommendationService {
                     if (role == Role.TEAM_LEADER_QMS || role == Role.QMS_AUDITOR) {
                         return PermissionUtil.isQmsRecommendation(rec);
                     }
-                    // Auditees (departmental staff) only see dispatched recommendations;
-                    // everyone else in scope sees all records.
-                    if (PermissionUtil.isAuditee(user)) {
-                        return PermissionUtil.isDispatched(rec);
-                    }
+                    // Department staff see all recommendations for their department (no workflow-status filter).
                     return true; // DEPARTMENTAL_STAFF / COMMISSIONER / ADMIN: see all records in their scope
                 })
                 .map(this::mapToResponse)
@@ -330,6 +327,121 @@ public class AuditRecommendationService {
         return mapToResponse(recommendation);
     }
 
+    /**
+     * Reassign a director-validated recommendation to a different department.
+     * The original record is left untouched (the old department keeps its closed
+     * history); a linked clone is created for the target department, dispatched
+     * immediately so the new department can respond and submit evidence.
+     * Only the responsible auditor or director for the recommendation's track may do this.
+     */
+    @Transactional
+    public AuditRecommendationResponse reassignRecommendation(Long id, ReassignRecommendationRequest request, String userEmail) {
+        AuditRecommendation original = auditRecommendationRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Recommendation not found with id: " + id));
+
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        if (!PermissionUtil.isAuditorForRec(user, original) && !PermissionUtil.isDirectorForRec(user, original)) {
+            throw new RuntimeException("Only the responsible auditor or director can reassign this recommendation.");
+        }
+        if (original.getWorkflowStatus() != AuditRecommendation.WorkflowStatus.VALIDATED_BY_DIRECTOR) {
+            throw new RuntimeException("Only director-validated recommendations can be reassigned to another department.");
+        }
+
+        String targetDepartment = request.getTargetDepartment();
+        if (targetDepartment == null || targetDepartment.trim().isEmpty()) {
+            throw new RuntimeException("A target department is required for reassignment.");
+        }
+        targetDepartment = targetDepartment.trim();
+        if (original.getResponsibleDepartment() != null
+                && targetDepartment.equalsIgnoreCase(original.getResponsibleDepartment())) {
+            throw new RuntimeException("The recommendation is already assigned to the selected department.");
+        }
+
+        Department targetDept = getOrCreateDepartment(targetDepartment);
+
+        AuditRecommendation clone = new AuditRecommendation();
+        clone.setParentRecommendationId(original.getId());
+        clone.setRecommendationNumber(nextReassignmentNumber(original.getRecommendationNumber()));
+        clone.setAuditTeam(original.getAuditTeam());
+        clone.setAuditType(original.getAuditType());
+        clone.setAuditEngagementTitle(original.getAuditEngagementTitle());
+        clone.setReportTitle(original.getReportTitle());
+        clone.setReportScope(original.getReportScope());
+        clone.setFindingTitle(original.getFindingTitle());
+        clone.setFindingDescription(original.getFindingDescription());
+        clone.setDescription(original.getDescription());
+        clone.setRecommendation(original.getRecommendation());
+        clone.setRecommendationDetail(original.getRecommendationDetail());
+        clone.setRecommendationType(original.getRecommendationType());
+        clone.setCategory(original.getCategory());
+        clone.setCorrectiveActions(original.getCorrectiveActions());
+        clone.setImplementationTimeline(original.getImplementationTimeline());
+        clone.setDeadline(original.getDeadline());
+        clone.setInitialDeadline(original.getInitialDeadline());
+        clone.setResponsibleDepartment(targetDepartment);
+        clone.setResponsibleDepartmentEntity(targetDept);
+        clone.setResponsibleDivision(original.getResponsibleDivision());
+        clone.setResponsibleUnit(original.getResponsibleUnit());
+        clone.setResponsibleStaff(original.getResponsibleStaff());
+        clone.setAuditorFollowUp(original.getAuditorFollowUp());
+        clone.setValidationAuditor(original.getValidationAuditor());
+        clone.setActivities(original.getActivities() != null
+                ? new ArrayList<>(original.getActivities()) : new ArrayList<>());
+        clone.setUploadedBy(original.getUploadedBy());
+        clone.setUploadedAt(original.getUploadedAt());
+
+        // Fresh workflow for the target department.
+        clone.setWorkflowStatus(AuditRecommendation.WorkflowStatus.ASSIGNED_TO_FOCAL_PERSON);
+        clone.setImplementationStatus(AuditRecommendation.ImplementationStatus.PENDING);
+        clone.setDispatchedAt(LocalDateTime.now());
+        clone.setStatus("OPEN");
+        clone.setValidationStatus(null);
+        clone.setValidatedBy(null);
+        clone.setValidatedAt(null);
+        clone.setSubmittedAt(null);
+        clone.setActualImplementationDate(null);
+        clone.setImplementationStatusJustification(null);
+        clone.setDirectorComment(null);
+        clone.setAuditorReturnComment(null);
+
+        clone = auditRecommendationRepository.save(clone);
+
+        String reason = request.getReason() != null ? request.getReason().trim() : "";
+        logChange(
+                original, user,
+                AuditRecommendationChangeLog.ChangeType.REASSIGNED,
+                original.getResponsibleDepartment(),
+                targetDepartment,
+                "responsibleDepartment",
+                reason
+        );
+        logChange(
+                clone, user,
+                AuditRecommendationChangeLog.ChangeType.REASSIGNED,
+                original.getResponsibleDepartment(),
+                targetDepartment,
+                "responsibleDepartment",
+                reason
+        );
+
+        // Target department users see + are notified of the new linked instance now.
+        notificationService.notifyDepartmentOfDispatch(clone);
+
+        return mapToResponse(clone);
+    }
+
+    private String nextReassignmentNumber(String base) {
+        int suffix = 2;
+        String candidate;
+        do {
+            candidate = base + "-" + suffix;
+            suffix++;
+        } while (auditRecommendationRepository.findByRecommendationNumber(candidate).isPresent());
+        return candidate;
+    }
+
     @Transactional
     public AuditRecommendationResponse updateWorkflowStatus(Long id, WorkflowUpdateRequest request, String userEmail) {
         AuditRecommendation recommendation = auditRecommendationRepository.findById(id)
@@ -376,10 +488,14 @@ public class AuditRecommendationService {
                 validateBeforeSubmission(recommendation);
             }
 
-            // Final validation may only happen after the auditor's 1st validation, and only by the track's director.
+            // Final validation: may happen after the auditor's 1st validation, or directly on a
+            // parallel validation (department submission -> auditor + director validate concurrently).
             if (newStatus == AuditRecommendation.WorkflowStatus.VALIDATED_BY_DIRECTOR) {
-                if (oldWorkflowStatus != AuditRecommendation.WorkflowStatus.PROPOSED_TO_DIRECTOR) {
-                    throw new RuntimeException("Final validation is only allowed after the auditor's validation (status must be PROPOSED_TO_DIRECTOR).");
+                boolean validPrevious = oldWorkflowStatus == AuditRecommendation.WorkflowStatus.PROPOSED_TO_DIRECTOR
+                        || oldWorkflowStatus == AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION
+                        || oldWorkflowStatus == AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED;
+                if (!validPrevious) {
+                    throw new RuntimeException("Final validation is only allowed after the auditor's validation or while the response is in validation.");
                 }
                 if (!PermissionUtil.isDirectorForRec(user, recommendation)) {
                     throw new RuntimeException("Only the responsible director can give final validation for this recommendation's track.");
@@ -711,6 +827,7 @@ public class AuditRecommendationService {
         return AuditRecommendationResponse.builder()
                 .id(recommendation.getId())
                 .recommendationNumber(recommendation.getRecommendationNumber())
+                .parentRecommendationId(recommendation.getParentRecommendationId())
                 .auditTeam(recommendation.getAuditTeam())
                 .auditType(recommendation.getAuditType())
                 .auditEngagementTitle(recommendation.getAuditEngagementTitle())

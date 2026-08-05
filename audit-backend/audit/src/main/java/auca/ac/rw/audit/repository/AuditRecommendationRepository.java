@@ -33,6 +33,8 @@ public interface AuditRecommendationRepository extends JpaRepository<AuditRecomm
     
     List<AuditRecommendation> findByResponsibleDepartment(String department);
 
+    List<AuditRecommendation> findByResponsibleDepartmentAndDispatchedAtIsNotNull(String department);
+
     boolean existsByResponsibleDepartmentAndDispatchedAtIsNotNull(String department);
     
     @Query("SELECT COUNT(a) FROM AuditRecommendation a WHERE a.responsibleDepartment = :department")

@@ -45,6 +45,14 @@ public class DashboardService {
                 base = base.stream().filter(PermissionUtil::isIAEARecommendation).collect(Collectors.toList());
             } else if (user.getRole() == Role.TEAM_LEADER_QMS || user.getRole() == Role.QMS_AUDITOR) {
                 base = base.stream().filter(PermissionUtil::isQmsRecommendation).collect(Collectors.toList());
+            } else if (user.getRole() == Role.DEPARTMENTAL_STAFF) {
+                // Auditees must not see recommendations (or their status) before the director dispatches them.
+                base = base.stream()
+                        .filter(r -> r.getDispatchedAt() != null)
+                        .filter(r -> user.getDepartment() != null
+                                && r.getResponsibleDepartment() != null
+                                && user.getDepartment().trim().equalsIgnoreCase(r.getResponsibleDepartment().trim()))
+                        .collect(Collectors.toList());
             }
         }
 

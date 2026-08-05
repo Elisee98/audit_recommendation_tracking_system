@@ -268,6 +268,19 @@ export const auditRecommendationService = {
     return await response.json();
   },
 
+  async reassignRecommendation(id, targetDepartment, reason = '') {
+    const response = await fetch(`${API_BASE_URL}/audit-recommendations/${id}/reassign`, {
+      method: 'POST',
+      headers: getHeaders(),
+      body: JSON.stringify({ targetDepartment, reason }),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || 'Failed to reassign recommendation');
+    }
+    return await response.json();
+  },
+
   async getChangeLogs(id) {
     const response = await fetch(`${API_BASE_URL}/audit-recommendations/${id}/change-logs`, {
       method: 'GET',
@@ -776,6 +789,37 @@ export const departmentResponseService = {
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
       throw new Error(error.message || 'Failed to validate response');
+    }
+    return await response.json();
+  },
+
+  /** Director's final validation (parallel flow) — director's verdict wins. */
+  async validateByDirector(responseId, validationStatus, comment) {
+    const params = new URLSearchParams();
+    params.append('validationStatus', validationStatus);
+    if (comment) params.append('comment', comment);
+    const response = await fetch(`${API_BASE_URL}/department-responses/${responseId}/validate-by-director?${params.toString()}`, {
+      method: 'POST',
+      headers: getHeaders(false),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || 'Failed to validate response');
+    }
+    return await response.json();
+  },
+
+  /** Director returns the department's evidence for revision — both verdicts are reset. */
+  async returnByDirector(responseId, comment) {
+    const params = new URLSearchParams();
+    if (comment) params.append('comment', comment);
+    const response = await fetch(`${API_BASE_URL}/department-responses/${responseId}/return-by-director?${params.toString()}`, {
+      method: 'POST',
+      headers: getHeaders(false),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || 'Failed to return response');
     }
     return await response.json();
   },

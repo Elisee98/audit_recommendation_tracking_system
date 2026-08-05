@@ -124,7 +124,6 @@ public class AuthController {
         }
     }
 
-    /** Attaches a JWT token to the response when authentication succeeds (not OTP_SENT). */
     private void attachToken(AuthResponse response) {
         if (response.getEmail() != null && !"OTP_SENT".equals(response.getMessage())) {
             String role = response.getRole() != null ? response.getRole().name() : "";

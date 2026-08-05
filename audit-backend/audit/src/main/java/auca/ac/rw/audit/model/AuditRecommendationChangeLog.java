@@ -57,7 +57,8 @@ public class AuditRecommendationChangeLog {
         UPDATED,
         IMPLEMENTATION_STATUS_CHANGED,
         WORKFLOW_STATUS_CHANGED,
-        DEADLINE_MODIFIED
+        DEADLINE_MODIFIED,
+        REASSIGNED
     }
 }
 

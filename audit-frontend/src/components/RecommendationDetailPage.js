@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { auditRecommendationService, evidenceService } from '../services/api';
-import { getUserRole, isAuditee, isRecommendationDispatched } from '../utils/roleUtils';
+import { getUserRole, isAuditee, isAuditor, isManagementRole, isRecommendationDispatched } from '../utils/roleUtils';
+import { ALL_DEPARTMENTS } from '../utils/departments';
+import Toast, { useToast } from './Toast';
+import ReassignModal from './ReassignModal';
 import './DirectorReview.css';
 
 // Format enum strings like FULLY_IMPLEMENTED -> Fully Implemented
@@ -58,40 +61,47 @@ const RecommendationDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [hiddenPreDispatch, setHiddenPreDispatch] = useState(false);
+  const [reassignRec, setReassignRec] = useState(null);
+  const { toasts, showToast, removeToast } = useToast();
+
+  const loadRec = async () => {
+    try {
+      setLoading(true);
+      setError('');
+      setHiddenPreDispatch(false);
+      const data = await auditRecommendationService.getRecommendationById(id);
+      // Auditees must not see recommendations before they are officially dispatched.
+      if (isAuditee(userRole) && !isRecommendationDispatched(data)) {
+        setHiddenPreDispatch(true);
+        setRec(null);
+        return;
+      }
+      setRec(data);
+      try {
+        const files = await evidenceService.getEvidence(id);
+        setAttachments(files || []);
+      } catch {
+        setAttachments([]);
+      }
+    } catch (e) {
+      // Backend now returns 403 for pre-dispatch access by auditees; show a friendly notice instead.
+      if (isAuditee(userRole)) {
+        setHiddenPreDispatch(true);
+      } else {
+        setError(e.message || 'Failed to load recommendation details.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const load = async () => {
-      try {
-        setLoading(true);
-        setError('');
-        setHiddenPreDispatch(false);
-        const data = await auditRecommendationService.getRecommendationById(id);
-        // Auditees must not see recommendations before they are officially dispatched.
-        if (isAuditee(userRole) && !isRecommendationDispatched(data)) {
-          setHiddenPreDispatch(true);
-          setRec(null);
-          return;
-        }
-        setRec(data);
-        try {
-          const files = await evidenceService.getEvidence(id);
-          setAttachments(files || []);
-        } catch {
-          setAttachments([]);
-        }
-      } catch (e) {
-        // Backend now returns 403 for pre-dispatch access by auditees; show a friendly notice instead.
-        if (isAuditee(userRole)) {
-          setHiddenPreDispatch(true);
-        } else {
-          setError(e.message || 'Failed to load recommendation details.');
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
-    load();
+    loadRec();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, userRole]);
+
+  const canEdit = isAuditor(userRole) && rec && rec.implementationStatus !== 'FULLY_IMPLEMENTED';
+  const canReassign = (isAuditor(userRole) || isManagementRole(userRole)) && rec && rec.workflowStatus === 'VALIDATED_BY_DIRECTOR';
 
   return (
     <div className="director-review-container">
@@ -112,7 +122,25 @@ const RecommendationDetailPage = () => {
               {rec?.responsibleDepartment ? ` — ${rec.responsibleDepartment}` : ''}
             </p>
           </div>
-          <div style={{ marginLeft: 'auto' }}>
+          <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+            {canReassign && (
+              <button
+                className="btn-secondary"
+                onClick={() => setReassignRec(rec)}
+                title="Send a linked copy of this recommendation to another department"
+              >
+                ↗ Reassign
+              </button>
+            )}
+            {canEdit && (
+              <button
+                className="btn-secondary"
+                onClick={() => navigate(`/audit-entry/${rec.id}`)}
+                title="Edit this recommendation"
+              >
+                ✎ Edit
+              </button>
+            )}
             <button className="btn-back" onClick={() => navigate(-1)}>← Back</button>
           </div>
         </div>
@@ -293,6 +321,15 @@ const RecommendationDetailPage = () => {
           </>
         )}
       </main>
+
+      <Toast toasts={toasts} remove={removeToast} />
+      <ReassignModal
+        rec={reassignRec}
+        departments={ALL_DEPARTMENTS}
+        showToast={showToast}
+        onClose={() => setReassignRec(null)}
+        onReassigned={() => loadRec()}
+      />
     </div>
   );
 };

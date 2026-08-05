@@ -110,7 +110,8 @@ public class MeetingRequestService {
     }
     
     @Transactional(readOnly = true)
-    public List<MeetingRequestResponse> getMeetingRequestsByRecipient(String recipientEmail) {
+    public List<MeetingRequestResponse> getMeetingRequestsByRecipient(String recipientEmail, String userEmail) {
+        requireMeetingAccess(recipientEmail, userEmail);
         return meetingRequestRepository.findByRecipientEmailOrderByCreatedAtDesc(recipientEmail)
                 .stream()
                 .map(this::mapToResponse)
@@ -118,7 +119,8 @@ public class MeetingRequestService {
     }
     
     @Transactional(readOnly = true)
-    public List<MeetingRequestResponse> getMeetingRequestsByRequester(String requestedBy) {
+    public List<MeetingRequestResponse> getMeetingRequestsByRequester(String requestedBy, String userEmail) {
+        requireMeetingAccess(requestedBy, userEmail);
         return meetingRequestRepository.findByRequestedByOrderByCreatedAtDesc(requestedBy)
                 .stream()
                 .map(this::mapToResponse)
@@ -126,11 +128,34 @@ public class MeetingRequestService {
     }
     
     @Transactional(readOnly = true)
-    public List<MeetingRequestResponse> getMeetingRequestsByRecommendationId(Long recommendationId) {
+    public List<MeetingRequestResponse> getMeetingRequestsByRecommendationId(Long recommendationId, String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        AuditRecommendation recommendation = auditRecommendationRepository.findById(recommendationId)
+                .orElseThrow(() -> new RuntimeException("Recommendation not found"));
+
+        // Auditees cannot see meetings linked to a recommendation before it is dispatched.
+        if (!PermissionUtil.canViewRecommendation(user, recommendation)) {
+            throw new RuntimeException("You do not have permission to view these meeting requests");
+        }
+
         return meetingRequestRepository.findByAuditRecommendationId(recommendationId)
                 .stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
+    }
+
+    /** Only the owner of a meeting request's inbox (or auditors/directors) may read it. */
+    private void requireMeetingAccess(String ownerEmail, String userEmail) {
+        User user = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        if (!ownerEmail.equalsIgnoreCase(userEmail)
+                && !PermissionUtil.canRequestMeetings(user)
+                && !PermissionUtil.canSendReminders(user)) {
+            throw new RuntimeException("You do not have permission to view these meeting requests");
+        }
     }
     
     /**

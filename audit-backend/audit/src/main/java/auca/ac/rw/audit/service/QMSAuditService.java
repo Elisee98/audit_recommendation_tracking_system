@@ -38,8 +38,12 @@ public class QMSAuditService {
             recommendations = auditRecommendationRepository.findAll().stream()
                     .filter(rec -> isQMSRecommendation(rec))
                     .collect(Collectors.toList());
+        } else if (PermissionUtil.isDepartmentalUser(user)) {
+            // Departmental staff only see their department's dispatched QMS recommendations
+            recommendations = auditRecommendationRepository.findByResponsibleDepartmentAndDispatchedAtIsNotNull(user.getDepartment()).stream()
+                    .filter(rec -> isQMSRecommendation(rec))
+                    .collect(Collectors.toList());
         } else {
-            // Departmental staff only see their department's QMS recommendations
             recommendations = auditRecommendationRepository.findByResponsibleDepartment(user.getDepartment()).stream()
                     .filter(rec -> isQMSRecommendation(rec))
                     .collect(Collectors.toList());
@@ -65,8 +69,12 @@ public class QMSAuditService {
             recommendations = auditRecommendationRepository.findAll().stream()
                     .filter(rec -> isInternalAuditRecommendation(rec))
                     .collect(Collectors.toList());
+        } else if (PermissionUtil.isDepartmentalUser(user)) {
+            // Departmental staff only see their department's dispatched IA recommendations
+            recommendations = auditRecommendationRepository.findByResponsibleDepartmentAndDispatchedAtIsNotNull(user.getDepartment()).stream()
+                    .filter(rec -> isInternalAuditRecommendation(rec))
+                    .collect(Collectors.toList());
         } else {
-            // Departmental staff only see their department's IA recommendations
             recommendations = auditRecommendationRepository.findByResponsibleDepartment(user.getDepartment()).stream()
                     .filter(rec -> isInternalAuditRecommendation(rec))
                     .collect(Collectors.toList());
@@ -92,8 +100,12 @@ public class QMSAuditService {
             recommendations = auditRecommendationRepository.findAll().stream()
                     .filter(rec -> isExternalAuditRecommendation(rec))
                     .collect(Collectors.toList());
+        } else if (PermissionUtil.isDepartmentalUser(user)) {
+            // Departmental staff only see their department's dispatched EA recommendations
+            recommendations = auditRecommendationRepository.findByResponsibleDepartmentAndDispatchedAtIsNotNull(user.getDepartment()).stream()
+                    .filter(rec -> isExternalAuditRecommendation(rec))
+                    .collect(Collectors.toList());
         } else {
-            // Departmental staff only see their department's EA recommendations
             recommendations = auditRecommendationRepository.findByResponsibleDepartment(user.getDepartment()).stream()
                     .filter(rec -> isExternalAuditRecommendation(rec))
                     .collect(Collectors.toList());

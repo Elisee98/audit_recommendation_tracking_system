@@ -144,7 +144,7 @@
   line-height: 1;
 }
 
-/* ── Reports: transparent button + dark-tint card sub-menu ── */
+/* ── Reports: transparent button + light card sub-menu ── */
 .nav-reports {
   position: relative;
 }
@@ -194,10 +194,10 @@
   transform: rotate(180deg);
 }
 
-/* Sub-menu — borderless white flat card panel (sharp, square corners) */
+/* Sub-menu — borderless white flat card panel */
 .nav-reports-card {
   margin-top: 6px;
-  border-radius: 0;                /* rounded-none — completely square edges */
+  border-radius: 0;                /* completely square edges */
   background: #ffffff;             /* white card */
   box-shadow: 0 6px 18px rgba(3, 10, 24, 0.28);
   overflow: hidden;
@@ -219,7 +219,7 @@
   cursor: pointer;
   text-align: left;
   border-bottom: 1px solid #e2e8f0; /* slate-200 divider between rows */
-  transition: all 0.2s ease-in-out;  /* transition-all duration-200 */
+  transition: all 0.2s ease-in-out;
 }
 .nav-reports-row:last-child {
   border-bottom: none;
@@ -265,6 +265,68 @@
   height: 15px;
   flex-shrink: 0;
   stroke: currentColor;
+}
+
+/* ── Monitoring sub-menu chevron ── */
+.nav-chevron {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  stroke: currentColor;
+  opacity: 0.7;
+  transition: transform 0.2s ease;
+}
+
+/* ── Collapsible sub-menu (Monitoring dropdown) ── */
+.nav-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 2px 0 4px;
+  padding-left: 0.75rem;
+}
+
+.nav-sub-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.55rem 0.9rem;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.74);
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  text-align: left;
+  border-radius: 8px;
+  width: 100%;
+}
+
+.nav-sub-item::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.nav-sub-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffffff;
+}
+
+.nav-sub-item.active {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.nav-sub-item.active::before {
+  background: #6ea8fe;
+  opacity: 1;
 }
 
 .nav-divider {
