@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { auditRecommendationService, evidenceService } from '../services/api';
-import { canCreateRecommendation, getUserRole, ROLES, isDirector } from '../utils/roleUtils';
+import { canCreateRecommendation, getUserRole, ROLES } from '../utils/roleUtils';
 import Toast, { useToast } from './Toast';
 import Navbar from './Navbar';
 import SupportingFilesUpload, { uploadSupportingFiles } from './SupportingFilesUpload';
@@ -445,8 +445,7 @@ const AuditEntry = () => {
     e.preventDefault();
     setLoading(true);
 
-    const isSubmit = action === 'submit' || action === 'submit-dispatch';
-    const isDispatch = action === 'submit-dispatch';
+    const isSubmit = action === 'submit';
 
     // Basic validation
     const newErrors = validateRequiredFields(isSubmit);
@@ -602,31 +601,12 @@ const AuditEntry = () => {
       // Saved successfully — clear the refresh-recovery snapshot for new entries.
       if (!isEditMode) { try { sessionStorage.removeItem(DRAFT_STORAGE_KEY); } catch { /* ignore */ } }
 
-      // Directors can dispatch immediately after submission
-      if (isDispatch && savedRecs.length > 0) {
-        try {
-          await auditRecommendationService.dispatchToDepartment(savedRecs[0].id);
-        } catch (dispatchErr) {
-          showToast({
-            type: 'warning',
-            message: 'Recommendation submitted but dispatch failed',
-            subMessage: dispatchErr.message || 'You can dispatch it from the Director Review page.',
-          });
-        }
-      }
-
       const recNumber = savedRecs.length > 0 ? savedRecs[0].recommendationNumber : '';
       showToast({
         type: 'success',
-        message: isDispatch
-          ? 'Recommendation dispatched successfully!'
-          : isSubmit
-          ? 'Recommendation submitted successfully!'
-          : 'Draft saved successfully!',
+        message: isSubmit ? 'Recommendation submitted successfully!' : 'Draft saved successfully!',
         subMessage: recNumber
-          ? isDispatch
-            ? `Recommendation ${recNumber} has been dispatched to the responsible department.`
-            : isSubmit
+          ? isSubmit
             ? `Recommendation ${recNumber} has been sent to the director for review.`
             : `Saved as draft — ${recNumber}. You can continue editing.`
           : 'Your changes have been saved.',
@@ -1163,17 +1143,6 @@ const AuditEntry = () => {
                 {loading ? 'Submitting...' : 'Submit'}
               </button>
             )}
-            {!isEditMode && userRole && isDirector(userRole) && (
-              <button
-                type="button"
-                className="btn-submit"
-                onClick={(e) => handleSubmit(e, 'submit-dispatch')}
-                disabled={loading}
-                style={{ background: '#0e7a3e' }}
-              >
-                {loading ? 'Dispatching...' : 'Submit & Dispatch'}
-              </button>
-            )}
             {isEditMode && (
               <button
                 type="button"
@@ -1182,17 +1151,6 @@ const AuditEntry = () => {
                 disabled={loading}
               >
                 {loading ? 'Submitting...' : 'Submit for Validation'}
-              </button>
-            )}
-            {isEditMode && userRole && isDirector(userRole) && (
-              <button
-                type="button"
-                className="btn-submit"
-                onClick={(e) => handleSubmit(e, 'submit-dispatch')}
-                disabled={loading}
-                style={{ background: '#0e7a3e' }}
-              >
-                {loading ? 'Dispatching...' : 'Dispatch to Department'}
               </button>
             )}
           </div>
