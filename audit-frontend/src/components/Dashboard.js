@@ -502,7 +502,7 @@ const Dashboard = () => {
                     </p>
                   </div>
                 </div>
-                <div className="jh-table-scroll">
+                <div className="jh-table-scroll table-scrollbar-safe">
                   <table className="jh-table">
                     <thead>
                       <tr>

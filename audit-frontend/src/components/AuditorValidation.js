@@ -629,7 +629,7 @@ const QueueTable = ({ rows, page, pageSize, setPage, sortField, sortDir, onSort,
 
   return (
     <>
-      <div className="recommendations-table" style={{ overflowX: 'auto', borderRadius: '12px', border: '2px solid var(--color-border)' }}>
+      <div className="recommendations-table table-scrollbar-safe" style={{ overflowX: 'auto', borderRadius: '12px', border: '2px solid var(--color-border)' }}>
         <table>
           <thead>
             <tr>

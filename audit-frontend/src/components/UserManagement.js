@@ -667,7 +667,7 @@ const UserManagement = () => {
                 <p>No pending signup requests.</p>
               </div>
             ) : (
-              <div className="um-table-wrap">
+              <div className="um-table-wrap table-scrollbar-safe">
                 <table className="um-table">
                   <thead>
                     <tr>
@@ -723,7 +723,7 @@ const UserManagement = () => {
               <p>{search || roleFilter ? 'No users match your filter.' : 'No users found.'}</p>
             </div>
           ) : (
-            <div className="um-table-wrap">
+            <div className="um-table-wrap table-scrollbar-safe">
               <table className="um-table">
                 <thead>
                   <tr>

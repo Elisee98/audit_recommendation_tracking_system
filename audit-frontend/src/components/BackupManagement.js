@@ -274,7 +274,7 @@ const BackupManagement = () => {
           ) : backups.length === 0 ? (
             <div className="no-backups">No backups found.</div>
           ) : (
-            <div className="backup-table-container">
+            <div className="backup-table-container table-scrollbar-safe">
               <table className="backup-table">
                 <thead>
                   <tr>

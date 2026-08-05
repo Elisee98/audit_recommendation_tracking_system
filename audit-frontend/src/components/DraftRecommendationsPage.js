@@ -117,7 +117,7 @@ const DraftRecommendationsPage = () => {
           )}
 
           {!loading && drafts.length > 0 && (
-            <div className="reports-inbox-table-wrap" style={{ overflowX: 'auto' }}>
+            <div className="reports-inbox-table-wrap table-scrollbar-safe" style={{ overflowX: 'auto' }}>
               <table className="reports-inbox-table" style={{ width: '100%', minWidth: '640px' }}>
                 <thead>
                   <tr>

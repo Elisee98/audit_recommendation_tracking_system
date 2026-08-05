@@ -5,6 +5,7 @@ import { authService } from '../services/api';
 import ForgotPassword from './ForgotPassword';
 import PasswordReset from './PasswordReset';
 import Toast, { useToast } from './Toast';
+import RedirectAlert, { showRedirectAlert } from './RedirectAlert';
 
 const IconUser = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -175,7 +176,6 @@ function Login() {
       if (isOtp) {
         // OTP verification step
         response = await authService.verifyOtp(pendingEmail, otpCode);
-        setSuccess('Login successful! Redirecting...');
       } else if (isSignup) {
         // Validate department for signup
         if (!formData.department) {
@@ -210,7 +210,6 @@ function Login() {
           return;
         }
 
-        setSuccess('Signup successful! Redirecting...');
       } else {
         response = await authService.login({
           email: formData.email,
@@ -227,8 +226,6 @@ function Login() {
           setLoading(false);
           return;
         }
-
-        setSuccess('Login successful! Redirecting...');
       }
 
       // Store user information in localStorage
@@ -267,10 +264,13 @@ function Login() {
       setConfirmPassword('');
       setConfirmPasswordError('');
 
-      // Redirect to home page
-      setTimeout(() => {
-        navigate('/home');
-      }, 1500);
+      // Success path — trigger the professional alert, redirect after the 2s countdown.
+      // Runs ONLY after a successful server response (failures throw into the catch above).
+      showRedirectAlert('/home', {
+        userLabel: localStorage.getItem('userEmail') || '',
+        durationMs: 2000,
+        onRedirect: (url) => navigate(url),
+      });
     } catch (err) {
       setError(err.message || 'An error occurred. Please try again.');
     } finally {
@@ -297,6 +297,7 @@ function Login() {
     return (
       <div className="page">
         <Toast toasts={toasts} remove={removeToast} />
+        <RedirectAlert />
         <div className="card">
           <img className="logo otp-logo" src="/Logo.jpeg" alt="RRA logo" />
           <h2 className="title">Check your email</h2>
@@ -379,6 +380,7 @@ function Login() {
   return (
     <div className="page">
       <Toast toasts={toasts} remove={removeToast} />
+      <RedirectAlert />
       <div className="card">
         <img className="logo" src="/Logo.jpeg" alt="RRA logo" />
         <h2 className="title">{title}</h2>
@@ -583,7 +585,26 @@ function Login() {
           )}
 
           <button type="submit" className="submit-btn" disabled={loading || !!userIdError || !!emailError || !!confirmPasswordError}>
-            {loading ? 'Processing...' : buttonText}
+            {loading ? (
+              <>
+                <span className="submit-btn__icon submit-btn__spinner" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+                  </svg>
+                </span>
+                <span className="submit-btn__label">Processing…</span>
+              </>
+            ) : (
+              <>
+                <span className="submit-btn__icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                  </svg>
+                </span>
+                <span className="submit-btn__label">{buttonText}</span>
+              </>
+            )}
           </button>
         </form>
 

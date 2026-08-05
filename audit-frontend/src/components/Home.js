@@ -429,11 +429,12 @@ const Home = () => {
             </div>
             <div className="header-actions-compact">
               <NotificationBell userEmail={userEmail} />
-              <button className="home-header-logout-btn" onClick={handleLogout} title="Logout">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>
+              <button className="home-header-logout-btn logout-orb" onClick={handleLogout} title="Logout" aria-label="Logout">
+                <svg className="logout-orb__icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5z" />
+                  <path d="M4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z" />
                 </svg>
-                Logout
+                <span className="logout-orb__label">Logout</span>
               </button>
             </div>
           </div>

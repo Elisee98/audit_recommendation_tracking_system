@@ -496,7 +496,7 @@ const Reports = () => {
                   <p style={{ margin: '-0.5rem 0 1rem', fontSize: '0.88rem', color: 'var(--color-text-muted)' }}>
                     The auditor has sent back the following evidence. Read the reason below and resubmit.
                   </p>
-                  <div className="reports-inbox-table-wrap">
+                  <div className="reports-inbox-table-wrap table-scrollbar-safe">
                     <table className="reports-inbox-table">
                       <thead>
                         <tr>
@@ -541,7 +541,7 @@ const Reports = () => {
                   <h2 className="section-title" style={{ color: 'var(--warning-ink)' }}>
                     Rework required ({returnedRecs.length})
                   </h2>
-                  <div className="reports-inbox-table-wrap">
+                  <div className="reports-inbox-table-wrap table-scrollbar-safe">
                     <table className="reports-inbox-table">
                       <thead>
                         <tr>
@@ -705,7 +705,7 @@ const Reports = () => {
                 </div>
               </div>
               {showRecommendationsList && listForTable.length > 0 && (
-                <div className="recommendations-list-table">
+                <div className="recommendations-list-table table-scrollbar-safe">
                   <table className="recommendations-table">
                     <thead>
                       <tr>

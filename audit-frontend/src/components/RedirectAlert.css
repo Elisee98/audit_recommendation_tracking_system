@@ -1,0 +1,124 @@
+/* ─────────────────────────────────────────────────────────────
+   Redirect Alert — fully self-contained, prefixed `.ra-`.
+   Scoped to its own root so it never affects existing layout.
+   ───────────────────────────────────────────────────────────── */
+.ra-root {
+  /* Localized design tokens (fall back to app tokens, then defaults) */
+  --ra-bg: var(--color-surface, #ffffff);
+  --ra-text: var(--color-text, #0f172a);
+  --ra-muted: var(--color-text-muted, #64748b);
+  --ra-accent: var(--success, #16a34a);
+  --ra-accent-soft: color-mix(in srgb, var(--ra-accent) 12%, transparent);
+  --ra-border: color-mix(in srgb, var(--color-text, #0f172a) 10%, transparent);
+  --ra-shadow:
+    0 24px 48px -12px rgba(2, 6, 23, 0.28),
+    0 8px 16px -8px rgba(2, 6, 23, 0.16);
+
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 2147483000;
+  pointer-events: none;
+}
+
+.ra-toast {
+  position: relative;
+  overflow: hidden;
+  width: 360px;
+  max-width: calc(100vw - 3rem);
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 18px 18px;
+  border-radius: 12px;
+  border: 1px solid var(--ra-border);
+  background: var(--ra-bg);
+  color: var(--ra-text);
+  font-family: var(--font-sans, 'Segoe UI', system-ui, -apple-system, sans-serif);
+  box-shadow: var(--ra-shadow);
+  opacity: 0;
+  transform: translateY(-14px) scale(0.98);
+  transition:
+    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: auto;
+}
+
+.ra-in {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.ra-out {
+  opacity: 0;
+  transform: translateY(-14px) scale(0.98);
+  transition-duration: 200ms;
+}
+
+.ra-icon {
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--ra-accent-soft);
+  color: var(--ra-accent);
+}
+
+.ra-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ra-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ra-title {
+  margin: 1px 0 2px;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.ra-message {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ra-muted);
+}
+
+.ra-user,
+.ra-count {
+  color: var(--ra-accent);
+  font-weight: 650;
+}
+
+.ra-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.ra-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--ra-border);
+}
+
+.ra-progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--ra-accent);
+  background: linear-gradient(90deg, var(--ra-accent), color-mix(in srgb, var(--ra-accent) 55%, transparent));
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform linear;
+}
+
+.ra-in .ra-progress-fill {
+  transform: scaleX(1);
+}
