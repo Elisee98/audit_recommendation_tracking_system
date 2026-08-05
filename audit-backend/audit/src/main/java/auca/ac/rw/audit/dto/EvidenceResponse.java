@@ -21,6 +21,8 @@ public final class EvidenceResponse {
     private String fileType;
     private Long fileSize;
     private String uploadedBy;
+    /** Role of the uploader (e.g. DEPARTMENTAL_STAFF, INTERNAL_AUDITOR) — used to separate auditee evidence from the auditor's appendix. */
+    private String uploadedByRole;
     private String description;
     private LocalDateTime uploadedAt;
 
@@ -83,6 +85,10 @@ public final class EvidenceResponse {
         return uploadedBy;
     }
 
+    public String getUploadedByRole() {
+        return uploadedByRole;
+    }
+
     public String getDescription() {
         return description;
     }
@@ -105,6 +111,7 @@ public final class EvidenceResponse {
         private String fileType;
         private Long fileSize;
         private String uploadedBy;
+        private String uploadedByRole;
         private String description;
         private LocalDateTime uploadedAt;
 
@@ -176,6 +183,11 @@ public final class EvidenceResponse {
             return this;
         }
 
+        public Builder uploadedByRole(String uploadedByRole) {
+            this.uploadedByRole = uploadedByRole;
+            return this;
+        }
+
         public Builder description(String description) {
             this.description = description;
             return this;
@@ -201,6 +213,7 @@ public final class EvidenceResponse {
             r.fileType = this.fileType;
             r.fileSize = this.fileSize;
             r.uploadedBy = this.uploadedBy;
+            r.uploadedByRole = this.uploadedByRole;
             r.description = this.description;
             r.uploadedAt = this.uploadedAt;
             return r;

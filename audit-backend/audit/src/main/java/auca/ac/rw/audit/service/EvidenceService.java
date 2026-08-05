@@ -509,9 +509,20 @@ public class EvidenceService {
                 .fileType(evidence.getFileType())
                 .fileSize(evidence.getFileSize())
                 .uploadedBy(evidence.getUploadedBy())
+                .uploadedByRole(resolveUploaderRole(evidence.getUploadedBy()))
                 .description(evidence.getDescription())
                 .uploadedAt(evidence.getUploadedAt())
                 .build();
+    }
+
+    /** Resolve the uploader's role so the UI can separate auditee evidence from the auditor's appendix. */
+    private String resolveUploaderRole(String uploadedBy) {
+        if (uploadedBy == null || uploadedBy.isBlank()) {
+            return null;
+        }
+        return userRepository.findByEmail(uploadedBy)
+                .map(user -> user.getRole().name())
+                .orElse(null);
     }
 }
 

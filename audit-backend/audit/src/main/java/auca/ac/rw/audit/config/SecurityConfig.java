@@ -73,7 +73,14 @@ public class SecurityConfig {
                     "/v3/api-docs/**"
                 ).permitAll()
                 // Health check
-                .requestMatchers("/api/health", "/api/root").permitAll()
+                .requestMatchers("/health", "/api/health", "/api/root").permitAll()
+                // Actuator probes (read-only monitoring endpoints)
+                .requestMatchers(
+                    "/actuator/health/**",
+                    "/actuator/info",
+                    "/actuator/metrics/**",
+                    "/actuator/prometheus"
+                ).permitAll()
                 // Everything else requires a valid JWT
                 .anyRequest().authenticated()
             )

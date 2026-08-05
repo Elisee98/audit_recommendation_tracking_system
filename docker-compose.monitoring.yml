@@ -1,0 +1,59 @@
+# Optional observability stack — runs alongside docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
+#
+# Adds:
+#   - sidecar    : non-blocking event log writer (ingests frontend events)
+#   - prometheus : scrapes backend (/actuator/prometheus) + sidecar (/metrics)
+#   - grafana    : pre-provisioned performance dashboard (http://localhost:3000)
+#
+# Default Grafana login: admin / ${GRAFANA_ADMIN_PASSWORD:-admin}
+version: "3.9"
+
+services:
+  sidecar:
+    build:
+      context: ./audit-event-sidecar
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: 8090
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-changeme}@db:5432/auditdb
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost}
+      FLUSH_INTERVAL_MS: 1000
+      BATCH_SIZE: 100
+      MAX_QUEUE_SIZE: 5000
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8090:8090"
+
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - backend
+      - sidecar
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
+
+volumes:
+  grafana_data:

@@ -2,6 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { evidenceService } from '../services/api';
 import './EvidenceUpload.css';
 
+// Roles that upload as the auditor/director side. These files are shown as the "Appendix".
+// Files uploaded by the auditee (DEPARTMENTAL_STAFF or unknown uploader) are shown as "Evidence of Implementation".
+const AUDITOR_ROLES = new Set(['INTERNAL_AUDITOR', 'QMS_AUDITOR', 'DIRECTOR_IA', 'TEAM_LEADER_QMS']);
+
+const isAuditorUpload = (evidence) => AUDITOR_ROLES.has(evidence.uploadedByRole);
+
 const EvidenceUpload = ({ recommendationId, onUploadSuccess, readOnly = false }) => {
   const [file, setFile] = useState(null);
   const [description, setDescription] = useState('');
@@ -81,82 +87,111 @@ const EvidenceUpload = ({ recommendationId, onUploadSuccess, readOnly = false })
 
   const getUserEmail = () => localStorage.getItem('userEmail');
 
+  const auditeeEvidence = evidenceList.filter((e) => !isAuditorUpload(e));
+  const auditorEvidence = evidenceList.filter((e) => isAuditorUpload(e));
+
+  const renderEvidenceItem = (evidence) => (
+    <div key={evidence.id} className="evidence-item">
+      <div className="evidence-info">
+        <div className="evidence-name">{evidence.fileName}</div>
+        <div className="evidence-meta">
+          <span>{formatFileSize(evidence.fileSize)}</span>
+          <span>•</span>
+          <span>{new Date(evidence.uploadedAt).toLocaleDateString()}</span>
+          <span>•</span>
+          <span>Uploaded by: {evidence.uploadedBy}</span>
+        </div>
+        {evidence.description && (
+          <div className="evidence-description">{evidence.description}</div>
+        )}
+      </div>
+      <div className="evidence-actions">
+        <button
+          onClick={() => evidenceService.openFile(evidence.id)}
+          className="btn-view"
+        >
+          View
+        </button>
+        {!readOnly && evidence.uploadedBy === getUserEmail() && (
+          <button
+            onClick={() => handleDelete(evidence.id)}
+            className="btn-delete"
+          >
+            Delete
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
   return (
     <div className="evidence-upload-container">
-      <h3>Evidence of Implementation</h3>
-
-      {error && <div className="alert alert-error">{error}</div>}
-      {success && <div className="alert alert-success">{success}</div>}
-
       {!readOnly && (
-        <form onSubmit={handleUpload} className="evidence-upload-form">
-          <div className="form-group">
-            <label htmlFor="file-input">Upload File</label>
-            <input
-              id="file-input"
-              type="file"
-              onChange={handleFileChange}
-              className="file-input"
-              disabled={loading}
-            />
-            {file && <p className="file-name">Selected: {file.name}</p>}
-          </div>
+        <>
+          <h3>Evidence of Implementation</h3>
 
-          <div className="form-group">
-            <label htmlFor="description">Description/Purpose of Document</label>
-            <textarea
-              id="description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Describe the purpose of this document and what it demonstrates..."
-              rows={3}
-              disabled={loading}
-            />
-          </div>
+          {error && <div className="alert alert-error">{error}</div>}
+          {success && <div className="alert alert-success">{success}</div>}
 
-          <button type="submit" className="btn-primary" disabled={loading || !file}>
-            {loading ? 'Uploading...' : 'Upload Evidence'}
-          </button>
-        </form>
+          <form onSubmit={handleUpload} className="evidence-upload-form">
+            <div className="form-group">
+              <label htmlFor="file-input">Upload File</label>
+              <input
+                id="file-input"
+                type="file"
+                onChange={handleFileChange}
+                className="file-input"
+                disabled={loading}
+              />
+              {file && <p className="file-name">Selected: {file.name}</p>}
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="description">Description/Purpose of Document</label>
+              <textarea
+                id="description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Describe the purpose of this document and what it demonstrates..."
+                rows={3}
+                disabled={loading}
+              />
+            </div>
+
+            <button type="submit" className="btn-primary" disabled={loading || !file}>
+              {loading ? 'Uploading...' : 'Upload Evidence'}
+            </button>
+          </form>
+        </>
       )}
 
-      {evidenceList.length > 0 && (
+      {evidenceList.length === 0 && (
         <div className="evidence-list">
-          <h4>Uploaded Evidence ({evidenceList.length})</h4>
+          <h4>Evidence of Implementation</h4>
           <div className="evidence-items">
-            {evidenceList.map((evidence) => (
-              <div key={evidence.id} className="evidence-item">
-                <div className="evidence-info">
-                  <div className="evidence-name">{evidence.fileName}</div>
-                  <div className="evidence-meta">
-                    <span>{formatFileSize(evidence.fileSize)}</span>
-                    <span>•</span>
-                    <span>{new Date(evidence.uploadedAt).toLocaleDateString()}</span>
-                    <span>•</span>
-                    <span>Uploaded by: {evidence.uploadedBy}</span>
-                  </div>
-                  {evidence.description && (
-                    <div className="evidence-description">{evidence.description}</div>
-                  )}
-                </div>
-                <div className="evidence-actions">
-                  <button
-                    onClick={() => evidenceService.openFile(evidence.id)}
-                    className="btn-view"
-                  >
-                    View
-                  </button>
-                  {!readOnly && evidence.uploadedBy === getUserEmail() && (
-                    <button
-                      onClick={() => handleDelete(evidence.id)}
-                      className="btn-delete"
-                    >
-                      Delete
-                    </button>
-                  )}
-                </div>
+            <div className="evidence-item">
+              <div className="evidence-info">
+                <div className="evidence-name">No evidence uploaded yet</div>
               </div>
-            ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {auditorEvidence.length > 0 && (
+        <div className="evidence-list">
+          <h4>Appendix — Auditor Submission ({auditorEvidence.length})</h4>
+          <div className="evidence-items">
+            {auditorEvidence.map((evidence) => renderEvidenceItem(evidence))}
+          </div>
+        </div>
+      )}
+
+      {auditeeEvidence.length > 0 && (
+        <div className="evidence-list">
+          <h4>Evidence of Implementation ({auditeeEvidence.length})</h4>
+          <div className="evidence-items">
+            {auditeeEvidence.map((evidence) => renderEvidenceItem(evidence))}
           </div>
         </div>
       )}

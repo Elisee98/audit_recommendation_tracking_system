@@ -487,6 +487,88 @@
   border-color: var(--danger-border);
 }
 
+/* ─── Glossy circular Logout orb (visual only — logic untouched) ─── */
+.logout-orb {
+  --orb-size: 48px;
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: var(--orb-size);
+  height: var(--orb-size);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #57aaff 0%, #0080ff 40%, #0052c8 100%);
+  color: #ffffff;
+  font-family: 'Inter', 'Arial Black', system-ui, -apple-system, sans-serif;
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow:
+    0 10px 20px -6px rgba(0, 80, 210, 0.55),
+    0 3px 8px rgba(0, 80, 210, 0.35),
+    inset 0 1px 1px rgba(255, 255, 255, 0.45),
+    inset 0 -2px 6px rgba(0, 40, 120, 0.4);
+  transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+/* Glossy dome reflection — semi-transparent white oval at the top */
+.logout-orb::before {
+  content: "";
+  position: absolute;
+  top: 6%;
+  left: 16%;
+  width: 68%;
+  height: 36%;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0) 100%);
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+/* Tiny secondary glint for extra depth */
+.logout-orb::after {
+  content: "";
+  position: absolute;
+  top: 18%;
+  left: 30%;
+  width: 20%;
+  height: 10%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  filter: blur(1px);
+  pointer-events: none;
+}
+
+.logout-orb:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.06);
+  box-shadow:
+    0 12px 24px -6px rgba(0, 90, 220, 0.6),
+    0 4px 10px rgba(0, 80, 210, 0.4),
+    inset 0 1px 1px rgba(255, 255, 255, 0.5);
+}
+
+.logout-orb__icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.logout-orb__label {
+  display: block;
+  text-transform: uppercase;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+}
+
 .home-main-with-sidebar {
   flex: 1;
   max-width: 1600px;

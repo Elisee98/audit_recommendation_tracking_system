@@ -1,6 +1,7 @@
 stages:
   - test
   - build
+  - performance
   - docker
 
 variables:
@@ -55,6 +56,22 @@ frontend:build:
     paths: [audit-frontend/build/]
     expire_in: 1 hour
   only: [main]
+
+# ── Performance benchmarking (k6, decoupled from app code) ───────────────────
+performance:load:
+  stage: performance
+  image: grafana/k6:latest
+  script:
+    - k6 run --env PROFILE=load --env BASE_URL=$PERF_BASE_URL --out json=load-test.json performance/k6/load-test.js
+  artifacts:
+    paths: [load-test.json]
+    expire_in: 1 week
+    when: always
+  variables:
+    PERF_BASE_URL: "${PERF_BASE_URL:-http://staging.example.com/api}"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $PERF_RUN == "load"'
+    - if: '$CI_PIPELINE_SOURCE == "web" && $PERF_RUN == "load"'
 
 # ── Docker images ─────────────────────────────────────────────────────────────
 docker:build:

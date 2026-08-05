@@ -195,7 +195,7 @@ const EvidenceTable = ({ title, accentColor, accentBg, items, expandedId, setExp
     </div>
 
     <div style={{ borderRadius: 12, border: '1.5px solid var(--color-border)', overflow: 'hidden', background: 'var(--color-surface)' }}>
-      <div style={{ overflowX: 'auto' }}>
+      <div className="table-scrollbar-safe" style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
           <thead>
             <tr style={{ background: 'var(--color-surface-alt)' }}>
