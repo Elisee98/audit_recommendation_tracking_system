@@ -4,6 +4,7 @@ import { auditRecommendationService, departmentResponseService, userManagementSe
 import EvidenceUpload from './EvidenceUpload';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
+import ReassignModal from './ReassignModal';
 import { isAuditor, getUserRole, trackForRole, ROLES } from '../utils/roleUtils';
 import Navbar from './Navbar';
 import './DirectorReview.css';
@@ -753,88 +754,16 @@ const AuditorValidation = () => {
       </main>
     </div>
 
-    {reassignRec && (
-      <div
-        style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(15,23,42,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1rem' }}
-        onClick={closeReassignDialog}
-      >
-        <div
-          style={{ background: 'var(--color-surface)', borderRadius: '16px', maxWidth: 520, width: '100%', padding: '1.75rem', boxShadow: '0 20px 50px rgba(0,0,0,0.25)' }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.75rem' }}>
-            <div>
-              <h3 style={{ margin: 0, fontSize: '1.1rem', color: 'var(--color-heading)' }}>Reassign to Another Department</h3>
-              <p style={{ margin: '0.35rem 0 0', fontSize: '0.85rem', color: 'var(--color-text-muted)' }}>
-                {reassignRec.recommendationNumber} · {reassignRec.findingTitle}
-              </p>
-            </div>
-            <button onClick={closeReassignDialog} disabled={submitting} style={{ border: 'none', background: 'transparent', color: 'var(--color-text-muted)', fontSize: '1.3rem', cursor: 'pointer', lineHeight: 1 }}>×</button>
-          </div>
-
-          <div style={{ background: 'var(--color-surface-alt)', borderRadius: '10px', padding: '0.9rem 1rem', marginBottom: '1.25rem', border: '1px solid var(--color-border)' }}>
-            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>
-              This sends a <strong>linked copy</strong> of the recommendation to another department so they can implement
-              it and submit evidence. Your current record stays unchanged. The new department gets a notification and can
-              act immediately.
-            </p>
-          </div>
-
-          <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
-            Target department <span style={{ color: 'var(--danger)' }}>*</span>
-          </label>
-          <select
-            value={reassignDepartment}
-            onChange={(e) => setReassignDepartment(e.target.value)}
-            style={{
-              width: '100%', padding: '0.65rem 0.85rem', borderRadius: '8px',
-              border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
-              color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box', marginBottom: '1.25rem',
-            }}
-          >
-            <option value="">— Choose a department —</option>
-            {recDepartments
-              .filter((d) => d !== reassignRec.responsibleDepartment)
-              .map((d) => (
-                <option key={d} value={d}>{d}</option>
-              ))}
-          </select>
-
-          <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
-            Reason (optional)
-          </label>
-          <textarea
-            value={reassignReason}
-            onChange={(e) => setReassignReason(e.target.value)}
-            rows={3}
-            placeholder="e.g. This finding also applies to your department — please take action."
-            style={{
-              width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px',
-              border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
-              color: 'var(--color-text)', background: 'var(--color-surface)', resize: 'vertical',
-              boxSizing: 'border-box',
-            }}
-          />
-
-          <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', marginTop: '1.5rem' }}>
-            <button
-              onClick={closeReassignDialog}
-              disabled={submitting}
-              className="btn-secondary"
-            >
-              Cancel
-            </button>
-            <button
-              className="btn-submit"
-              onClick={handleReassign}
-              disabled={submitting || !reassignDepartment}
-            >
-              {submitting ? 'Reassigning...' : 'Reassign'}
-            </button>
-          </div>
-        </div>
-      </div>
-    )}
+    <ReassignModal
+      rec={reassignRec}
+      departments={recDepartments}
+      showToast={showToast}
+      onClose={closeReassignDialog}
+      onReassigned={() => {
+        setSelected(null);
+        fetchRecs();
+      }}
+    />
     </Navbar>
   );
 };

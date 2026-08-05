@@ -280,7 +280,8 @@
 .btn-view-rec,
 .btn-submit-evidence,
 .btn-manage-rec,
-.btn-edit-rec {
+.btn-edit-rec,
+.btn-reassign-rec {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -374,6 +375,27 @@
 .btn-edit-rec:focus-visible {
   outline: none;
   box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.4);
+}
+
+/* Reassign — violet outline, distinct from Edit/View */
+.btn-reassign-rec {
+  background: #ffffff;
+  color: #7c3aed;                    /* violet-600 */
+  border-color: #ddd6fe;             /* violet-200 */
+}
+.btn-reassign-rec:hover {
+  background: #f5f3ff;               /* violet-50 */
+  border-color: #8b5cf6;             /* violet-500 */
+  color: #6d28d9;                    /* violet-700 */
+  box-shadow: 0 3px 10px rgba(139, 92, 246, 0.18);
+  transform: translateY(-1px);
+}
+.btn-reassign-rec:active {
+  transform: translateY(0);
+}
+.btn-reassign-rec:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.4);
 }
 
 .btn-send-director {
@@ -1864,6 +1886,16 @@
   background: #1e1b4b;              /* indigo-950 */
   border-color: #6366f1;            /* indigo-500 */
   color: #c7d2fe;                   /* indigo-200 */
+}
+[data-theme="dark"] .btn-reassign-rec {
+  background: #1f1147;              /* deep violet surface */
+  color: #c4b5fd;                   /* violet-300 */
+  border-color: #6d28d9;            /* violet-800 */
+}
+[data-theme="dark"] .btn-reassign-rec:hover {
+  background: #2e1065;              /* violet-950 */
+  border-color: #8b5cf6;            /* violet-500 */
+  color: #ddd6fe;                   /* violet-200 */
 }
 [data-theme="dark"] .dept-total {
   background: var(--color-surface-alt);

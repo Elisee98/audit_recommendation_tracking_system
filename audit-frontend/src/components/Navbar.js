@@ -2,14 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   getUserRole, getUserEmail, logout,
-  canUploadRecommendations, canCreateRecommendation, isAuditor,
+  canUploadRecommendations, isAuditor,
   canAccessAdminFeatures, canSubmitDepartmentEvidence, isManagementRole, canRequestMeetings,
 } from '../utils/roleUtils';
 import './Home.css';
 
 const Navbar = ({ children, activePage }) => {
   const navigate = useNavigate();
-  const location = useLocation();
   const location = useLocation();
   const [sidebarHidden, setSidebarHidden] = useState(true);
   const [reportsOpen, setReportsOpen] = useState(location.pathname === '/reports');
