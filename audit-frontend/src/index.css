@@ -23,7 +23,7 @@ a {
 
 /* Shared layout measurements for pages using the fixed system sidebar. */
 :root {
-  --app-sidebar-width: 220px;
+  --app-sidebar-width: 280px;
 }
 
 /* Keep fixed-sidebar layouts from painting content underneath the sidebar.

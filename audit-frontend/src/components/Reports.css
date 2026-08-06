@@ -21,7 +21,9 @@
 .reports-inbox-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-family: var(--font-sans);      /* clean, legible sans-serif */
+  font-size: 13.5px;                  /* data rows in the 13–14px range */
+  color: var(--color-text);
   background: var(--color-surface);
   border-radius: 8px;
   overflow: hidden;
@@ -29,14 +31,26 @@
 
 .reports-inbox-table th,
 .reports-inbox-table td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--color-border);
+  padding: 12px 14px;                 /* generous, balanced cell padding */
+  border-bottom: 1px solid var(--color-border);   /* horizontal dividers only */
   text-align: left;
-  vertical-align: top;
+  vertical-align: middle;
 }
 
 .reports-inbox-table thead {
-  background: var(--color-surface-alt);
+  background: var(--color-surface-alt);   /* subtle light-gray header row */
+}
+
+.reports-inbox-table th {
+  font-weight: 600;                   /* slightly heavier than data rows */
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.reports-inbox-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--color-surface) 96%, var(--color-primary));  /* light tint on hover */
 }
 
 .reports-inbox-sub {
@@ -137,50 +151,53 @@
   width: 100%;
   min-width: 1000px; /* floor width so columns scroll instead of being squeezed */
   border-collapse: collapse;
-  font-size: 13.5px;
+  font-family: var(--font-sans);      /* clean, legible sans-serif */
+  font-size: 13.5px;                  /* data rows in the 13–14px range */
+  color: var(--color-text);           /* dark slate — never harsh black */
 }
 
 .recommendations-table thead {
-  background: var(--color-surface-alt, #f8fafc);
-  border-bottom: 2px solid var(--color-border);
+  background: var(--color-surface-alt, #f8fafc);   /* subtle light-gray header row */
   position: sticky;
   top: 0;
   z-index: 2;
 }
 
 .recommendations-table th {
-  padding: 11px 14px;
+  padding: 13px 14px;                 /* generous header breathing room */
   text-align: left;
-  font-weight: 700;
-  color: var(--color-text-muted);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+  font-weight: 600;                   /* slightly heavier than data rows */
+  color: var(--color-text-secondary); /* slate-600 — muted but legible */
+  font-size: 12px;
+  letter-spacing: 0.02em;
   white-space: nowrap;
+  border-bottom: 1px solid var(--color-border);   /* thin header divider */
 }
 
 .recommendations-table td {
-  padding: 11px 14px;
-  border-bottom: 1px solid var(--color-border);
-  color: var(--color-text);
+  padding: 13px 14px;                 /* generous, balanced cell padding */
+  border-bottom: 1px solid var(--color-border);   /* horizontal dividers only */
+  color: var(--color-text);           /* slate-800 — dark but not pitch black */
   vertical-align: middle;
   white-space: nowrap;    /* prevent text/buttons from wrapping mid-cell */
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: background-color 0.15s ease;   /* smooth hover tint */
 }
 
 /* Actions column must never shrink or wrap, keeping the View/Edit buttons fully visible */
 .recommendations-table td:last-child {
   white-space: nowrap;
-  min-width: 200px;
+  width: 280px;    /* fixed width — uniform Actions column across every row */
+  min-width: 280px;
 }
 
 .recommendations-table tbody tr:nth-child(even) td {
-  background: color-mix(in srgb, var(--color-surface) 98%, var(--color-text));
+  background: color-mix(in srgb, var(--color-surface) 98.5%, var(--color-text));  /* whisper-subtle zebra */
 }
 
 .recommendations-table tbody tr:hover td {
-  background: color-mix(in srgb, var(--color-surface) 94%, var(--color-primary));
+  background: color-mix(in srgb, var(--color-surface) 96%, var(--color-primary));  /* extremely light blue tint */
 }
 
 /* Actions column stays pinned to the right edge so buttons are always visible
@@ -196,6 +213,8 @@
 .rec-actions-head {
   background: var(--color-surface-alt);
   z-index: 3;
+  text-align: left;                  /* header matches the left-aligned buttons below */
+  width: 280px;                      /* fixed width — mirrors the cell for a uniform column */
 }
 
 .rec-actions-cell {
@@ -230,51 +249,70 @@
 
 .status-badge {
   display: inline-block;
-  padding: 3px 10px;
+  padding: 3px 11px;
   border-radius: 20px;
   font-size: 11.5px;
   font-weight: 600;
   white-space: nowrap;
   letter-spacing: 0.01em;
+  border: 1px solid transparent;      /* soft muted chip — border per tone below */
 }
 
 .status-pending {
   background: var(--warning-bg);
   color: var(--warning-ink);
+  border-color: var(--warning-border);
 }
 
 .status-in-progress {
   background: var(--info-bg);
   color: var(--info-ink);
+  border-color: var(--info-border);
 }
 
 .status-partially-implemented {
   background: var(--warning-bg);
   color: var(--warning-ink);
+  border-color: var(--warning-border);
 }
 
 .status-fully-implemented {
   background: var(--success-bg);
   color: var(--success-ink);
+  border-color: var(--success-border);
 }
 
 .status-not-applicable {
   background: var(--neutral-status-bg);
   color: var(--neutral-status-ink);
+  border-color: var(--neutral-status-border);
 }
 
 .status-beyond-rra-management-control {
   background: var(--danger-bg);
   color: var(--danger-ink);
+  border-color: var(--danger-border);
 }
 
-/* Actions cell */
+/* Actions cell — clean flex layout so every row's buttons start at the
+   exact same horizontal point, with an even 8px gap between them. */
 .rec-actions-cell {
   display: flex;
-  gap: 0.45rem;
+  gap: 8px;
   align-items: center;
+  justify-content: flex-start;       /* left-aligned — every row's buttons start on the same grid line */
   flex-wrap: nowrap;
 }
+
+/* ─────────────────────────────────────────────────────────────
+   ACTIONS COLUMN · UNIFIED BUTTON DESIGN SYSTEM
+   Every action button shares one design language: identical
+   height, padding, type, radius and motion. All buttons are
+   solid fills on a shared slate structure — no borders — with
+   a clear hierarchy: dark primary, light secondary, and a
+   dark tinted secondary-brand. All states transition smoothly
+   with a subtle lift + shadow.
+   ───────────────────────────────────────────────────────────── */
 
 /* Shared base for all action buttons in the table */
 .btn-view-rec,
@@ -285,33 +323,50 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.4rem;
-  padding: 0.42rem 0.95rem;
-  border-radius: 8px; /* clean medium corner — not a pill */
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  line-height: 1;
+  vertical-align: middle;            /* icon + text stay perfectly centered */
+  gap: 0.4rem;                       /* 6.4px — within the 6–8px icon/text rhythm */
+  box-sizing: border-box;            /* height includes border → pixel-identical boxes */
+  height: 34px;                      /* fixed height → perfect vertical alignment */
+  min-width: 88px;                   /* uniform width → buttons line up as a grid */
+  padding: 0 0.95rem;
+  border-radius: 8px;                /* clean medium corner — not a pill */
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;                  /* softer, professional type weight */
+  letter-spacing: 0.015em;
+  line-height: 1;                    /* neutral line box → text cannot drop downward */
   cursor: pointer;
   white-space: nowrap;
-  flex-shrink: 0; /* never shrink the View/Edit buttons */
-  border: 1px solid transparent;
+  flex: 0 0 auto;                    /* never shrink or grow out of alignment */
+  border: none;                      /* solid fills only — no outlines anywhere */
   user-select: none;
-  transition: all 0.2s ease-in-out;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);   /* tiny resting depth */
+  transition: all 0.2s ease;         /* smooth, elegant motion */
 }
 
-/* View — primary action: solid deep-slate fill */
+/* Action button icons — crisp 15px stroke glyphs, drawn in currentColor
+   so they always match the button text, kept off the a11y tree. */
+.btn-icon {
+  width: 15px;
+  height: 15px;
+  display: block;
+  flex-shrink: 0;
+}
+
+/* ── Solid · View — primary dark slate/charcoal ── */
 .btn-view-rec {
-  background: #1e293b;               /* slate-800 */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #334155;               /* slate-700 */
   color: #f8fafc;
-  border-color: #1e293b;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.18);
 }
 .btn-view-rec:hover {
-  background: #334155;               /* slate-700 — slightly lighter on hover */
-  border-color: #334155;
-  box-shadow: 0 4px 12px rgba(51, 65, 85, 0.3);
+  background: #475569;               /* slate-600 */
+  color: #ffffff;
   transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(51, 65, 85, 0.28);
 }
 .btn-view-rec:active {
   transform: translateY(0);
@@ -319,83 +374,90 @@
 }
 .btn-view-rec:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.4);
+  box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.45);
 }
 
-/* Submit evidence — primary blue */
+/* ── Solid · Submit evidence — muted professional blue ── */
 .btn-submit-evidence {
-  background: var(--color-primary, #2563eb);
-  color: #fff;
-  border-color: var(--color-primary, #2563eb);
-  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.22);
+  background: #3b5bdb;               /* muted indigo-blue */
+  color: #ffffff;
+  box-shadow: 0 1px 2px rgba(59, 91, 219, 0.22);
 }
 .btn-submit-evidence:hover {
-  background: var(--color-primary-hover, #1d4ed8);
-  border-color: var(--color-primary-hover, #1d4ed8);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+  background: #3451d1;
   transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(59, 91, 219, 0.3);
 }
 .btn-submit-evidence:active {
   transform: translateY(0);
+  box-shadow: 0 1px 3px rgba(59, 91, 219, 0.22);
+}
+.btn-submit-evidence:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.4);
 }
 
-/* Manage (legacy alias — neutral outline, kept for backward compat) */
+/* ── Solid · Manage (legacy alias) — neutral slate ── */
 .btn-manage-rec {
   background: #ffffff;
   color: #475569;                    /* slate-600 */
-  border-color: #cbd5e1;             /* slate-300 */
 }
 .btn-manage-rec:hover {
-  background: #f8fafc;
-  border-color: #94a3b8;
+  background: #f8fafc;               /* slate-50 */
   color: #334155;
-  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.1);
   transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
 }
 .btn-manage-rec:active {
   transform: translateY(0);
 }
 
-/* Edit — secondary action: subtle indigo outline */
+/* ── Solid · Edit — soft neutral slate, clearly visible on white cells ── */
 .btn-edit-rec {
-  background: #ffffff;
-  color: #4338ca;                    /* indigo-700 */
-  border-color: #c7d2fe;             /* indigo-200 */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e2e8f0;               /* slate-200 — soft solid gray */
+  color: #1e293b;                    /* slate-800 — dark, highly readable */
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 .btn-edit-rec:hover {
-  background: #eef2ff;               /* indigo-50 */
-  border-color: #6366f1;             /* indigo-500 */
-  color: #3730a3;                    /* indigo-800 */
-  box-shadow: 0 3px 10px rgba(99, 102, 241, 0.16);
+  background: #cbd5e1;               /* slate-300 */
+  color: #0f172a;                    /* slate-900 */
   transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12);
 }
 .btn-edit-rec:active {
   transform: translateY(0);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 .btn-edit-rec:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.4);
+  box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.45);
 }
 
-/* Reassign — violet outline, distinct from Edit/View */
+/* ── Solid · Reassign — same soft slate fill as Edit, black label ── */
 .btn-reassign-rec {
-  background: #ffffff;
-  color: #7c3aed;                    /* violet-600 */
-  border-color: #ddd6fe;             /* violet-200 */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #e2e8f0;               /* slate-200 — matches Edit fill */
+  color: #000000;                    /* black label */
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
 }
 .btn-reassign-rec:hover {
-  background: #f5f3ff;               /* violet-50 */
-  border-color: #8b5cf6;             /* violet-500 */
-  color: #6d28d9;                    /* violet-700 */
-  box-shadow: 0 3px 10px rgba(139, 92, 246, 0.18);
+  background: #cbd5e1;               /* slate-300 — matches Edit hover */
+  color: #000000;
   transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(139, 92, 246, 0.16);
 }
 .btn-reassign-rec:active {
   transform: translateY(0);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 .btn-reassign-rec:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.4);
+  box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.45);
 }
 
 .btn-send-director {
@@ -1866,36 +1928,44 @@
 }
 
 /* ── Dark mode: action button fixes (hardcoded #fff → theme-aware) ── */
-[data-theme="dark"] .btn-view-rec,
+[data-theme="dark"] .btn-view-rec {
+  background: #475569;              /* slate-600 — keeps solid identity on dark */
+  color: #f8fafc;
+}
+[data-theme="dark"] .btn-view-rec:hover {
+  background: #64748b;              /* slate-500 */
+  color: #ffffff;
+}
 [data-theme="dark"] .btn-manage-rec {
   background: var(--color-surface);
   color: var(--color-text);
-  border-color: var(--color-border-strong);
 }
-[data-theme="dark"] .btn-view-rec:hover,
 [data-theme="dark"] .btn-manage-rec:hover {
   background: var(--color-surface-alt);
-  border-color: var(--color-text-muted);
+}
+[data-theme="dark"] .btn-submit-evidence {
+  background: #3451d1;              /* muted blue */
+  color: #ffffff;
+}
+[data-theme="dark"] .btn-submit-evidence:hover {
+  background: #4263eb;
+  color: #ffffff;
 }
 [data-theme="dark"] .btn-edit-rec {
-  background: #151335;              /* deep indigo surface */
-  color: #a5b4fc;                   /* indigo-300 */
-  border-color: #3730a3;            /* indigo-800 */
+  background: #e2e8f0;              /* slate-200 — soft solid gray */
+  color: #1e293b;                   /* slate-800 */
 }
 [data-theme="dark"] .btn-edit-rec:hover {
-  background: #1e1b4b;              /* indigo-950 */
-  border-color: #6366f1;            /* indigo-500 */
-  color: #c7d2fe;                   /* indigo-200 */
+  background: #cbd5e1;              /* slate-300 */
+  color: #0f172a;                   /* slate-900 */
 }
 [data-theme="dark"] .btn-reassign-rec {
-  background: #1f1147;              /* deep violet surface */
-  color: #c4b5fd;                   /* violet-300 */
-  border-color: #6d28d9;            /* violet-800 */
+  background: #e2e8f0;              /* slate-200 — matches Edit fill */
+  color: #000000;                   /* black label */
 }
 [data-theme="dark"] .btn-reassign-rec:hover {
-  background: #2e1065;              /* violet-950 */
-  border-color: #8b5cf6;            /* violet-500 */
-  color: #ddd6fe;                   /* violet-200 */
+  background: #cbd5e1;              /* slate-300 — matches Edit hover */
+  color: #000000;
 }
 [data-theme="dark"] .dept-total {
   background: var(--color-surface-alt);
