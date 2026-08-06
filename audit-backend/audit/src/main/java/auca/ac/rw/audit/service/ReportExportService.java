@@ -1,6 +1,7 @@
 package auca.ac.rw.audit.service;
 
 import auca.ac.rw.audit.dto.AuditRecommendationResponse;
+import auca.ac.rw.audit.dto.DashboardStatsResponse;
 import com.itextpdf.text.BaseColor;
 import com.itextpdf.text.Chunk;
 import com.itextpdf.text.Document;
@@ -65,6 +66,7 @@ import java.util.stream.Collectors;
 @Slf4j
 public class ReportExportService {
     private final AuditRecommendationService auditRecommendationService;
+    private final DashboardService dashboardService;
 
     private static final DateTimeFormatter DT_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
     private static final DateTimeFormatter D_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
@@ -89,6 +91,15 @@ public class ReportExportService {
             long inProgress = list.stream().filter(r -> isStatus(r, "IN_PROGRESS")).count();
             long pending = list.stream().filter(r -> isStatus(r, "PENDING")).count();
             return new ExportSummary(list.size(), overdue, completed, inProgress, pending);
+        }
+
+        static ExportSummary from(DashboardStatsResponse stats) {
+            long total = stats.getTotalRecommendations() != null ? stats.getTotalRecommendations() : 0L;
+            long overdue = stats.getOverdue() != null ? stats.getOverdue() : 0L;
+            long completed = stats.getCompleted() != null ? stats.getCompleted() : 0L;
+            long inProgress = stats.getInProgress() != null ? stats.getInProgress() : 0L;
+            long pending = stats.getPending() != null ? stats.getPending() : 0L;
+            return new ExportSummary(total, overdue, completed, inProgress, pending);
         }
 
         private static boolean isStatus(AuditRecommendationResponse r, String status) {
@@ -1476,6 +1487,347 @@ public class ReportExportService {
                 : Comparator.nullsLast(Comparator.<LocalDateTime>reverseOrder());
         Comparator<AuditRecommendationResponse> byTime = Comparator.comparing(keyFun, timeOrder);
         return byTime.thenComparing(r -> r.getId() != null ? r.getId() : 0L);
+    }
+
+    /**
+     * Export the role-scoped Implementation Progress Summary to Excel.
+     * The stats are computed by {@link DashboardService}, which already applies the
+     * caller's role-based scope (Internal Audit vs QMS vs department).
+     */
+    public byte[] exportProgressSummaryToExcel(String department, String userEmail) throws IOException {
+        DashboardStatsResponse stats = dashboardService.getDashboardStats(department, userEmail);
+        ExportSummary summary = ExportSummary.from(stats);
+        String deptLabel = department != null && !department.isEmpty() ? department : "All departments";
+        String reportRef = reportReference();
+        final int COL_COUNT = 8;
+
+        try (XSSFWorkbook wb = new XSSFWorkbook()) {
+            wb.getProperties().getCoreProperties().setTitle(REPORT_TITLE);
+            wb.getProperties().getCoreProperties().setCreator(ORG_NAME);
+
+            XSSFSheet sheet = wb.createSheet("Progress Summary");
+            sheet.setTabColor(new XSSFColor(STAT_GREEN_RGB, null));
+
+            XSSFCellStyle bannerStyle   = createExcelBannerStyle(wb);
+            XSSFCellStyle bannerTitle   = createExcelBannerTitleStyle(wb);
+            XSSFCellStyle bannerSub     = createExcelBannerSubStyle(wb);
+            XSSFCellStyle metaStyle     = createExcelMetaStyle(wb);
+            XSSFCellStyle sectionStyle  = createExcelSectionStyle(wb);
+            XSSFCellStyle headStyle     = createExcelHeaderStyle(wb);
+            XSSFCellStyle dataStyle     = createExcelDataStyle(wb);
+            XSSFCellStyle altDataStyle  = createExcelAltDataStyle(wb);
+            XSSFCellStyle footerStyle   = createExcelFooterStyle(wb);
+            XSSFCellStyle kpiLabelStyle = createExcelKpiLabelStyle(wb);
+            XSSFCellStyle kpiBlue       = createExcelKpiValueColorStyle(wb, BRAND_DARK_RGB);
+            XSSFCellStyle kpiGreen      = createExcelKpiValueColorStyle(wb, STAT_GREEN_RGB);
+            XSSFCellStyle kpiOrange     = createExcelKpiValueColorStyle(wb, STAT_ORANGE_RGB);
+            XSSFCellStyle kpiRed        = createExcelKpiValueColorStyle(wb, STAT_RED_RGB);
+            XSSFCellStyle kpiGray       = createExcelKpiValueColorStyle(wb,
+                    new byte[]{(byte) 117, (byte) 117, (byte) 117});
+
+            int rowIdx = 0;
+
+            // ── Banner ──
+            for (int r = 0; r < 3; r++) {
+                Row br = sheet.createRow(rowIdx++);
+                br.setHeightInPoints(r == 0 ? 44 : r == 1 ? 26 : 20);
+                for (int c = 0; c < COL_COUNT; c++) br.createCell(c).setCellStyle(bannerStyle);
+            }
+            embedExcelLogo(wb, sheet);
+            mergeAndSet(sheet, 0, 0, 0, COL_COUNT - 1, "Implementation Progress Summary  —  " + REPORT_TITLE, bannerTitle);
+            mergeAndSet(sheet, 1, 0, 1, COL_COUNT - 1, ORG_NAME + "  |  " + DEPT_NAME, bannerSub);
+            mergeAndSet(sheet, 2, 0, 2, COL_COUNT - 1,
+                    "Ref: " + reportRef + "  |  Generated: " + LocalDateTime.now().format(DT_FMT)
+                            + "  |  Department: " + deptLabel, metaStyle);
+
+            sheet.createRow(rowIdx++).setHeightInPoints(8);  // spacer
+
+            // ── KPI section ──
+            Row secKpi = sheet.createRow(rowIdx++);
+            secKpi.setHeightInPoints(22);
+            mergeAndSet(sheet, secKpi.getRowNum(), 0, secKpi.getRowNum(), COL_COUNT - 1,
+                    "Key performance indicators", sectionStyle);
+
+            String[] kpiLabels = {"Total", "Completed", "In progress", "Overdue", "Pending"};
+            String[] kpiValues = {
+                    String.valueOf(summary.total()),
+                    String.valueOf(summary.completed()),
+                    String.valueOf(summary.inProgress()),
+                    String.valueOf(summary.overdue()),
+                    String.valueOf(summary.pending())
+            };
+            XSSFCellStyle[] kpiValueStyles = {kpiBlue, kpiGreen, kpiOrange, kpiRed, kpiGray};
+
+            Row kpiLabelRow = sheet.createRow(rowIdx++);
+            kpiLabelRow.setHeightInPoints(16);
+            Row kpiValueRow = sheet.createRow(rowIdx++);
+            kpiValueRow.setHeightInPoints(36);
+            for (int k = 0; k < kpiLabels.length; k++) {
+                int s = (k * COL_COUNT) / kpiLabels.length;
+                int e = ((k + 1) * COL_COUNT) / kpiLabels.length - 1;
+                mergeAndSet(sheet, kpiLabelRow.getRowNum(), s, kpiLabelRow.getRowNum(), e, kpiLabels[k], kpiLabelStyle);
+                mergeAndSet(sheet, kpiValueRow.getRowNum(), s, kpiValueRow.getRowNum(), e, kpiValues[k], kpiValueStyles[k]);
+            }
+
+            sheet.createRow(rowIdx++).setHeightInPoints(10);  // spacer
+
+            // ── Workflow progress section ──
+            Row secWf = sheet.createRow(rowIdx++);
+            secWf.setHeightInPoints(22);
+            mergeAndSet(sheet, secWf.getRowNum(), 0, secWf.getRowNum(), COL_COUNT - 1,
+                    "Workflow progress", sectionStyle);
+
+            Row hRow = sheet.createRow(rowIdx++);
+            hRow.setHeightInPoints(24);
+            mergeAndSet(sheet, hRow.getRowNum(), 0, hRow.getRowNum(), 4, "Stage", headStyle);
+            Cell hCnt  = hRow.createCell(5); hCnt.setCellValue("Count"); hCnt.setCellStyle(headStyle);
+            Cell hTot  = hRow.createCell(6); hTot.setCellValue("Total"); hTot.setCellStyle(headStyle);
+            Cell hRate = hRow.createCell(7); hRate.setCellValue("Progress"); hRate.setCellStyle(headStyle);
+
+            long total = stats.getTotalRecommendations() != null ? stats.getTotalRecommendations() : 0L;
+            long uploaded  = stats.getUploaded() != null ? stats.getUploaded() : 0L;
+            long submitted = stats.getSubmitted() != null ? stats.getSubmitted() : 0L;
+            long validated = stats.getValidated() != null ? stats.getValidated() : 0L;
+            long[][] stages = {
+                    {uploaded, total},
+                    {submitted, total},
+                    {validated, total}
+            };
+            String[] stageNames = {
+                    "Recommendations uploaded",
+                    "Submissions by departments",
+                    "Validated by auditors"
+            };
+            for (int i = 0; i < stageNames.length; i++) {
+                Row row = sheet.createRow(rowIdx++);
+                row.setHeightInPoints(22);
+                XSSFCellStyle s = (i % 2 == 0) ? dataStyle : altDataStyle;
+                long pct = total > 0 ? Math.round(100.0 * stages[i][0] / total) : 0;
+                mergeAndSet(sheet, row.getRowNum(), 0, row.getRowNum(), 4, stageNames[i], s);
+                Cell c1 = row.createCell(5); c1.setCellValue(stages[i][0]); c1.setCellStyle(s);
+                Cell c2 = row.createCell(6); c2.setCellValue(stages[i][1]); c2.setCellStyle(s);
+                Cell c3 = row.createCell(7); c3.setCellValue(pct + "%");    c3.setCellStyle(s);
+            }
+
+            sheet.createRow(rowIdx++).setHeightInPoints(8);  // spacer
+
+            // ── Summary line ──
+            long compRate = total > 0 ? Math.round(100.0 * summary.completed() / total) : 0;
+            Row statsRow = sheet.createRow(rowIdx++);
+            statsRow.setHeightInPoints(20);
+            mergeAndSet(sheet, statsRow.getRowNum(), 0, statsRow.getRowNum(), COL_COUNT - 1,
+                    "Total: " + total + "  |  Completed: " + summary.completed() + " (" + compRate + "%)"
+                            + "  |  Pending: " + summary.pending() + "  |  Overdue: " + summary.overdue(),
+                    dataStyle);
+
+            // ── Footer ──
+            Row noteRow = sheet.createRow(rowIdx);
+            mergeAndSet(sheet, noteRow.getRowNum(), 0, noteRow.getRowNum(), COL_COUNT - 1,
+                    "CONFIDENTIAL — RRA official use only.", footerStyle);
+
+            // ── Column widths ──
+            for (int i = 0; i < 5; i++) sheet.setColumnWidth(i, 4500);
+            sheet.setColumnWidth(5, 2600);
+            sheet.setColumnWidth(6, 2600);
+            sheet.setColumnWidth(7, 3000);
+
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+            wb.write(outputStream);
+            return outputStream.toByteArray();
+        }
+    }
+
+    /**
+     * Export the role-scoped Implementation Progress Summary to PDF.
+     * Stats come from {@link DashboardService}, which applies the caller's role scope.
+     */
+    public byte[] exportProgressSummaryToPDF(String department, String userEmail) throws IOException {
+        DashboardStatsResponse stats = dashboardService.getDashboardStats(department, userEmail);
+        ExportSummary summary = ExportSummary.from(stats);
+        String deptLabel = department != null && !department.isEmpty() ? department : "All departments";
+        String reportRef = reportReference();
+
+        try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
+            Document document = new Document(PageSize.A4, 36, 36, 55, 45);
+            PdfWriter writer = PdfWriter.getInstance(document, outputStream);
+            writer.setPageEvent(new RraPdfFooter());
+            document.open();
+
+            addProgressPdfHeader(document, deptLabel, reportRef);
+
+            Font sectionFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, rgb(BRAND_DARK_RGB));
+            Paragraph kpiTitle = new Paragraph("Key performance indicators", sectionFont);
+            kpiTitle.setSpacingBefore(4f);
+            kpiTitle.setSpacingAfter(8f);
+            document.add(kpiTitle);
+
+            addPdfKpiDashboard(document, summary);
+            addPdfWorkflowProgress(document, stats);
+            addPdfProgressStamp(document);
+
+            document.close();
+            return outputStream.toByteArray();
+        } catch (DocumentException e) {
+            log.error("Error generating progress summary PDF: {}", e.getMessage(), e);
+            throw new IOException("Failed to generate PDF: " + e.getMessage(), e);
+        }
+    }
+
+    private void addProgressPdfHeader(Document document, String deptLabel, String reportRef)
+            throws DocumentException, IOException {
+        byte[] logoBytes = loadLogoPngBytes();
+        boolean hasLogo = logoBytes != null && logoBytes.length > 0;
+        PdfPTable banner = new PdfPTable(hasLogo ? new float[]{1.1f, 4f} : new float[]{1f});
+        banner.setWidthPercentage(100);
+        banner.setSpacingAfter(10f);
+
+        BaseColor bannerBg = rgb(BRAND_DARK_RGB);
+        Font titleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 15, BaseColor.WHITE);
+        Font subFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 10, new BaseColor(220, 230, 255));
+        Font metaFont = FontFactory.getFont(FontFactory.HELVETICA, 8.5f, new BaseColor(200, 210, 240));
+
+        if (hasLogo) {
+            Image logo = Image.getInstance(logoBytes);
+            logo.scaleToFit(72, 72);
+            PdfPCell logoCell = new PdfPCell(logo, false);
+            logoCell.setBackgroundColor(bannerBg);
+            logoCell.setBorder(PdfPCell.NO_BORDER);
+            logoCell.setPadding(10f);
+            logoCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+            banner.addCell(logoCell);
+        }
+
+        Paragraph block = new Paragraph();
+        block.add(new Phrase(ORG_NAME + "\n", titleFont));
+        block.add(new Phrase("Implementation Progress Summary\n", subFont));
+        block.add(new Phrase(DEPT_NAME + "\n\n", subFont));
+        block.add(new Phrase("Department: " + deptLabel + "\n", metaFont));
+        block.add(new Phrase("Ref: " + reportRef + "  |  Generated: " + LocalDateTime.now().format(DT_FMT), metaFont));
+
+        PdfPCell textCell = new PdfPCell(block);
+        textCell.setBackgroundColor(bannerBg);
+        textCell.setBorder(PdfPCell.NO_BORDER);
+        textCell.setPadding(12f);
+        textCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        banner.addCell(textCell);
+        document.add(banner);
+    }
+
+    private void addPdfWorkflowProgress(Document document, DashboardStatsResponse stats) throws DocumentException {
+        long total = stats.getTotalRecommendations() != null ? stats.getTotalRecommendations() : 0L;
+        long uploaded  = stats.getUploaded() != null ? stats.getUploaded() : 0L;
+        long submitted = stats.getSubmitted() != null ? stats.getSubmitted() : 0L;
+        long validated = stats.getValidated() != null ? stats.getValidated() : 0L;
+
+        Font sectionFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, rgb(BRAND_DARK_RGB));
+        Paragraph section = new Paragraph("Workflow progress", sectionFont);
+        section.setSpacingBefore(10f);
+        section.setSpacingAfter(8f);
+        document.add(section);
+
+        PdfPTable table = new PdfPTable(4);
+        table.setWidthPercentage(100);
+        table.setWidths(new float[]{4f, 1.2f, 1.2f, 1.4f});
+        table.setSpacingAfter(12f);
+
+        Font headerFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8f, BaseColor.WHITE);
+        BaseColor headerBg = rgb(BRAND_DARK_RGB);
+        String[] headers = {"Stage", "Count", "Total", "Progress"};
+        for (String h : headers) {
+            PdfPCell cell = new PdfPCell(new Phrase(h, headerFont));
+            cell.setBackgroundColor(headerBg);
+            cell.setPadding(5f);
+            cell.setHorizontalAlignment(Element.ALIGN_CENTER);
+            cell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+            cell.setBorderColor(BaseColor.WHITE);
+            table.addCell(cell);
+        }
+
+        Font dataFont = FontFactory.getFont(FontFactory.HELVETICA, 8f, BaseColor.BLACK);
+        BaseColor altGray = new BaseColor(248, 250, 252);
+        String[][] stages = {
+                {"Recommendations uploaded", String.valueOf(uploaded)},
+                {"Submissions by departments", String.valueOf(submitted)},
+                {"Validated by auditors", String.valueOf(validated)},
+        };
+        boolean alternate = false;
+        for (String[] stage : stages) {
+            BaseColor rowBg = alternate ? altGray : BaseColor.WHITE;
+            alternate = !alternate;
+            long count = Long.parseLong(stage[1]);
+            long pct = total > 0 ? Math.round(100.0 * count / total) : 0;
+            addPdfCell(table, stage[0], dataFont, rowBg, Element.ALIGN_LEFT);
+            addPdfCell(table, String.valueOf(count), dataFont, rowBg, Element.ALIGN_CENTER);
+            addPdfCell(table, String.valueOf(total), dataFont, rowBg, Element.ALIGN_CENTER);
+            addPdfCell(table, pct + "%", dataFont, rowBg, Element.ALIGN_CENTER);
+        }
+        document.add(table);
+
+        long completed = stats.getCompleted() != null ? stats.getCompleted() : 0L;
+        long pending = stats.getPending() != null ? stats.getPending() : 0L;
+        long overdue = stats.getOverdue() != null ? stats.getOverdue() : 0L;
+        long compRate = total > 0 ? Math.round(100.0 * completed / total) : 0;
+        Font summaryFont = FontFactory.getFont(FontFactory.HELVETICA, 8f, BaseColor.DARK_GRAY);
+        Paragraph summaryP = new Paragraph(
+                "Total: " + total + "  |  Completed: " + completed + " (" + compRate + "%)"
+                        + "  |  Pending: " + pending + "  |  Overdue: " + overdue,
+                summaryFont);
+        summaryP.setSpacingAfter(10f);
+        document.add(summaryP);
+    }
+
+    private void addPdfProgressStamp(Document document) throws DocumentException {
+        PdfPTable sigTable = new PdfPTable(2);
+        sigTable.setWidthPercentage(100);
+        sigTable.setWidths(new float[]{5f, 3f});
+        sigTable.setSpacingBefore(14f);
+
+        Font sigLabelFont  = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 8f, BaseColor.DARK_GRAY);
+        Font sigValueFont  = FontFactory.getFont(FontFactory.HELVETICA, 8f, BaseColor.BLACK);
+        Font sigLineFont   = FontFactory.getFont(FontFactory.HELVETICA, 8f, BaseColor.GRAY);
+        Font stampLabelFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 7.5f, rgb(BRAND_DARK_RGB));
+
+        PdfPCell dateCell = new PdfPCell();
+        dateCell.setBorder(Rectangle.NO_BORDER);
+        dateCell.setPaddingTop(6f);
+        dateCell.setPaddingBottom(6f);
+        dateCell.setPaddingLeft(4f);
+        Paragraph datePara = new Paragraph();
+        datePara.add(new Chunk("Report Date\n", sigLabelFont));
+        datePara.add(new Chunk(
+                java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy")),
+                sigValueFont));
+        dateCell.addElement(datePara);
+        sigTable.addCell(dateCell);
+
+        PdfPCell sigCell = new PdfPCell();
+        sigCell.setBorder(Rectangle.NO_BORDER);
+        sigCell.setPaddingTop(6f);
+        sigCell.setPaddingBottom(6f);
+        sigCell.setHorizontalAlignment(Element.ALIGN_CENTER);
+        Paragraph sigPara = new Paragraph();
+        sigPara.add(new Chunk("\n\n", sigValueFont));
+        sigPara.add(new Chunk("_______________________________\n", sigLineFont));
+        sigPara.add(new Chunk("Authorized Signature", sigLabelFont));
+        sigPara.setAlignment(Element.ALIGN_CENTER);
+        sigCell.addElement(sigPara);
+        sigTable.addCell(sigCell);
+
+        PdfPCell stampCell = new PdfPCell();
+        stampCell.setBorder(Rectangle.BOX);
+        stampCell.setBorderColor(rgb(BRAND_DARK_RGB));
+        stampCell.setBorderWidth(1.5f);
+        stampCell.setPadding(8f);
+        stampCell.setMinimumHeight(60f);
+        stampCell.setHorizontalAlignment(Element.ALIGN_CENTER);
+        stampCell.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        Paragraph stampPara = new Paragraph();
+        stampPara.add(new Chunk("OFFICIAL STAMP", stampLabelFont));
+        stampPara.setAlignment(Element.ALIGN_CENTER);
+        stampCell.addElement(stampPara);
+        sigTable.addCell(stampCell);
+
+        document.add(sigTable);
     }
 
     /** Backward-compatible overload (default: newest first by created date, all scopes). */
