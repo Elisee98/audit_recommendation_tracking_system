@@ -7,6 +7,11 @@ import Navbar from './Navbar';
 import SupportingFilesUpload, { uploadSupportingFiles } from './SupportingFilesUpload';
 import './AuditEntry.css';
 
+// Standard "Type of Audit Carried Out" options. Any legacy value found on an
+// existing record is appended to the list dynamically so it is never lost.
+const AUDIT_TYPES = ['IT Audit', 'Performance Audit', 'Compliance Audit'];
+const OTHER_AUDIT_TYPE = '__other_audit_type__';
+
 const AuditEntry = () => {
   const navigate = useNavigate();
   const { id } = useParams();            // present when editing an existing record
@@ -43,6 +48,12 @@ const AuditEntry = () => {
     attachment: null,
     attachmentDescription: '',
   });
+
+  // Dropdown selection for "Type of Audit Carried Out" plus the free-text used
+  // when the user picks "Other". formData.auditType always holds the value that
+  // is actually submitted.
+  const [auditTypeSelect, setAuditTypeSelect] = useState('');
+  const [customAuditType, setCustomAuditType] = useState('');
 
   const [findings, setFindings] = useState([{
     id: Date.now(),
@@ -113,6 +124,15 @@ const AuditEntry = () => {
       { value: 'EA', label: 'External Audit (EA)' },
     ];
   }, [userRole]);
+
+  // Appends a legacy/custom auditType value to the standard options so editing
+  // an old record never drops its original value.
+  const auditTypeOptions = useMemo(() => {
+    const list = [...AUDIT_TYPES];
+    const current = formData.auditType || '';
+    if (current && !list.includes(current)) list.push(current);
+    return list;
+  }, [formData.auditType]);
 
   useEffect(() => {
     const role = getUserRole();
@@ -240,6 +260,7 @@ const AuditEntry = () => {
           auditorFollowUp: rec.auditorFollowUp || '',
           recommendationType: rec.recommendationType || 'IA',
         });
+        setAuditTypeSelect(rec.auditType || '');
         setPreviousImplementationStatus(rec.implementationStatus || 'Pending');
 
         // Populate the finding card so an edited draft shows its saved finding fields
@@ -290,6 +311,8 @@ const AuditEntry = () => {
       if (saved) {
         const s = JSON.parse(saved);
         if (s.formData) setFormData((prev) => ({ ...prev, ...s.formData, attachment: null }));
+        if (typeof s.auditTypeSelect === 'string') setAuditTypeSelect(s.auditTypeSelect);
+        if (typeof s.customAuditType === 'string') setCustomAuditType(s.customAuditType);
         if (Array.isArray(s.findings) && s.findings.length) {
           setFindings(s.findings.map((f) => ({ ...f, supportingFiles: [] })));
         }
@@ -313,9 +336,10 @@ const AuditEntry = () => {
       const serializableFindings = findings.map(({ supportingFiles, ...finding }) => finding);
       sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({
         formData: fd, findings: serializableFindings, activities, auditTeams, responsibleStaffList, auditorFollowUpList,
+        auditTypeSelect, customAuditType,
       }));
     } catch { /* ignore (e.g. storage full) */ }
-  }, [isEditMode, formData, findings, activities, auditTeams, responsibleStaffList, auditorFollowUpList]);
+  }, [isEditMode, formData, findings, activities, auditTeams, responsibleStaffList, auditorFollowUpList, auditTypeSelect, customAuditType]);
 
   const implementationStatuses = [
     'Pending',
@@ -348,6 +372,23 @@ const AuditEntry = () => {
     } else if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: '' }));
     }
+  };
+
+  const handleAuditTypeChange = (e) => {
+    const v = e.target.value;
+    setAuditTypeSelect(v);
+    // formData.auditType always holds the real value submitted to the API.
+    setFormData((prev) => ({ ...prev, auditType: v === OTHER_AUDIT_TYPE ? customAuditType : v }));
+    if (errors.auditType) setErrors((prev) => ({ ...prev, auditType: '' }));
+  };
+
+  const handleCustomAuditTypeChange = (e) => {
+    const v = e.target.value;
+    setCustomAuditType(v);
+    if (auditTypeSelect === OTHER_AUDIT_TYPE) {
+      setFormData((prev) => ({ ...prev, auditType: v }));
+    }
+    if (errors.auditType) setErrors((prev) => ({ ...prev, auditType: '' }));
   };
 
   const handleFindingChange = (id, field, value) => {
@@ -734,15 +775,32 @@ const AuditEntry = () => {
                 <label htmlFor="auditType">
                   Type of Audit Carried Out <span className="required">*</span>
                 </label>
-                <input
-                  type="text"
+                <select
                   id="auditType"
                   name="auditType"
-                  value={formData.auditType}
-                  onChange={handleChange}
+                  value={auditTypeSelect}
+                  onChange={handleAuditTypeChange}
                   className={errors.auditType ? 'error' : ''}
-                  placeholder="Enter audit type"
-                />
+                >
+                  <option value="">Select audit type</option>
+                  {auditTypeOptions.map((type) => (
+                    <option key={type} value={type}>
+                      {type}
+                    </option>
+                  ))}
+                  <option value={OTHER_AUDIT_TYPE}>Other</option>
+                </select>
+                {auditTypeSelect === OTHER_AUDIT_TYPE && (
+                  <input
+                    type="text"
+                    id="customAuditType"
+                    value={customAuditType}
+                    onChange={handleCustomAuditTypeChange}
+                    className={errors.auditType ? 'error' : ''}
+                    placeholder="Enter audit type"
+                    style={{ marginTop: '0.5rem' }}
+                  />
+                )}
                 {errors.auditType && <span className="error-message">{errors.auditType}</span>}
               </div>
 

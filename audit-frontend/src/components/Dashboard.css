@@ -90,6 +90,45 @@
 }
 .jh-btn-primary:hover { background: #1d4ed8; }
 
+.btn-export {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.btn-export:hover:not(:disabled) { opacity: 0.9; }
+.btn-export:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+.btn-excel {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.btn-excel:hover:not(:disabled) {
+  background: var(--color-primary);
+  color: #fff;
+}
+.btn-pdf {
+  background: var(--color-primary);
+  color: #fff;
+  border-color: var(--color-primary);
+}
+.btn-pdf:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
+
 /* ── Tabs ── */
 .jh-tabs {
   display: flex;
