@@ -7,11 +7,17 @@ import {
 } from '../utils/roleUtils';
 import './Home.css';
 
-const Navbar = ({ children, activePage }) => {
+const Navbar = ({ children, activePage, onReportsFilterClick }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarHidden, setSidebarHidden] = useState(true);
-  const [reportsOpen, setReportsOpen] = useState(location.pathname === '/reports');
+  const onReportsRoute = location.pathname === '/reports' || location.pathname.startsWith('/reports/progress-summary');
+  const [reportsOpen, setReportsOpen] = useState(onReportsRoute);
+
+  const goToReports = (status) => {
+    if (onReportsFilterClick) onReportsFilterClick(status);
+    navigate(`/reports?status=${status}`);
+  };
 
   const userRole = getUserRole();
   const userEmail = getUserEmail();
@@ -74,15 +80,19 @@ const Navbar = ({ children, activePage }) => {
             <span className="nav-label">Dashboard</span>
           </button>
 
-          {/* Reports — solid sky-blue button + light card sub-menu */}
+          {/* Reports — dropdown with modern glass card */}
           <div className="nav-reports">
-            <button
-              className="nav-reports-btn"
-              onClick={() => {
-                setReportsOpen((o) => !o);
-                setMonitoringOpen(false);
-                if (location.pathname !== '/reports') navigate('/reports');
-              }}
+<button
+  className={`nav-reports-btn${reportsOpen ? ' open' : ''}`}
+  onClick={() => {
+    setReportsOpen((o) => !o);
+    setMonitoringOpen(false);
+
+    if (location.pathname !== "/reports") {
+      navigate("/reports");
+    }
+  }}
+>
             >
               <svg className="nav-reports-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
@@ -97,50 +107,54 @@ const Navbar = ({ children, activePage }) => {
               <div className="nav-reports-card">
                 {/* All recommendations */}
                 <button
-                  className={`nav-reports-row${statusParam === 'ALL' ? ' active' : ''}`}
-                  onClick={() => navigate('/reports?status=ALL')}
+                  className={`nav-reports-row nav-reports-row--all${statusParam === 'ALL' ? ' active' : ''}`}
+                  onClick={() => goToReports('ALL')}
                 >
-                  <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <circle cx="12" cy="12" r="10" /><line x1="2" y1="12" x2="22" y2="12" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-                  </svg>
-                  <span className="nav-reports-row-label">All recommendations</span>
-                  {statusParam === 'ALL' && (
-                    <svg className="nav-reports-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="9 18 15 12 9 6" />
+                  <span className="nav-reports-chip">
+                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <circle cx="12" cy="12" r="10" /><line x1="2" y1="12" x2="22" y2="12" /><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
                     </svg>
-                  )}
+                  </span>
+                  <span className="nav-reports-row-label">All recommendations</span>
                 </button>
 
                 {/* Open recommendations */}
                 <button
-                  className={`nav-reports-row${statusParam === 'OPEN' ? ' active' : ''}`}
-                  onClick={() => navigate('/reports?status=OPEN')}
+                  className={`nav-reports-row nav-reports-row--open${statusParam === 'OPEN' ? ' active' : ''}`}
+                  onClick={() => goToReports('OPEN')}
                 >
-                  <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                  </svg>
-                  <span className="nav-reports-row-label">Open recommendations</span>
-                  {statusParam === 'OPEN' && (
-                    <svg className="nav-reports-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="9 18 15 12 9 6" />
+                  <span className="nav-reports-chip">
+                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
                     </svg>
-                  )}
+                  </span>
+                  <span className="nav-reports-row-label">Open recommendations</span>
                 </button>
 
                 {/* Closed recommendations */}
                 <button
-                  className={`nav-reports-row${statusParam === 'CLOSED' ? ' active' : ''}`}
-                  onClick={() => navigate('/reports?status=CLOSED')}
+                  className={`nav-reports-row nav-reports-row--closed${statusParam === 'CLOSED' ? ' active' : ''}`}
+                  onClick={() => goToReports('CLOSED')}
                 >
-                  <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  <span className="nav-reports-row-label">Closed recommendations</span>
-                  {statusParam === 'CLOSED' && (
-                    <svg className="nav-reports-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="9 18 15 12 9 6" />
+                  <span className="nav-reports-chip">
+                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="20 6 9 17 4 12" />
                     </svg>
-                  )}
+                  </span>
+                  <span className="nav-reports-row-label">Closed recommendations</span>
+                </button>
+
+                {/* Progress Summary */}
+                <button
+                  className={`nav-reports-row nav-reports-row--progress${location.pathname.startsWith('/reports/progress-summary') ? ' active' : ''}`}
+                  onClick={() => navigate('/reports/progress-summary')}
+                >
+                  <span className="nav-reports-chip">
+                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
+                    </svg>
+                  </span>
+                  <span className="nav-reports-row-label">Progress Summary</span>
                 </button>
               </div>
             )}

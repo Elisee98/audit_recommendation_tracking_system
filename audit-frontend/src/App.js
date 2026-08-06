@@ -4,6 +4,7 @@ import Login from './components/Login';
 import Home from './components/Home';
 import AuditEntry from './components/AuditEntry';
 import Reports from './components/Reports';
+import ProgressSummary from './components/ProgressSummary';
 import UserManagement from './components/UserManagement';
 import BackupManagement from './components/BackupManagement';
 import HelpSupport from './components/HelpSupport';
@@ -63,6 +64,14 @@ function App() {
           element={
             <ProtectedRoute>
               <Reports />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/reports/progress-summary"
+          element={
+            <ProtectedRoute>
+              <ProgressSummary />
             </ProtectedRoute>
           }
         />
