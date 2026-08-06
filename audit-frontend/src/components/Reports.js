@@ -522,6 +522,22 @@ const Reports = () => {
                                 className="btn-submit-evidence"
                                 onClick={() => setResponseRecId(rec.id)}
                               >
+                                <svg
+                                  className="btn-icon"
+                                  aria-hidden="true"
+                                  focusable="false"
+                                  width="15"
+                                  height="15"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                >
+                                  <path d="m22 2-7 20-4-9-9-4Z" />
+                                  <path d="M22 2 11 13" />
+                                </svg>
                                 Review &amp; resubmit
                               </button>
                             </td>
@@ -785,6 +801,22 @@ const Reports = () => {
                                 onClick={() => navigate(`/recommendations/${rec.id}`)}
                                 title="View full recommendation details"
                               >
+                                <svg
+                                  className="btn-icon"
+                                  aria-hidden="true"
+                                  focusable="false"
+                                  width="15"
+                                  height="15"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                  stroke="currentColor"
+                                  strokeWidth="2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                >
+                                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
+                                  <circle cx="12" cy="12" r="3" />
+                                </svg>
                                 View
                               </button>
                               {/* Submit / resubmit evidence — dept staff only, and only when the rec is awaiting a dept response
@@ -804,6 +836,22 @@ const Reports = () => {
                                   onClick={() => setResponseRecId(rec.id)}
                                   title="Submit evidence for this recommendation"
                                 >
+                                  <svg
+                                    className="btn-icon"
+                                    aria-hidden="true"
+                                    focusable="false"
+                                    width="15"
+                                    height="15"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  >
+                                    <path d="m22 2-7 20-4-9-9-4Z" />
+                                    <path d="M22 2 11 13" />
+                                  </svg>
                                   {(rec.workflowStatus === 'RETURNED_BY_AUDITOR' || rec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON')
                                     ? 'Resubmit evidence'
                                     : 'Submit evidence'}
@@ -816,6 +864,21 @@ const Reports = () => {
                                   onClick={() => navigate(`/audit-entry/${rec.id}`)}
                                   title="Edit this recommendation"
                                 >
+                                  <svg
+                                    className="btn-icon"
+                                    aria-hidden="true"
+                                    focusable="false"
+                                    width="15"
+                                    height="15"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  >
+                                    <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
+                                  </svg>
                                   Edit
                                 </button>
                               )}
@@ -826,6 +889,24 @@ const Reports = () => {
                                   onClick={() => setReassignRec(rec)}
                                   title="Send a linked copy of this recommendation to another department"
                                 >
+                                  <svg
+                                    className="btn-icon"
+                                    aria-hidden="true"
+                                    focusable="false"
+                                    width="15"
+                                    height="15"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="2"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                  >
+                                    <path d="m16 3 4 4-4 4" />
+                                    <path d="M20 7H4" />
+                                    <path d="m8 21-4-4 4-4" />
+                                    <path d="M4 17h16" />
+                                  </svg>
                                   Reassign
                                 </button>
                               )}
