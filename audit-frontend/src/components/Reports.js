@@ -37,7 +37,7 @@ function redFlagForRecommendation(rec) {
 }
 
 // Distinct label per recommendation type — QMS is kept separate from Internal/External Audit.
-function auditTypeLabel(rec) {
+function recommendationTypeLabel(rec) {
   switch (rec.recommendationType) {
     case 'IA': return 'Internal Audit (IA)';
     case 'EA': return 'External Audit (EA)';
@@ -345,6 +345,15 @@ const Reports = () => {
     calculateStats(filtered);
   };
 
+  // Called by the sidebar Reports dropdown BEFORE navigating. When the user re-clicks
+  // the status they are already viewing, the URL does not change, so we force a fresh
+  // fetch here — the list always refreshes even on a repeat click.
+  const handleReportsFilterClick = (status) => {
+    if (status === listImplementation) {
+      fetchRecommendations();
+    }
+  };
+
   const calculateStats = (recs) => {
     // Filter by selected department if one is selected
     const filteredRecs = selectedDepartment 
@@ -422,7 +431,7 @@ const Reports = () => {
   };
 
   return (
-    <Navbar activePage="reports">
+    <Navbar activePage="reports" onReportsFilterClick={handleReportsFilterClick}>
         {/* Header */}
         <header className="reports-header-compact">
           <div className="header-content-compact">
@@ -733,6 +742,7 @@ const Reports = () => {
                         <th>Recommendation (summary)</th>
                         <th>Department</th>
                         <th>Audit Type</th>
+                        <th>Recommendation Type</th>
                         <th>Director status</th>
                         <th>Dispatched to dept.</th>
                         <th>Initial impl. deadline</th>
@@ -763,7 +773,8 @@ const Reports = () => {
                             <td className="finding-title">{rec.findingTitle || 'N/A'}</td>
                             <td className="finding-title" title={rec.recommendation || ''}>{recShort}</td>
                             <td>{rec.responsibleDepartment || 'N/A'}</td>
-                            <td>{auditTypeLabel(rec)}</td>
+                            <td>{rec.auditType || 'N/A'}</td>
+                            <td>{recommendationTypeLabel(rec)}</td>
                             <td>
                               {rec.workflowStatus === 'RETURNED_TO_AUDITOR' && (
                                 <span style={{ display: 'inline-block', marginBottom: '0.25rem', padding: '0.2rem 0.5rem', borderRadius: '4px', fontSize: '0.78rem', fontWeight: 700, background: 'var(--warning-bg)', color: 'var(--warning-ink)', border: '1px solid var(--warning-border)' }}>
