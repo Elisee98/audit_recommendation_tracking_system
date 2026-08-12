@@ -287,6 +287,7 @@ public class AuditRecommendation {
     public enum ValidationStatus {
         FULLY_IMPLEMENTED,
         PARTIALLY_IMPLEMENTED,
+        NOT_IMPLEMENTED,
         NOT_APPLICABLE,
         BEYOND_RRA_MANAGEMENT_CONTROL
     }

@@ -14,23 +14,28 @@ import auca.ac.rw.audit.repository.AdministrativeChangeLogRepository;
 import auca.ac.rw.audit.repository.SignupRequestRepository;
 import auca.ac.rw.audit.repository.UserRepository;
 import auca.ac.rw.audit.util.PermissionUtil;
+import auca.ac.rw.audit.util.RoleDepartmentPolicy;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.util.List;
 import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class UserManagementService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final AdministrativeChangeLogRepository adminChangeLogRepository;
     private final SignupRequestRepository signupRequestRepository;
+    private final EmailService emailService;
 
     @Lazy
     @Autowired
@@ -95,6 +100,23 @@ public class UserManagementService {
         if (request.getRole() != null && !PermissionUtil.canManageUsersAndBackups(requester)) {
             throw new RuntimeException("Only the Internal Audit Director can change user roles");
         }
+
+        if (user.getRole() == Role.ADMIN) {
+            if (request.getRole() != null && request.getRole() != Role.ADMIN) {
+                throw new RuntimeException("The bootstrap ADMIN role cannot be changed from user management");
+            }
+            if (request.getDepartment() != null && !request.getDepartment().isBlank()) {
+                throw new RuntimeException("The bootstrap ADMIN account cannot be assigned to a department");
+            }
+        } else {
+            String effectiveDepartment = request.getDepartment() != null
+                    ? request.getDepartment()
+                    : user.getDepartment();
+            Role effectiveRole = request.getRole() != null
+                    ? request.getRole()
+                    : user.getRole();
+            RoleDepartmentPolicy.validateAssignment(effectiveDepartment, effectiveRole);
+        }
         
         // Update user fields
         if (request.getUserId() != null) {
@@ -135,6 +157,9 @@ public class UserManagementService {
         
         if (request.getRole() != null && PermissionUtil.canManageUsersAndBackups(requester)) {
             Role newRole = request.getRole();
+            if (newRole == Role.ADMIN && user.getRole() != Role.ADMIN) {
+                throw new RuntimeException("ADMIN accounts cannot be assigned from user management; use the configured app.admin.* bootstrap instead");
+            }
             if (user.getRole() != newRole) {
                 logAdminChange(
                         requester,
@@ -218,8 +243,8 @@ public class UserManagementService {
         User admin = userRepository.findByEmail(adminEmail)
                 .orElseThrow(() -> new RuntimeException("Admin user not found"));
         
-        if (!PermissionUtil.canManageUsersAndBackups(admin)) {
-            throw new RuntimeException("Only Directors and Team Leaders can manage users");
+        if (admin.getRole() != Role.ADMIN) {
+            throw new RuntimeException("Only ADMIN can create user accounts");
         }
         
         // Check if email already exists
@@ -239,18 +264,33 @@ public class UserManagementService {
         } catch (IllegalArgumentException e) {
             throw new RuntimeException("Invalid role: " + request.getRole());
         }
-        
+        RoleDepartmentPolicy.validateAssignment(request.getDepartment(), role);
+
+        // Every administrator-created account must replace its initial password on first
+        // login. When no password is supplied, generate one and deliver it by email.
+        boolean adminSetPassword = request.getPassword() != null && !request.getPassword().isBlank();
+        String password = adminSetPassword ? request.getPassword() : generateTempPassword();
+
         User user = new User();
         user.setUserId(request.getUserId());
         user.setEmail(request.getEmail());
         user.setPhone(request.getPhone());
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
+        user.setPassword(passwordEncoder.encode(password));
         user.setDepartment(request.getDepartment());
         user.setRole(role);
+        user.setIsTempPassword(true);
         user.setOtpEnabled(false);
-        
+
         user = userRepository.save(user);
-        
+
+        if (!adminSetPassword) {
+            try {
+                emailService.sendTempPasswordEmail(user.getEmail(), password);
+            } catch (Exception e) {
+                log.warn("Could not email temporary password to {}: {}", user.getEmail(), e.getMessage());
+            }
+        }
+
         // Log administrative change
         logAdminChange(
                 admin,
@@ -261,9 +301,11 @@ public class UserManagementService {
                 null,
                 null,
                 null,
-                String.format("Created user account: %s (%s) with role %s", user.getEmail(), user.getUserId(), role)
+                adminSetPassword
+                        ? String.format("Created user account: %s (%s) with role %s and an administrator-set temporary password", user.getEmail(), user.getUserId(), role)
+                        : String.format("Created user account: %s (%s) with role %s and a system-generated temporary password", user.getEmail(), user.getUserId(), role)
         );
-        
+
         return mapToResponse(user);
     }
     
@@ -278,9 +320,19 @@ public class UserManagementService {
         
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
-        
-        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+
+        // Option 1b: trigger a reset — the system generates the temporary password and
+        // emails it; isTempPassword forces the user to change it at next login.
+        String tempPassword = generateTempPassword();
+        user.setPassword(passwordEncoder.encode(tempPassword));
+        user.setIsTempPassword(true);
         user = userRepository.save(user);
+
+        try {
+            emailService.sendTempPasswordEmail(user.getEmail(), tempPassword);
+        } catch (Exception e) {
+            log.warn("Could not email temporary password to {}: {}", user.getEmail(), e.getMessage());
+        }
         
         // Log administrative change
         String reason = request.getReason() != null ? request.getReason() : "Password reset by administrator";
@@ -293,7 +345,7 @@ public class UserManagementService {
                 "password",
                 "***", // Don't log actual passwords
                 "***",
-                String.format("Password reset for user %s. Reason: %s", user.getEmail(), reason)
+                String.format("Password reset for user %s (temporary password emailed). Reason: %s", user.getEmail(), reason)
         );
     }
     
@@ -313,7 +365,11 @@ public class UserManagementService {
         
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found with id: " + id));
-        
+
+        if (user.getRole() == Role.ADMIN) {
+            throw new RuntimeException("ADMIN accounts cannot be deleted; disable them instead");
+        }
+
         String userEmailForLog = user.getEmail();
         String userIdForLog = user.getUserId();
         
@@ -329,19 +385,58 @@ public class UserManagementService {
                 null,
                 String.format("Deleted user account: %s (%s)", userEmailForLog, userIdForLog)
         );
-        
+
         user.setIsDeleted(true);
         userRepository.save(user);
     }
-    
+
+    @Transactional
+    public void activateUser(Long id, String userEmail) {
+        User requester = userRepository.findByEmail(userEmail)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        if (!PermissionUtil.canManageUsersAndBackups(requester)) {
+            throw new RuntimeException("Only the Internal Audit Director can activate users");
+        }
+
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+
+        if (!Boolean.TRUE.equals(user.getIsDeleted())) {
+            throw new RuntimeException("User account is already active");
+        }
+
+        user.setIsDeleted(false);
+        userRepository.save(user);
+
+        logAdminChange(
+                requester,
+                "USER_ACTIVATED",
+                "USER",
+                user.getId(),
+                user.getEmail(),
+                null,
+                null,
+                null,
+                String.format("Re-enabled (activated) user account: %s (%s)", user.getEmail(), user.getUserId())
+        );
+    }
+
     @Transactional(readOnly = true)
     public List<SignupRequestResponse> getPendingSignupRequests(String adminEmail) {
         User admin = userRepository.findByEmail(adminEmail)
                 .orElseThrow(() -> new RuntimeException("User not found"));
-        if (!PermissionUtil.canApproveSignups(admin)) {
-            throw new RuntimeException("Access denied: only directors can view signup requests");
+        if (!PermissionUtil.canApproveSignups(admin) && !PermissionUtil.isDelegatedSignupApprover(admin)) {
+            throw new RuntimeException("Access denied: you are not authorized to view signup requests");
         }
-        return signupRequestRepository.findByStatus(SignupRequestStatus.PENDING).stream()
+        List<SignupRequest> requests = signupRequestRepository.findByStatus(SignupRequestStatus.PENDING);
+        if (PermissionUtil.isDelegatedSignupApprover(admin)) {
+            String track = PermissionUtil.delegationTrack(admin.getRole());
+            requests = requests.stream()
+                    .filter(sr -> track.equals(PermissionUtil.signupRequestTrack(sr.getRequestedRole())))
+                    .collect(Collectors.toList());
+        }
+        return requests.stream()
                 .map(this::mapToSignupRequestResponse)
                 .collect(Collectors.toList());
     }
@@ -350,11 +445,11 @@ public class UserManagementService {
     public UserResponse approveSignupRequest(Long requestId, String adminEmail) {
         User admin = userRepository.findByEmail(adminEmail)
                 .orElseThrow(() -> new RuntimeException("Admin user not found"));
-        if (!PermissionUtil.canApproveSignups(admin)) {
-            throw new RuntimeException("Access denied: only directors can approve signup requests");
-        }
-        auca.ac.rw.audit.model.SignupRequest sr = signupRequestRepository.findById(requestId)
+        SignupRequest sr = signupRequestRepository.findById(requestId)
                 .orElseThrow(() -> new RuntimeException("Signup request not found"));
+        if (!PermissionUtil.canApproveSignupRequest(admin, sr)) {
+            throw new RuntimeException("Access denied: you are not authorized to approve signup requests");
+        }
         if (sr.getStatus() != SignupRequestStatus.PENDING) {
             throw new RuntimeException("Signup request has already been decided");
         }
@@ -383,11 +478,11 @@ public class UserManagementService {
     public void rejectSignupRequest(Long requestId, String reason, String adminEmail) {
         User admin = userRepository.findByEmail(adminEmail)
                 .orElseThrow(() -> new RuntimeException("Admin user not found"));
-        if (!PermissionUtil.canApproveSignups(admin)) {
-            throw new RuntimeException("Access denied: only directors can reject signup requests");
-        }
-        auca.ac.rw.audit.model.SignupRequest sr = signupRequestRepository.findById(requestId)
+        SignupRequest sr = signupRequestRepository.findById(requestId)
                 .orElseThrow(() -> new RuntimeException("Signup request not found"));
+        if (!PermissionUtil.canApproveSignupRequest(admin, sr)) {
+            throw new RuntimeException("Access denied: you are not authorized to reject signup requests");
+        }
         if (sr.getStatus() != SignupRequestStatus.PENDING) {
             throw new RuntimeException("Signup request has already been decided");
         }
@@ -398,6 +493,62 @@ public class UserManagementService {
                 null, null, null,
                 String.format("Rejected signup request for %s (%s). Reason: %s", sr.getEmail(), sr.getUserId(), reason));
         notificationService.notifyApplicantOfRejection(sr, reason);
+    }
+
+    /** Max delegated backup signup approvers per track. */
+    private static final int MAX_DELEGATED_APPROVERS_PER_TRACK = 2;
+
+    /**
+     * ADMIN grants an auditor backup signup-approval for their track (max 2 per track).
+     * Directors remain permanent approvers regardless of this flag.
+     */
+    @Transactional
+    public UserResponse assignSignupApprovalDelegation(Long userId, String adminEmail) {
+        User admin = userRepository.findByEmail(adminEmail)
+                .orElseThrow(() -> new RuntimeException("Admin user not found"));
+        if (admin.getRole() != Role.ADMIN) {
+            throw new RuntimeException("Access denied: only ADMIN can assign signup approval delegation");
+        }
+        User target = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+        String track = PermissionUtil.delegationTrack(target.getRole());
+        if (track == null) {
+            throw new RuntimeException("Signup approval delegation can only be granted to INTERNAL_AUDITOR (AUDIT track) or QMS_AUDITOR (QMS track) users");
+        }
+        if (Boolean.TRUE.equals(target.getSignupApprovalDelegated())) {
+            return mapToResponse(target); // idempotent — already delegated
+        }
+        long delegatedCount = userRepository.findByRoleAndSignupApprovalDelegatedTrue(target.getRole()).size();
+        if (delegatedCount >= MAX_DELEGATED_APPROVERS_PER_TRACK) {
+            throw new RuntimeException("Maximum of " + MAX_DELEGATED_APPROVERS_PER_TRACK + " delegated signup approvers reached for the " + track + " track");
+        }
+        target.setSignupApprovalDelegated(true);
+        userRepository.save(target);
+        logAdminChange(admin, "SIGNUP_APPROVAL_DELEGATED", "USER", target.getId(), target.getEmail(),
+                "signupApprovalDelegated", "false", "true",
+                String.format("Delegated signup approval to %s (%s) as backup approver for the %s track", target.getEmail(), target.getUserId(), track));
+        return mapToResponse(target);
+    }
+
+    /** ADMIN revokes an auditor's delegated backup signup-approval capability. */
+    @Transactional
+    public UserResponse removeSignupApprovalDelegation(Long userId, String adminEmail) {
+        User admin = userRepository.findByEmail(adminEmail)
+                .orElseThrow(() -> new RuntimeException("Admin user not found"));
+        if (admin.getRole() != Role.ADMIN) {
+            throw new RuntimeException("Access denied: only ADMIN can remove signup approval delegation");
+        }
+        User target = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+        if (!Boolean.TRUE.equals(target.getSignupApprovalDelegated())) {
+            return mapToResponse(target); // idempotent — nothing to revoke
+        }
+        target.setSignupApprovalDelegated(false);
+        userRepository.save(target);
+        logAdminChange(admin, "SIGNUP_APPROVAL_DELEGATION_REMOVED", "USER", target.getId(), target.getEmail(),
+                "signupApprovalDelegated", "true", "false",
+                String.format("Removed signup approval delegation from %s (%s)", target.getEmail(), target.getUserId()));
+        return mapToResponse(target);
     }
 
     private void logAdminChange(
@@ -422,6 +573,16 @@ public class UserManagementService {
         log.setNewValue(newValue);
         log.setDescription(description);
         adminChangeLogRepository.save(log);
+    }
+
+    private String generateTempPassword() {
+        String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        SecureRandom random = new SecureRandom();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 8; i++) {
+            sb.append(chars.charAt(random.nextInt(chars.length())));
+        }
+        return sb.toString();
     }
     
     private SignupRequestResponse mapToSignupRequestResponse(auca.ac.rw.audit.model.SignupRequest sr) {
@@ -449,6 +610,7 @@ public class UserManagementService {
                 .createdAt(user.getCreatedAt())
                 .updatedAt(user.getUpdatedAt())
                 .deleted(Boolean.TRUE.equals(user.getIsDeleted()))
+                .signupApprovalDelegated(Boolean.TRUE.equals(user.getSignupApprovalDelegated()))
                 .build();
     }
 }

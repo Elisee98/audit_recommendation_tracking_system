@@ -24,3 +24,28 @@ export const ALL_DEPARTMENTS = [
   'Planning, Research and Statistics Division (PRSD)',
   'Revenue Accounting Division (RAD)',
 ];
+
+export const COMMISSIONER_GENERAL_DEPARTMENT = 'Commissioner General Office (CG Office)';
+export const INTERNAL_AUDIT_DEPARTMENT = 'Internal audit and Integrity Department (IAID)';
+
+export const INTERNAL_AUDIT_ROLES = [
+  'INTERNAL_AUDITOR',
+  'QMS_AUDITOR',
+  'DIRECTOR_IA',
+  'TEAM_LEADER_QMS',
+  'DEPARTMENTAL_STAFF',
+];
+
+/** Roles that an administrator may assign for the selected department. */
+export const rolesForDepartment = (department) => {
+  if (!department) return [];
+  if (department === INTERNAL_AUDIT_DEPARTMENT) return INTERNAL_AUDIT_ROLES;
+  if (department === COMMISSIONER_GENERAL_DEPARTMENT) return ['COMMISSIONER_GENERAL'];
+  return ['DEPARTMENTAL_STAFF'];
+};
+
+/** Automatically select a role when the department has exactly one valid role. */
+export const defaultRoleForDepartment = (department) => {
+  const roles = rolesForDepartment(department);
+  return roles.length === 1 ? roles[0] : '';
+};

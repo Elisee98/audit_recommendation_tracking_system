@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { auditRecommendationService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import { getUserDepartment, getUserRole } from '../utils/roleUtils';
@@ -8,7 +8,12 @@ import '../styles/statusBadges.css';
 import './DepartmentEvidencePage.css';
 
 // ── Audit monitoring buckets / colour matrix (Green/Yellow/Red/Purple/Blue/Grey) ──
-const CLOSED_STATUSES = new Set(['FULLY_IMPLEMENTED', 'NOT_APPLICABLE', 'BEYOND_RRA_MANAGEMENT_CONTROL']);
+const VALIDATION_WORKFLOW = new Set([
+  'SUBMITTED_FOR_VALIDATION',
+  'AUDITOR_VALIDATED',
+  'PROPOSED_TO_DIRECTOR',
+  'RETURNED_TO_AUDITOR',
+]);
 
 const STATUS_META = {
   FULLY_IMPLEMENTED: { label: 'Fully implemented', className: 'am-badge-green' },
@@ -48,13 +53,16 @@ const LEGEND = [
 // implementation status recorded on the recommendation, otherwise "pending".
 const resolveStatus = (r) => r.validationStatus || r.implementationStatus || 'PENDING';
 
+const CLOSED_STATUSES = new Set([
+  'FULLY_IMPLEMENTED',
+  'NOT_APPLICABLE',
+  'BEYOND_RRA_MANAGEMENT_CONTROL',
+]);
+
 // Submission for validation / Open (after dispatch) / Closed.
 const bucketOf = (r) => {
-  if (CLOSED_STATUSES.has(resolveStatus(r))) return 'closed';
-  if (r.workflowStatus === 'SUBMITTED_FOR_VALIDATION'
-    || r.workflowStatus === 'AUDITOR_VALIDATED'
-    || r.workflowStatus === 'RETURNED_BY_DIRECTOR'
-    || r.workflowStatus === 'RETURNED_TO_AUDITOR') return 'validation';
+  if (r.workflowStatus === 'VALIDATED_BY_DIRECTOR' && CLOSED_STATUSES.has(r.validationStatus)) return 'closed';
+  if (VALIDATION_WORKFLOW.has(r.workflowStatus)) return 'validation';
   return 'open';
 };
 
@@ -66,16 +74,26 @@ const BUCKETS = [
 ];
 
 // Second row of filter tiles — by implementation/validation status.
-const STATUS_FILTERS = [
-  { key: 'FULLY_IMPLEMENTED', label: 'Fully implemented' },
-  { key: 'PARTIALLY_IMPLEMENTED', label: 'Partially implemented' },
-  { key: 'NOT_IMPLEMENTED', label: 'Not implemented' },
-  { key: 'NOT_APPLICABLE', label: 'Not applicable' },
-  { key: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA control' },
+const CLOSED_OUTCOMES = [
+  { key: 'FULLY_IMPLEMENTED', label: 'Fully implemented', hint: 'All agreed actions are complete', tone: 'success' },
+  { key: 'NOT_APPLICABLE', label: 'Not applicable', hint: 'No longer applicable to the department', tone: 'neutral' },
+  { key: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA', hint: 'Outside RRA management control', tone: 'beyond' },
 ];
+
+const ClosedOutcomeIcon = ({ outcome }) => {
+  if (outcome === 'FULLY_IMPLEMENTED') {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>;
+  }
+  if (outcome === 'NOT_APPLICABLE') {
+    return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m7 7 10 10" /></svg>;
+  }
+  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v5c0 4.6 3.4 7.8 8 9 4.6-1.2 8-4.4 8-9V7l-8-4Z" /><path d="M9 12h6" /></svg>;
+};
 
 const DepartmentMonitoring = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const viewParam = searchParams.get('view');
   const userDepartment = getUserDepartment() || '';
   const userRole = getUserRole();
   const [userEmail, setUserEmail] = useState('');
@@ -106,6 +124,22 @@ const DepartmentMonitoring = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userDepartment]);
 
+  useEffect(() => {
+    setStatusFilter('ALL');
+    if (viewParam === 'validation' || viewParam === 'open' || viewParam === 'closed') {
+      setBucket(viewParam);
+    } else {
+      setBucket('all');
+    }
+  }, [viewParam]);
+
+  const switchBucket = (key) => {
+    const next = bucket === key ? 'all' : key;
+    setBucket(next);
+    setStatusFilter('ALL');
+    setSearchParams(next === 'all' ? {} : { view: next });
+  };
+
   const counts = useMemo(() => {
     const c = { validation: 0, open: 0, closed: 0 };
     (recs || []).forEach((r) => {
@@ -114,10 +148,10 @@ const DepartmentMonitoring = () => {
     return c;
   }, [recs]);
 
-  const statusCounts = useMemo(() => {
+  const closedOutcomeCounts = useMemo(() => {
     const c = {};
-    STATUS_FILTERS.forEach((f) => { c[f.key] = 0; });
-    (recs || []).forEach((r) => {
+    CLOSED_OUTCOMES.forEach((f) => { c[f.key] = 0; });
+    (recs || []).filter((r) => bucketOf(r) === 'closed').forEach((r) => {
       const k = resolveStatus(r);
       if (c[k] !== undefined) c[k] += 1;
     });
@@ -177,7 +211,7 @@ const DepartmentMonitoring = () => {
                   key={b.key}
                   type="button"
                   className={`am-tile${bucket === b.key ? ' active' : ''}`}
-                  onClick={() => setBucket(bucket === b.key ? 'all' : b.key)}
+                  onClick={() => switchBucket(b.key)}
                 >
                   <span className="am-tile-label">{b.short}</span>
                   <span className="am-tile-count">{counts[b.key]}</span>
@@ -187,7 +221,7 @@ const DepartmentMonitoring = () => {
               <button
                 type="button"
                 className={`am-tile${bucket === 'all' ? ' active' : ''}`}
-                onClick={() => setBucket('all')}
+                onClick={() => switchBucket('all')}
               >
                 <span className="am-tile-label">All</span>
                 <span className="am-tile-count">{recs.length}</span>
@@ -195,30 +229,53 @@ const DepartmentMonitoring = () => {
               </button>
             </div>
 
-            {/* Row 2 — implementation/validation status filters */}
-            <div className="am-tiles am-tiles-secondary">
-              <button
-                type="button"
-                className={`am-tile${statusFilter === 'ALL' ? ' active' : ''}`}
-                onClick={() => setStatusFilter('ALL')}
-              >
-                <span className="am-tile-label">All statuses</span>
-                <span className="am-tile-count">{recs.length}</span>
-                <span className="am-tile-hint">No status filter</span>
-              </button>
-              {STATUS_FILTERS.map((f) => (
-                <button
-                  key={f.key}
-                  type="button"
-                  className={`am-tile${statusFilter === f.key ? ' active' : ''}`}
-                  onClick={() => setStatusFilter(statusFilter === f.key ? 'ALL' : f.key)}
-                >
-                  <span className="am-tile-label">{f.label}</span>
-                  <span className="am-tile-count">{statusCounts[f.key] || 0}</span>
-                  <span className="am-tile-hint">Filter by status</span>
-                </button>
-              ))}
-            </div>
+            {/* Closed-only terminal outcome cards */}
+            {bucket === 'closed' && (
+              <section className="am-closed-section" aria-labelledby="closed-outcomes-title">
+                <div className="am-closed-heading">
+                  <div>
+                    <h2 id="closed-outcomes-title">Closed outcomes</h2>
+                    <p>Choose an outcome to focus the recommendation list.</p>
+                  </div>
+                  {statusFilter !== 'ALL' && (
+                    <button type="button" className="am-clear-filter" onClick={() => setStatusFilter('ALL')}>
+                      Clear filter
+                    </button>
+                  )}
+                </div>
+                <div className="am-outcome-grid">
+                  <button
+                    type="button"
+                    className={`am-outcome-card am-outcome-all${statusFilter === 'ALL' ? ' active' : ''}`}
+                    onClick={() => setStatusFilter('ALL')}
+                  >
+                    <span className="am-outcome-icon">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><rect x="14" y="14" width="6" height="6" rx="1" /></svg>
+                    </span>
+                    <span className="am-outcome-content">
+                      <span className="am-outcome-label">All closed</span>
+                      <span className="am-outcome-hint">Every completed recommendation</span>
+                    </span>
+                    <span className="am-outcome-count">{counts.closed}</span>
+                  </button>
+                  {CLOSED_OUTCOMES.map((outcome) => (
+                    <button
+                      key={outcome.key}
+                      type="button"
+                      className={`am-outcome-card am-outcome-${outcome.tone}${statusFilter === outcome.key ? ' active' : ''}`}
+                      onClick={() => setStatusFilter(statusFilter === outcome.key ? 'ALL' : outcome.key)}
+                    >
+                      <span className="am-outcome-icon"><ClosedOutcomeIcon outcome={outcome.key} /></span>
+                      <span className="am-outcome-content">
+                        <span className="am-outcome-label">{outcome.label}</span>
+                        <span className="am-outcome-hint">{outcome.hint}</span>
+                      </span>
+                      <span className="am-outcome-count">{closedOutcomeCounts[outcome.key] || 0}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {/* Colour matrix legend */}
             <div className="am-legend">

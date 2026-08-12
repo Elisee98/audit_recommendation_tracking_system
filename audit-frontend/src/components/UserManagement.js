@@ -1,10 +1,22 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { userManagementService } from '../services/api';
-import { canAccessAdminFeatures, getUserRole } from '../utils/roleUtils';
+import {
+  canAccessAdminFeatures,
+  getUserRole,
+  canApproveSignups,
+  canManageSignupApprovalDelegation,
+  isEligibleForSignupApprovalDelegation,
+  delegationTrackForRole,
+} from '../utils/roleUtils';
 import { useNavigate } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
 import Navbar from './Navbar';
+import {
+  ALL_DEPARTMENTS,
+  defaultRoleForDepartment,
+  rolesForDepartment,
+} from '../utils/departments';
 import './UserManagement.css';
 
 const ROLES = [
@@ -14,6 +26,7 @@ const ROLES = [
   'TEAM_LEADER_QMS',
   'DEPARTMENTAL_STAFF',
   'COMMISSIONER_GENERAL',
+  'ADMIN',
 ];
 
 const ROLE_META = {
@@ -23,40 +36,13 @@ const ROLE_META = {
   TEAM_LEADER_QMS:     { label: 'Team Leader QMS',       color: '#b45309', bg: '#fef3c7' },
   DEPARTMENTAL_STAFF:  { label: 'Dept. Staff',           color: '#374151', bg: '#f3f4f6' },
   COMMISSIONER_GENERAL:{ label: 'Commissioner General',  color: '#be185d', bg: '#fce7f3' },
+  ADMIN:               { label: 'Administrator',         color: '#0a2e5c', bg: '#e0e7ff' },
 };
 
-const canDirectlyManageUsers = (role) =>
-  role === 'DIRECTOR_IA' || role === 'TEAM_LEADER_QMS';
+const canCreateUsers = (role) => role === 'ADMIN';
 
-// Only directors approve/reject signup requests
-const canApproveSignups = (role) =>
-  role === 'DIRECTOR_IA' || role === 'TEAM_LEADER_QMS';
-
-const DEPARTMENTS = [
-  'Commissioner General Office (CG Office)',
-  'Domestic Taxes Department (DTD)',
-  'Customs Services Department (CSD)',
-  'Finance Department (FIND)',
-  'Information Technology & Digital Transformation Department (ITDTD)',
-  'Legal Services and Board Affairs Department (LSBAD)',
-  'Strategy and Risk Analysis Department (SRAD)',
-  'Internal audit and Integrity Department (IAID)',
-  'Administration and Logistics Division (ALD)',
-  'Human Resource (HR)',
-  'Strategic Intelligence and Investigation Division (SIID)',
-  'Taxpayer Service and Communication Division (TPS)',
-  'Taxpayer Audit Division (TAD)',
-  'Provincial and Decentralized Revenue Division (PDRD)',
-  'Debt Management Division (DMD)',
-  'Registration, filing and Payment Division (RFPD)',
-  'Tax Control and Operational Support Division (TCOSD)',
-  'Customs Operations Divisions (COD)',
-  'Customs Operations Support Division (COSD)',
-  'Single Project Implementation Unit (SPIU)',
-  'Compliance Risk Analysis and Data Analytics Division (CRADAD)',
-  'Planning, Research and Statistics Division (PRSD)',
-  'Revenue Accounting Division (RAD)',
-];
+// Max ADMIN-delegated backup signup approvers per track (matches the backend)
+const MAX_DELEGATED_APPROVERS_PER_TRACK = 2;
 
 function RoleBadge({ role }) {
   const meta = ROLE_META[role] || { label: role, color: '#374151', bg: '#f3f4f6' };
@@ -84,15 +70,33 @@ function ConfirmModal({ message, onConfirm, onCancel, danger }) {
 }
 
 function EditModal({ user, onSave, onCancel }) {
-  const [form, setForm] = useState({ ...user });
+  const [form, setForm] = useState(() => {
+    if (user.role === 'ADMIN') return { ...user };
+    const validRoles = rolesForDepartment(user.department);
+    return {
+      ...user,
+      role: validRoles.includes(user.role)
+        ? user.role
+        : defaultRoleForDepartment(user.department),
+    };
+  });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
 
-  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const isBootstrapAdmin = form.role === 'ADMIN';
+  const availableRoles = isBootstrapAdmin ? ['ADMIN'] : rolesForDepartment(form.department);
+  const set = (k, v) => setForm(f => {
+    if (k !== 'department') return { ...f, [k]: v };
+    const validRoles = rolesForDepartment(v);
+    const role = validRoles.includes(f.role) ? f.role : defaultRoleForDepartment(v);
+    return { ...f, department: v, role };
+  });
 
   const handleSave = async () => {
     if (!form.userId?.trim()) { setErr('User ID is required'); return; }
     if (!form.email?.trim())  { setErr('Email is required'); return; }
+    if (!isBootstrapAdmin && !form.department) { setErr('Department is required'); return; }
+    if (!form.role) { setErr('Role is required'); return; }
     setSaving(true);
     setErr('');
     try {
@@ -126,15 +130,16 @@ function EditModal({ user, onSave, onCancel }) {
           </div>
           <div className="um-field">
             <label>Department</label>
-            <select value={form.department || ''} onChange={e => set('department', e.target.value)}>
+            <select value={form.department || ''} onChange={e => set('department', e.target.value)} disabled={isBootstrapAdmin}>
               <option value="">— Select Department —</option>
-              {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
+              {ALL_DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
             </select>
           </div>
           <div className="um-field">
             <label>Role</label>
-            <select value={form.role || ''} onChange={e => set('role', e.target.value)}>
-              {ROLES.map(r => (
+            <select value={form.role || ''} onChange={e => set('role', e.target.value)} disabled={isBootstrapAdmin || !form.department}>
+              {availableRoles.length !== 1 && <option value="">— Select Role —</option>}
+              {availableRoles.map(r => (
                 <option key={r} value={r}>{ROLE_META[r]?.label || r}</option>
               ))}
             </select>
@@ -152,17 +157,13 @@ function EditModal({ user, onSave, onCancel }) {
 }
 
 function ResetPasswordModal({ user, onSave, onCancel }) {
-  const [password, setPassword]   = useState('');
-  const [confirm,  setConfirm]    = useState('');
-  const [saving,   setSaving]     = useState(false);
-  const [err,      setErr]        = useState('');
+  const [saving, setSaving] = useState(false);
+  const [err, setErr] = useState('');
 
   const handleSave = async () => {
-    if (password.length < 6)    { setErr('Password must be at least 6 characters'); return; }
-    if (password !== confirm)   { setErr('Passwords do not match'); return; }
     setSaving(true); setErr('');
     try {
-      await onSave(password);
+      await onSave();
     } catch (e) {
       setErr(e.message || 'Failed to reset'); setSaving(false);
     }
@@ -175,18 +176,11 @@ function ResetPasswordModal({ user, onSave, onCancel }) {
           <h3>Reset Password</h3>
           <button className="um-close" onClick={onCancel}>✕</button>
         </div>
-        <p className="um-subtitle">Setting new password for <strong>{user.email}</strong></p>
+        <p className="um-subtitle">
+          Reset the password for <strong>{user.email}</strong>? A temporary password will be
+          generated and emailed to the user. They must change it at their next login.
+        </p>
         {err && <div className="um-alert um-alert-error">{err}</div>}
-        <div className="um-modal-body">
-          <div className="um-field">
-            <label>New Password</label>
-            <input type="password" value={password} onChange={e => setPassword(e.target.value)} placeholder="Min. 6 characters" />
-          </div>
-          <div className="um-field">
-            <label>Confirm Password</label>
-            <input type="password" value={confirm} onChange={e => setConfirm(e.target.value)} placeholder="Repeat password" />
-          </div>
-        </div>
         <div className="um-modal-footer">
           <button className="um-btn um-btn-ghost" onClick={onCancel} disabled={saving}>Cancel</button>
           <button className="um-btn um-btn-primary" onClick={handleSave} disabled={saving}>
@@ -200,15 +194,20 @@ function ResetPasswordModal({ user, onSave, onCancel }) {
 
 function CreateUserModal({ onSave, onCancel }) {
   const USER_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
+  const PW_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
   const [form, setForm] = useState({
-    userId: '', email: '', phone: '', password: '', department: '', role: 'DEPARTMENTAL_STAFF'
+    userId: '', email: '', phone: '', password: '', department: '', role: ''
   });
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const [userIdError, setUserIdError] = useState('');
 
+  const availableRoles = rolesForDepartment(form.department);
   const set = (k, v) => {
-    setForm(f => ({ ...f, [k]: v }));
+    setForm(f => k === 'department'
+      ? { ...f, department: v, role: defaultRoleForDepartment(v) }
+      : { ...f, [k]: v });
     if (k === 'userId') {
       if (v && !USER_ID_PATTERN.test(v)) {
         setUserIdError('User ID can only contain letters, digits, underscores (_), and hyphens (-)');
@@ -223,7 +222,18 @@ function CreateUserModal({ onSave, onCancel }) {
     if (userIdError) { setErr(userIdError); return; }
     if (!form.email?.trim()) { setErr('Email is required'); return; }
     if (!form.phone?.trim()) { setErr('Phone is required'); return; }
-    if (!form.password?.trim()) { setErr('Password is required'); return; }
+    if (!form.department) { setErr('Department is required'); return; }
+    if (!form.role) { setErr('Role is required'); return; }
+    if (form.password) {
+      if (!PW_PATTERN.test(form.password)) {
+        setErr('Password must be 8+ characters with an uppercase letter, a lowercase letter, and a number');
+        return;
+      }
+      if (form.password !== confirmPassword) {
+        setErr('Passwords do not match');
+        return;
+      }
+    }
     setSaving(true); setErr('');
     try {
       await onSave(form);
@@ -262,22 +272,41 @@ function CreateUserModal({ onSave, onCancel }) {
             <input value={form.phone} onChange={e => set('phone', e.target.value)} placeholder="e.g. 0783000000" />
           </div>
           <div className="um-field">
-            <label>Password *</label>
-            <input type="password" value={form.password} onChange={e => set('password', e.target.value)} placeholder="Min. 6 characters" />
+            <label>Password</label>
+            <input
+              type="password"
+              value={form.password}
+              onChange={e => set('password', e.target.value)}
+              placeholder="Optional — 8+ chars, upper &amp; lower case, number"
+            />
+          </div>
+          <div className="um-field">
+            <label>Confirm Password</label>
+            <input
+              type="password"
+              value={confirmPassword}
+              onChange={e => setConfirmPassword(e.target.value)}
+              placeholder="Re-enter the password"
+            />
           </div>
           <div className="um-field">
             <label>Department</label>
             <select value={form.department} onChange={e => set('department', e.target.value)}>
               <option value="">— Select Department —</option>
-              {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
+              {ALL_DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
             </select>
           </div>
           <div className="um-field">
             <label>Role *</label>
-            <select value={form.role} onChange={e => set('role', e.target.value)}>
-              {ROLES.map(r => <option key={r} value={r}>{ROLE_META[r]?.label || r}</option>)}
+            <select value={form.role} onChange={e => set('role', e.target.value)} disabled={!form.department}>
+              {availableRoles.length !== 1 && <option value="">— Select Role —</option>}
+              {availableRoles.map(r => <option key={r} value={r}>{ROLE_META[r]?.label || r}</option>)}
             </select>
           </div>
+          <p className="um-subtitle" style={{ marginTop: '4px' }}>
+            Optional: set an initial password for the user. Leave it blank and a temporary
+            password will be generated and emailed instead.
+          </p>
         </div>
         <div className="um-modal-footer">
           <button className="um-btn um-btn-ghost" onClick={onCancel} disabled={saving}>Cancel</button>
@@ -290,6 +319,63 @@ function CreateUserModal({ onSave, onCancel }) {
   );
 }
 
+function SignupApproversPanel({ users, onDelegate, onRevoke }) {
+  const tracks = [
+    { key: 'AUDIT', role: 'INTERNAL_AUDITOR', label: 'Internal Audit + Department Staff' },
+    { key: 'QMS', role: 'QMS_AUDITOR', label: 'Quality Management System' },
+  ];
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '16px' }}>
+      {tracks.map(t => {
+        const eligible = users.filter(u => u.role === t.role && !u.deleted);
+        const delegated = eligible.filter(u => u.signupApprovalDelegated === true);
+        const available = eligible.filter(u => u.signupApprovalDelegated !== true);
+        const maxed = delegated.length >= MAX_DELEGATED_APPROVERS_PER_TRACK;
+        return (
+          <div key={t.key} style={{ border: '1px solid var(--color-border)', borderRadius: '10px', padding: '14px', background: 'var(--color-surface)' }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, letterSpacing: '0.04em', color: 'var(--color-text-muted)', marginBottom: '10px' }}>
+              {t.label.toUpperCase()}
+            </div>
+
+            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-muted)', marginBottom: '4px' }}>
+              Delegated approvers ({delegated.length}/{MAX_DELEGATED_APPROVERS_PER_TRACK})
+            </div>
+            {delegated.length === 0 ? (
+              <div style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', fontStyle: 'italic', marginBottom: '10px' }}>
+                No delegated approvers yet. Delegated auditors can approve/reject new signups for this track.
+              </div>
+            ) : (
+              delegated.map(u => (
+                <div key={u.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '6px 8px', borderRadius: '8px', background: '#e0e7ff', marginBottom: '6px' }}>
+                  <span style={{ fontSize: '0.82rem', color: '#0a2e5c', fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{u.email}</span>
+                  <button className="um-btn-icon um-btn-del" title="Remove backup signup approval" onClick={() => onRevoke(u)}>Revoke</button>
+                </div>
+              ))
+            )}
+
+            {available.length > 0 && (
+              <>
+                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-text-muted)', margin: '8px 0 4px' }}>Eligible auditors</div>
+                {available.map(u => (
+                  <div key={u.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', padding: '6px 8px', borderRadius: '8px', background: 'var(--color-surface-alt)', marginBottom: '6px' }}>
+                    <span style={{ fontSize: '0.82rem', overflow: 'hidden', textOverflow: 'ellipsis' }}>{u.email}</span>
+                    <button
+                      className="um-btn-icon um-btn-key"
+                      title={maxed ? `Maximum of ${MAX_DELEGATED_APPROVERS_PER_TRACK} backup approvers reached for this track` : 'Grant backup signup approval'}
+                      disabled={maxed}
+                      onClick={() => onDelegate(u)}
+                    >Delegate</button>
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 const UserManagement = () => {
   const navigate = useNavigate();
   const { toasts, showToast, removeToast } = useToast();
@@ -298,6 +384,9 @@ const UserManagement = () => {
   const [loading,     setLoading]     = useState(true);
   const [userRole,    setUserRole]    = useState(null);
   const [userEmail,   setUserEmail]   = useState('');
+  const [isDelegatedApprover, setIsDelegatedApprover] = useState(
+    () => localStorage.getItem('signupApprovalDelegated') === 'true'
+  );
   const [search,      setSearch]      = useState('');
   const [roleFilter,  setRoleFilter]  = useState('');
 
@@ -339,8 +428,9 @@ const UserManagement = () => {
       return;
     }
     if (role) {
-      loadUsers();
-      if (canApproveSignups(role)) loadPendingRequests();
+      loadUsers().then(delegated => {
+        if (canApproveSignups(role, delegated)) loadPendingRequests();
+      });
     }
   }, [navigate]);
 
@@ -349,8 +439,22 @@ const UserManagement = () => {
       setLoading(true);
       const data = await userManagementService.getAllUsers();
       setUsers(data);
+      // Delegation can be granted or revoked while this auditor is logged in.
+      // Refresh the cached login capability from the authoritative user record.
+      const currentEmail = localStorage.getItem('userEmail');
+      const currentUser = data.find(user =>
+        user.email?.toLowerCase() === currentEmail?.toLowerCase()
+      );
+      if (currentUser) {
+        const delegated = currentUser.signupApprovalDelegated === true;
+        localStorage.setItem('signupApprovalDelegated', String(delegated));
+        setIsDelegatedApprover(delegated);
+        return delegated;
+      }
+      return false;
     } catch (err) {
       showToast({ type: 'error', message: err.message || 'Failed to load users' });
+      return false;
     } finally {
       setLoading(false);
     }
@@ -369,21 +473,51 @@ const UserManagement = () => {
     loadUsers();
   };
 
-  const handleSavePassword = async (password) => {
-    await userManagementService.resetPassword(resetUser.id, password, 'Reset by administrator');
+  const handleSavePassword = async () => {
+    await userManagementService.resetPassword(resetUser.id, null, 'Reset by administrator');
     setResetUser(null);
-    showToast({ type: 'success', message: `Password reset for ${resetUser.email}` });
+    showToast({ type: 'success', message: `Temporary password emailed to ${resetUser.email}` });
   };
 
   const handleConfirmDelete = async () => {
     try {
       await userManagementService.deleteUser(deleteTarget.id);
       setDeleteTarget(null);
-      showToast({ type: 'success', message: 'User deleted' });
+      showToast({ type: 'success', message: 'User deactivated' });
       loadUsers();
     } catch (err) {
       setDeleteTarget(null);
-      showToast({ type: 'error', message: err.message || 'Failed to delete user' });
+      showToast({ type: 'error', message: err.message || 'Failed to deactivate user' });
+    }
+  };
+
+  const handleReenable = async (user) => {
+    try {
+      await userManagementService.activateUser(user.id);
+      showToast({ type: 'success', message: `User ${user.userId} re-enabled` });
+      loadUsers();
+    } catch (err) {
+      showToast({ type: 'error', message: err.message || 'Failed to re-enable user' });
+    }
+  };
+
+  const handleAssignDelegation = async (user) => {
+    try {
+      await userManagementService.assignSignupApprovalDelegation(user.id);
+      showToast({ type: 'success', message: `${user.email} is now a backup signup approver (${delegationTrackForRole(user.role)} track)` });
+      loadUsers();
+    } catch (err) {
+      showToast({ type: 'error', message: err.message || 'Failed to assign delegation' });
+    }
+  };
+
+  const handleRemoveDelegation = async (user) => {
+    try {
+      await userManagementService.removeSignupApprovalDelegation(user.id);
+      showToast({ type: 'success', message: `Signup approval delegation removed from ${user.email}` });
+      loadUsers();
+    } catch (err) {
+      showToast({ type: 'error', message: err.message || 'Failed to remove delegation' });
     }
   };
 
@@ -442,6 +576,9 @@ const UserManagement = () => {
     acc[r] = users.filter(u => u.role === r).length;
     return acc;
   }, {});
+
+  const delegatedCountFor = (role) =>
+    users.filter(u => u.role === role && u.signupApprovalDelegated === true).length;
 
   const sortedFiltered = useMemo(() => {
     const q = search.toLowerCase();
@@ -519,7 +656,7 @@ const UserManagement = () => {
       <Toast toasts={toasts} remove={removeToast} />
 
       {/* Modals */}
-      {showCreateModal && (
+      {showCreateModal && userRole === 'ADMIN' && (
         <CreateUserModal
           onSave={handleCreateUser}
           onCancel={() => setShowCreateModal(false)}
@@ -580,8 +717,26 @@ const UserManagement = () => {
           ))}
         </div>
 
+        {/* Signup Approval Delegation — ADMIN only */}
+        {userRole && canManageSignupApprovalDelegation(userRole) && (
+          <div style={{ marginBottom: '16px' }}>
+            <div style={{ fontSize: '0.78rem', fontWeight: 700, letterSpacing: '0.04em', color: 'var(--color-text-muted)' }}>
+              SIGNUP APPROVAL DELEGATION
+            </div>
+            <p style={{ fontSize: '0.82rem', color: 'var(--color-text-muted)', margin: '4px 0 10px' }}>
+              Grant an auditor backup approval rights. Internal Audit delegates also handle
+              Department Staff signups; QMS delegates handle QMS signups. Admin can't approve directly.
+            </p>
+            <SignupApproversPanel
+              users={users}
+              onDelegate={handleAssignDelegation}
+              onRevoke={handleRemoveDelegation}
+            />
+          </div>
+        )}
+
         {/* Tabs — show Pending Requests tab to all approvers */}
-        {canApproveSignups(userRole) && (
+        {canApproveSignups(userRole, isDelegatedApprover) && (
           <div className="um-tabs" style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
             <button
               className={`um-btn ${activeTab === 'users' ? 'um-btn-primary' : 'um-btn-ghost'}`}
@@ -620,7 +775,7 @@ const UserManagement = () => {
             {ROLES.map(r => <option key={r} value={r}>{ROLE_META[r].label}</option>)}
           </select>
           <button className="um-btn um-btn-ghost um-btn-sm" onClick={loadUsers}>↺ Refresh</button>
-          {canDirectlyManageUsers(userRole) && (
+          {canCreateUsers(userRole) && (
             <button className="um-btn um-btn-primary um-btn-sm" onClick={() => setShowCreateModal(true)}>
               + Create User
             </button>
@@ -628,7 +783,7 @@ const UserManagement = () => {
         </div>
 
         {/* Table / Pending */}
-        {activeTab === 'pending' && canApproveSignups(userRole) ? (
+        {activeTab === 'pending' && canApproveSignups(userRole, isDelegatedApprover) ? (
           <div>
             <h2 style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '12px' }}>Pending Signup Requests</h2>
             {/* Reject reason modal */}
@@ -746,16 +901,37 @@ const UserManagement = () => {
                       <td>
                         {user.deleted
                           ? <span style={{ display:'inline-block', padding:'2px 8px', borderRadius:'12px', fontSize:'0.75rem', fontWeight:600, background:'#fee2e2', color:'#991b1b' }}>Deleted</span>
-                          : <RoleBadge role={user.role} />}
+                          : <><RoleBadge role={user.role} />
+                            {user.signupApprovalDelegated === true && (
+                              <span style={{ display:'inline-block', padding:'2px 8px', borderRadius:'12px', fontSize:'0.75rem', fontWeight:600, marginLeft:6, background:'#e0e7ff', color:'#0a2e5c' }} title="ADMIN-delegated backup signup approver">Delegated</span>
+                            )}</>}
                       </td>
                       <td>{formatDate(user.createdAt)}</td>
                       <td className="um-actions">
                         {user.deleted ? (
-                          <span style={{ fontSize:'0.8rem', color:'var(--text-muted, #9ca3af)', fontStyle:'italic' }}>Account deactivated</span>
+                          <>
+                            <span style={{ fontSize:'0.8rem', color:'var(--text-muted, #9ca3af)', fontStyle:'italic' }}>Account deactivated</span>
+                            <button className="um-btn-icon um-btn-edit" title="Re-enable user" onClick={() => handleReenable(user)}>Re-enable</button>
+                          </>
                         ) : (
                           <>
                             <button className="um-btn-icon um-btn-edit" title="Edit user" onClick={() => setEditUser({ ...user })}>Edit</button>
                             <button className="um-btn-icon um-btn-key" title="Reset password" onClick={() => setResetUser(user)}>Reset</button>
+                            {canManageSignupApprovalDelegation(userRole) && isEligibleForSignupApprovalDelegation(user.role) && (
+                              user.signupApprovalDelegated === true
+                                ? (
+                                  <button className="um-btn-icon um-btn-del" title="Remove backup signup approval" onClick={() => handleRemoveDelegation(user)}>Revoke</button>
+                                ) : (
+                                  <button
+                                    className="um-btn-icon um-btn-key"
+                                    title={delegatedCountFor(user.role) >= MAX_DELEGATED_APPROVERS_PER_TRACK
+                                      ? `Maximum of ${MAX_DELEGATED_APPROVERS_PER_TRACK} backup approvers reached for the ${delegationTrackForRole(user.role)} track`
+                                      : `Grant backup signup approval (${delegationTrackForRole(user.role)} track)`}
+                                    disabled={delegatedCountFor(user.role) >= MAX_DELEGATED_APPROVERS_PER_TRACK}
+                                    onClick={() => handleAssignDelegation(user)}
+                                  >Delegate</button>
+                                )
+                            )}
                             <button className="um-btn-icon um-btn-del" title="Delete user" onClick={() => setDeleteTarget(user)}>Delete</button>
                           </>
                         )}

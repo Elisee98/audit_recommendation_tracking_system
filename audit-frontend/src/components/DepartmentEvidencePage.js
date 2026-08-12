@@ -48,10 +48,10 @@ const LEGEND = [
 // implementation status recorded on the recommendation, otherwise "pending".
 const resolveStatus = (r) => r.validationStatus || r.implementationStatus || 'PENDING';
 
-// Departments may submit evidence while the rec is awaiting their response, or while it is
-// still not fully implemented (auditee can keep adding evidence until FULLY_IMPLEMENTED).
+// Departments may submit evidence until the director issues a terminal outcome.
 const canSubmitEvidence = (r) => {
   if (r.dispatchedAt == null) return false;
+  if (r.workflowStatus === 'VALIDATED_BY_DIRECTOR' && !r.validationStatus) return false;
   return !CLOSED_STATUSES.has(resolveStatus(r));
 };
 

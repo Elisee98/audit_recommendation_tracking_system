@@ -219,20 +219,34 @@ public class DepartmentResponseService {
         response.setDirectorComment(comment);
         response.setDirectorValidatedBy(user.getEmail());
         response.setDirectorValidatedAt(LocalDateTime.now());
-        response.setStatus(DepartmentResponse.ResponseStatus.VALIDATED_BY_DIRECTOR);
+        boolean closesRecommendation = isValidationClosed(verdict);
+        response.setStatus(closesRecommendation
+                ? DepartmentResponse.ResponseStatus.VALIDATED_BY_DIRECTOR
+                : DepartmentResponse.ResponseStatus.RETURNED_TO_DEPARTMENT);
 
-        // Director's verdict is final — it drives the recommendation-level validation status.
-        recommendation.setWorkflowStatus(AuditRecommendation.WorkflowStatus.VALIDATED_BY_DIRECTOR);
+        // Only the three terminal outcomes close a recommendation. Partial and not
+        // implemented remain visible as the latest director assessment while the
+        // department supplies another evidence cycle.
+        recommendation.setWorkflowStatus(closesRecommendation
+                ? AuditRecommendation.WorkflowStatus.VALIDATED_BY_DIRECTOR
+                : AuditRecommendation.WorkflowStatus.RETURNED_BY_DIRECTOR);
         recommendation.setValidationStatus(verdict);
         recommendation.setDirectorComment(comment);
         recommendation.setValidatedBy(user);
         recommendation.setValidatedAt(LocalDateTime.now());
+        if (!closesRecommendation) {
+            recommendation.setAuditorReturnComment(comment);
+        }
 
         response = responseRepository.save(response);
         recommendationRepository.save(recommendation);
 
-        // The acting director must not receive a notification about their own validation.
-        notificationService.notifyRecommendationValidated(recommendation, user.getEmail());
+        if (closesRecommendation) {
+            // The acting director must not receive a notification about their own validation.
+            notificationService.notifyRecommendationValidated(recommendation, user.getEmail());
+        } else {
+            notificationService.notifyDepartmentOfReturn(recommendation, comment);
+        }
 
         return mapToResponse(response);
     }
@@ -318,25 +332,31 @@ public class DepartmentResponseService {
                 || impl == AuditRecommendation.ImplementationStatus.BEYOND_RRA_MANAGEMENT_CONTROL;
     }
 
-    private boolean isValidationClosed(AuditRecommendation.ValidationStatus vs) {
-        return vs == AuditRecommendation.ValidationStatus.FULLY_IMPLEMENTED
-                || vs == AuditRecommendation.ValidationStatus.NOT_APPLICABLE
-                || vs == AuditRecommendation.ValidationStatus.BEYOND_RRA_MANAGEMENT_CONTROL;
+    private boolean isValidationClosed(AuditRecommendation.ValidationStatus status) {
+        return status == AuditRecommendation.ValidationStatus.FULLY_IMPLEMENTED
+                || status == AuditRecommendation.ValidationStatus.NOT_APPLICABLE
+                || status == AuditRecommendation.ValidationStatus.BEYOND_RRA_MANAGEMENT_CONTROL;
     }
 
     /**
-     * The auditee may submit / resubmit evidence from the moment the recommendation is
-     * dispatched to their department until it is fully implemented (or closed as N/A /
-     * beyond RRA control). The director's final verdict is authoritative when present;
-     * otherwise the recorded implementation status is used.
+     * The auditee may submit or resubmit after dispatch until the director issues one
+     * of the three terminal outcomes. Partial and not implemented require follow-up.
      */
     private boolean canDepartmentRespond(AuditRecommendation recommendation) {
         if (recommendation.getDispatchedAt() == null) {
             return false;
         }
         AuditRecommendation.ValidationStatus vs = recommendation.getValidationStatus();
-        if (vs != null) {
-            return !isValidationClosed(vs);
+        if (recommendation.getWorkflowStatus() == AuditRecommendation.WorkflowStatus.VALIDATED_BY_DIRECTOR
+                && (vs == null || isValidationClosed(vs))) {
+            return false;
+        }
+        if (isValidationClosed(vs)) {
+            return false;
+        }
+        if (vs == AuditRecommendation.ValidationStatus.PARTIALLY_IMPLEMENTED
+                || vs == AuditRecommendation.ValidationStatus.NOT_IMPLEMENTED) {
+            return true;
         }
         AuditRecommendation.ImplementationStatus impl = recommendation.getImplementationStatus();
         return impl == null || !isImplementationClosed(impl);

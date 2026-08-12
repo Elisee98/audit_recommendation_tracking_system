@@ -50,6 +50,10 @@ public class User implements UserDetails {
     @Column(name = "is_deleted")
     private Boolean isDeleted = false;
 
+    /** ADMIN-delegated signup-approval capability (auditor backup approvers). */
+    @Column(name = "signup_approval_delegated")
+    private Boolean signupApprovalDelegated = false;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

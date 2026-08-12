@@ -323,10 +323,14 @@ const Home = () => {
                         <button className="h-btn-primary" onClick={() => navigate('/department/evidence')}>Submit Evidence <span className="h-btn-arrow">→</span></button>
                         <button className="h-btn-outline" onClick={() => navigate('/reports')}>View Reports</button>
                       </>)}
-                      {!isDirectorUser && !isAuditor(userRole) && !isDeptStaff && (<>
-                        <button className="h-btn-primary" onClick={() => navigate('/audit-entry')}>New Entry <span className="h-btn-arrow">→</span></button>
-                        <button className="h-btn-outline" onClick={() => navigate('/reports')}>View Reports</button>
-                      </>)}
+                      {!isDirectorUser && !isAuditor(userRole) && !isDeptStaff && (
+                        <>
+                          {userRole && canAccessAdminFeatures(userRole)
+                            ? <button className="h-btn-primary" onClick={() => navigate('/user-management')}>Manage Users <span className="h-btn-arrow">→</span></button>
+                            : <button className="h-btn-primary" onClick={() => navigate('/dashboard')}>View Analytics <span className="h-btn-arrow">→</span></button>}
+                          <button className="h-btn-outline" onClick={() => navigate('/reports')}>View Reports</button>
+                        </>
+                      )}
                     </div>
                   </div>
                 </div>
