@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { userManagementService } from '../services/api';
 import {
-  canAccessAdminFeatures,
+  canAccessUserManagement,
+  canManageExistingUsers,
   getUserRole,
   canApproveSignups,
   canManageSignupApprovalDelegation,
@@ -423,35 +424,54 @@ const UserManagement = () => {
     setUserRole(role);
     setUserEmail(email || '');
 
-    if (role && !canAccessAdminFeatures(role)) {
-      navigate('/home');
-      return;
-    }
-    if (role) {
-      loadUsers().then(delegated => {
-        if (canApproveSignups(role, delegated)) loadPendingRequests();
-      });
-    }
+    if (!role || !email) return;
+
+    const initializeAccess = async () => {
+      try {
+        const currentUser = await userManagementService.getUserByEmail(email);
+        const delegated = currentUser.signupApprovalDelegated === true;
+        localStorage.setItem('signupApprovalDelegated', String(delegated));
+        setIsDelegatedApprover(delegated);
+
+        if (!canAccessUserManagement(role, delegated)) {
+          navigate('/home');
+          return;
+        }
+        if (canManageExistingUsers(role)) {
+          setActiveTab('users');
+          await loadUsers();
+          if (canApproveSignups(role, delegated)) await loadPendingRequests();
+        } else {
+          setActiveTab('pending');
+          setLoading(false);
+          await loadPendingRequests();
+        }
+      } catch (err) {
+        showToast({ type: 'error', message: err.message || 'Failed to verify user access' });
+        navigate('/home');
+      }
+    };
+
+    initializeAccess();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate]);
+
+  useEffect(() => {
+    const handleDelegationChange = (event) => {
+      if (userRole !== 'INTERNAL_AUDITOR' && userRole !== 'QMS_AUDITOR') return;
+      const delegated = event.detail === true;
+      setIsDelegatedApprover(delegated);
+      if (!delegated) navigate('/home');
+    };
+    window.addEventListener('signup-delegation-changed', handleDelegationChange);
+    return () => window.removeEventListener('signup-delegation-changed', handleDelegationChange);
+  }, [navigate, userRole]);
 
   const loadUsers = async () => {
     try {
       setLoading(true);
       const data = await userManagementService.getAllUsers();
       setUsers(data);
-      // Delegation can be granted or revoked while this auditor is logged in.
-      // Refresh the cached login capability from the authoritative user record.
-      const currentEmail = localStorage.getItem('userEmail');
-      const currentUser = data.find(user =>
-        user.email?.toLowerCase() === currentEmail?.toLowerCase()
-      );
-      if (currentUser) {
-        const delegated = currentUser.signupApprovalDelegated === true;
-        localStorage.setItem('signupApprovalDelegated', String(delegated));
-        setIsDelegatedApprover(delegated);
-        return delegated;
-      }
-      return false;
     } catch (err) {
       showToast({ type: 'error', message: err.message || 'Failed to load users' });
       return false;
@@ -637,13 +657,13 @@ const UserManagement = () => {
 
   if (!userRole) return <div className="um-page"><div className="um-loading">Loading…</div></div>;
 
-  if (!canAccessAdminFeatures(userRole)) {
+  if (!canAccessUserManagement(userRole, isDelegatedApprover)) {
     return (
       <div className="um-page">
         <div className="um-empty">
           <div className="um-empty-icon">🔒</div>
           <h2>Access Denied</h2>
-          <p>Only auditors and directors can access user management.</p>
+          <p>Only ADMIN and authorized signup approvers can access this page.</p>
           <button className="um-btn um-btn-primary" onClick={() => navigate('/home')}>Go to Home</button>
         </div>
       </div>
@@ -691,8 +711,10 @@ const UserManagement = () => {
           <div className="um-header-left">
             <img src="/Logo.jpeg" alt="RRA" className="um-logo" onClick={() => navigate('/home')} />
             <div>
-              <h1 className="um-title">User Management</h1>
-              <p className="um-subtitle">Manage system accounts and roles</p>
+              <h1 className="um-title">{canManageExistingUsers(userRole) ? 'User Management' : 'Signup Requests'}</h1>
+              <p className="um-subtitle">
+                {canManageExistingUsers(userRole) ? 'Manage system accounts and roles' : 'Review signup requests assigned to your audit track'}
+              </p>
             </div>
           </div>
           <div className="um-header-right">
@@ -704,7 +726,7 @@ const UserManagement = () => {
 
       <main className="um-main">
         {/* Stats row */}
-        <div className="um-stats">
+        {canManageExistingUsers(userRole) && <div className="um-stats">
           <div className="um-stat-card um-stat-total">
             <span className="um-stat-num">{users.length}</span>
             <span className="um-stat-lbl">Total Users</span>
@@ -715,7 +737,7 @@ const UserManagement = () => {
               <span className="um-stat-lbl">{ROLE_META[r].label}</span>
             </div>
           ))}
-        </div>
+        </div>}
 
         {/* Signup Approval Delegation — ADMIN only */}
         {userRole && canManageSignupApprovalDelegation(userRole) && (
@@ -736,7 +758,7 @@ const UserManagement = () => {
         )}
 
         {/* Tabs — show Pending Requests tab to all approvers */}
-        {canApproveSignups(userRole, isDelegatedApprover) && (
+        {canManageExistingUsers(userRole) && canApproveSignups(userRole, isDelegatedApprover) && (
           <div className="um-tabs" style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
             <button
               className={`um-btn ${activeTab === 'users' ? 'um-btn-primary' : 'um-btn-ghost'}`}
@@ -759,7 +781,7 @@ const UserManagement = () => {
         )}
 
         {/* Toolbar */}
-        <div className="um-toolbar">
+        {canManageExistingUsers(userRole) && activeTab === 'users' && <div className="um-toolbar">
           <div className="um-search-wrap">
             <span className="um-search-icon">🔍</span>
             <input
@@ -780,7 +802,7 @@ const UserManagement = () => {
               + Create User
             </button>
           )}
-        </div>
+        </div>}
 
         {/* Table / Pending */}
         {activeTab === 'pending' && canApproveSignups(userRole, isDelegatedApprover) ? (
@@ -911,8 +933,12 @@ const UserManagement = () => {
                         {user.deleted ? (
                           <>
                             <span style={{ fontSize:'0.8rem', color:'var(--text-muted, #9ca3af)', fontStyle:'italic' }}>Account deactivated</span>
-                            <button className="um-btn-icon um-btn-edit" title="Re-enable user" onClick={() => handleReenable(user)}>Re-enable</button>
+                            {(userRole === 'ADMIN' || user.role !== 'ADMIN') && (
+                              <button className="um-btn-icon um-btn-edit" title="Re-enable user" onClick={() => handleReenable(user)}>Re-enable</button>
+                            )}
                           </>
+                        ) : user.role === 'ADMIN' && userRole !== 'ADMIN' ? (
+                          <span style={{ fontSize:'0.8rem', color:'var(--text-muted, #9ca3af)', fontStyle:'italic' }}>Protected account</span>
                         ) : (
                           <>
                             <button className="um-btn-icon um-btn-edit" title="Edit user" onClick={() => setEditUser({ ...user })}>Edit</button>

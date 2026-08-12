@@ -5,7 +5,8 @@ import NotificationBell from './NotificationBell';
 import RecommendationSearch from './RecommendationSearch';
 import DepartmentResponseModal from './DepartmentResponseModal';
 import ReassignModal from './ReassignModal';
-import { getUserRole, getUserDepartment, canUploadRecommendations, canSubmitDepartmentEvidence, canAccessAdminFeatures, isCommissionerGeneral, trackForRole, logout, isRecommendationDispatched, isAuditor, isManagementRole } from '../utils/roleUtils';
+import { getUserRole, getUserDepartment, canUploadRecommendations, canSubmitDepartmentEvidence, isCommissionerGeneral, trackForRole, logout, isRecommendationDispatched, isAuditor, isManagementRole } from '../utils/roleUtils';
+import { canDepartmentSubmitEvidence } from '../utils/recommendationWorkflow';
 import Toast, { useToast } from './Toast';
 import { statusColor } from '../styles/statusTokens';
 import Navbar from './Navbar';
@@ -439,14 +440,14 @@ const Reports = () => {
               <img src="/Logo.jpeg" alt="RRA" style={{ height: '44px', width: 'auto', cursor: 'pointer', flexShrink: 0 }} onClick={() => navigate('/home')} title="Home" />
               <div className="header-title-compact">
                 <h1>
-                  {userRole && canAccessAdminFeatures(userRole)
+                  {userRole && canUploadRecommendations(userRole)
                     ? 'Reports'
                     : userRole && isCommissionerGeneral(userRole)
                     ? 'All Recommendations'
                     : 'Department Reports'}
                 </h1>
                 <p>
-                  {userRole && canAccessAdminFeatures(userRole)
+                  {userRole && canUploadRecommendations(userRole)
                     ? 'Implementation analytics'
                     : userRole && isCommissionerGeneral(userRole)
                     ? 'Read-only overview'
@@ -496,7 +497,9 @@ const Reports = () => {
             {/* Returned to dept — only for dept staff whose evidence was sent back by the auditor */}
             {canSubmitDepartmentEvidence(userRole) && (() => {
               const returnedRecs = allRecommendations.filter((r) =>
-                r.workflowStatus === 'RETURNED_BY_AUDITOR' || r.workflowStatus === 'RETURNED_TO_FOCAL_PERSON'
+                r.workflowStatus === 'RETURNED_BY_AUDITOR' ||
+                r.workflowStatus === 'RETURNED_TO_FOCAL_PERSON' ||
+                r.workflowStatus === 'RETURNED_BY_DIRECTOR'
               );
               if (returnedRecs.length === 0) return null;
               return (
@@ -505,7 +508,7 @@ const Reports = () => {
                     Evidence returned — action required ({returnedRecs.length})
                   </h2>
                   <p style={{ margin: '-0.5rem 0 1rem', fontSize: '0.88rem', color: 'var(--color-text-muted)' }}>
-                    The auditor has sent back the following evidence. Read the reason below and resubmit.
+                    The audit team has requested more implementation evidence. Read the reason below and resubmit.
                   </p>
                   <div className="reports-inbox-table-wrap table-scrollbar-safe">
                     <table className="reports-inbox-table">
@@ -513,7 +516,7 @@ const Reports = () => {
                         <tr>
                           <th>Finding ID</th>
                           <th>Finding title</th>
-                          <th>Reason for return (from auditor)</th>
+                          <th>Reason for return</th>
                           <th>Action</th>
                         </tr>
                       </thead>
@@ -832,21 +835,7 @@ const Reports = () => {
                               </button>
                               {/* Submit / resubmit evidence — department staff only, after dispatch and before
                                   a terminal director outcome. */}
-                              {canSubmitDepartmentEvidence(userRole) && (
-                                !(rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && !rec.validationStatus) &&
-                                !['FULLY_IMPLEMENTED', 'NOT_APPLICABLE', 'BEYOND_RRA_MANAGEMENT_CONTROL'].includes(
-                                  rec.validationStatus || rec.implementationStatus
-                                ) &&
-                                (
-                                  rec.workflowStatus === 'ASSIGNED_TO_FOCAL_PERSON' ||
-                                  rec.workflowStatus === 'RETURNED_BY_AUDITOR' ||
-                                  rec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON' ||
-                                  ((rec.implementationStatus === 'PARTIALLY_IMPLEMENTED' ||
-                                    rec.implementationStatus === 'IN_PROGRESS' ||
-                                    rec.implementationStatus === 'NOT_IMPLEMENTED') &&
-                                   rec.workflowStatus !== 'SUBMITTED_FOR_VALIDATION')
-                                )
-                              ) && (
+                              {canSubmitDepartmentEvidence(userRole) && canDepartmentSubmitEvidence(rec) && (
                                 <button
                                   type="button"
                                   className="btn-submit-evidence"
@@ -869,7 +858,9 @@ const Reports = () => {
                                     <path d="m22 2-7 20-4-9-9-4Z" />
                                     <path d="M22 2 11 13" />
                                   </svg>
-                                  {(rec.workflowStatus === 'RETURNED_BY_AUDITOR' || rec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON')
+                                  {(rec.workflowStatus === 'RETURNED_BY_AUDITOR' ||
+                                    rec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON' ||
+                                    rec.workflowStatus === 'RETURNED_BY_DIRECTOR')
                                     ? 'Resubmit evidence'
                                     : 'Submit evidence'}
                                 </button>
