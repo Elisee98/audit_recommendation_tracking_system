@@ -10,7 +10,7 @@ const ProtectedRoute = ({ children, requireAdmin = false, requireUploadPermissio
     return <Navigate to="/login" replace />;
   }
 
-  // User management / backup routes: Internal Auditor (merged admin) + Directors
+  // User management / backup routes: auditors, directors + ADMIN
   if (requireAdmin && !canAccessAdminFeatures(userRole)) {
     return <Navigate to="/home" replace />;
   }

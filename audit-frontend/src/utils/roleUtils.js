@@ -7,6 +7,7 @@ export const ROLES = {
   TEAM_LEADER_QMS: 'TEAM_LEADER_QMS',
   DEPARTMENTAL_STAFF: 'DEPARTMENTAL_STAFF',
   COMMISSIONER_GENERAL: 'COMMISSIONER_GENERAL',
+  ADMIN: 'ADMIN',
 };
 
 export const getUserRole = () => {
@@ -20,6 +21,31 @@ export const getUserEmail = () => {
 export const getUserDepartment = () => {
   return localStorage.getItem('userDepartment');
 };
+
+/** True when the logged-in auditor is an ADMIN-delegated backup signup approver. */
+export const getSignupApprovalDelegated = () => {
+  return localStorage.getItem('signupApprovalDelegated') === 'true';
+};
+
+/**
+ * Signup-approval gating. Directors are permanent approvers; auditors approve only
+ * when ADMIN has explicitly delegated the capability (never ADMIN itself).
+ */
+export const canApproveSignups = (role, delegated = false) => {
+  return role === ROLES.DIRECTOR_IA ||
+         role === ROLES.TEAM_LEADER_QMS ||
+         ((role === ROLES.INTERNAL_AUDITOR || role === ROLES.QMS_AUDITOR) && delegated === true);
+};
+
+/** Only ADMIN can grant/revoke the delegated backup signup-approval capability. */
+export const canManageSignupApprovalDelegation = (role) => role === ROLES.ADMIN;
+
+/** The roles eligible for ADMIN-delegated signup approval (auditors, per track). */
+export const isEligibleForSignupApprovalDelegation = (role) =>
+  role === ROLES.INTERNAL_AUDITOR || role === ROLES.QMS_AUDITOR;
+
+/** The track a delegation applies to: 'AUDIT' | 'QMS' | null. */
+export const delegationTrackForRole = (role) => trackForRole(role);
 
 export const canUploadRecommendations = (role) => {
   return role === ROLES.INTERNAL_AUDITOR ||
@@ -51,10 +77,6 @@ export const canSendReminders = (role) => {
 export const canRequestMeetings = (role) => {
   return role === ROLES.DIRECTOR_IA ||
          role === ROLES.TEAM_LEADER_QMS;
-};
-
-export const isSystemAdministrator = (role) => {
-  return role === ROLES.SYSTEM_ADMINISTRATOR;
 };
 
 export const canViewDepartmentRecommendations = (role) => {
@@ -120,10 +142,13 @@ export const recommendationTypeOptions = (role) => {
   ];
 };
 
-/** User Management and database backups: directors only (not auditors who self-register) */
+/** User Management and database backups: auditors, directors and ADMIN (matches PermissionUtil.canManageUsersAndBackups). */
 export const canAccessAdminFeatures = (role) => {
-  return role === ROLES.DIRECTOR_IA ||
-         role === ROLES.TEAM_LEADER_QMS;
+  return role === ROLES.INTERNAL_AUDITOR ||
+         role === ROLES.QMS_AUDITOR ||
+         role === ROLES.DIRECTOR_IA ||
+         role === ROLES.TEAM_LEADER_QMS ||
+         role === ROLES.ADMIN;
 };
 
 export const isDirectorIA = (role) => role === ROLES.DIRECTOR_IA || role === ROLES.TEAM_LEADER_QMS;
@@ -153,6 +178,7 @@ export const logout = (navigateFn) => {
   localStorage.removeItem('userRole');
   localStorage.removeItem('userDepartment');
   localStorage.removeItem('userId');
+  localStorage.removeItem('signupApprovalDelegated');
   navigateFn('/login', { replace: true });
 };
 

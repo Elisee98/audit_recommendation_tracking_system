@@ -35,6 +35,12 @@ services:
       SPRING_MAIL_USERNAME: ${MAIL_USERNAME}
       SPRING_MAIL_PASSWORD: ${MAIL_PASSWORD}
       APP_MAIL_FROM: ${MAIL_FROM}
+      # Email disabled by default; flip to true once SMTP credentials are set.
+      APP_MAIL_ENABLED: ${APP_MAIL_ENABLED:-false}
+      # First ADMIN bootstrap — idempotent, created only when no ADMIN exists.
+      APP_ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@rra.gov.rw}
+      APP_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      APP_ADMIN_USER_ID: ${ADMIN_USER_ID:-admin001}
       # Performance tuning (config-only overrides)
       SERVER_PORT: 8081
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-dev,json}

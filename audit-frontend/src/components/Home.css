@@ -193,7 +193,6 @@
   display: flex;
   flex-direction: column;
 }
-}
 
 /* Each row */
 .nav-reports-row {
@@ -270,7 +269,6 @@ transition: background 0.16s ease,
     border-color:rgba(110,168,254,.4);
     color:#fff;
     font-weight:600;
-}
 }
 
 .nav-reports-icon {
