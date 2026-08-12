@@ -7,13 +7,13 @@ import auca.ac.rw.audit.model.User;
 import auca.ac.rw.audit.repository.AuditRecommendationRepository;
 import auca.ac.rw.audit.repository.DepartmentResponseRepository;
 import auca.ac.rw.audit.repository.UserRepository;
+import auca.ac.rw.audit.util.RecommendationWorkflowPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -89,7 +89,7 @@ class DepartmentResponseServiceTest {
         assertEquals("More evidence required", recommendation.getAuditorReturnComment());
         recommendation.setDispatchedAt(LocalDateTime.now());
         recommendation.setImplementationStatus(AuditRecommendation.ImplementationStatus.FULLY_IMPLEMENTED);
-        assertTrue((Boolean) ReflectionTestUtils.invokeMethod(service, "canDepartmentRespond", recommendation));
+        assertTrue(RecommendationWorkflowPolicy.canDepartmentRespond(recommendation));
         verify(notificationService).notifyDepartmentOfReturn(recommendation, "More evidence required");
         verify(notificationService, never()).notifyRecommendationValidated(any(), any());
     }

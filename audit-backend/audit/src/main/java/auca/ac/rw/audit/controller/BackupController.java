@@ -67,9 +67,9 @@ public class BackupController {
             User user = userRepository.findByEmail(userEmail)
                     .orElseThrow(() -> new RuntimeException("User not found"));
             
-            if (!PermissionUtil.canManageUsersAndBackups(user)) {
+            if (!PermissionUtil.canManageBackups(user)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                        .body(new ErrorResponse("Only the Internal Audit Director can create backups"));
+                        .body(new ErrorResponse("Only ADMIN can create backups"));
             }
 
             Backup.BackupType backupType = Backup.BackupType.MANUAL;
@@ -105,9 +105,9 @@ public class BackupController {
             User user = userRepository.findByEmail(userEmail)
                     .orElseThrow(() -> new RuntimeException("User not found"));
             
-            if (!PermissionUtil.canManageUsersAndBackups(user)) {
+            if (!PermissionUtil.canManageBackups(user)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                        .body(new ErrorResponse("Only the Internal Audit Director can view backups"));
+                        .body(new ErrorResponse("Only ADMIN can view backups"));
             }
 
             List<BackupResponse> backups = backupService.getAllBackups().stream()
@@ -133,9 +133,9 @@ public class BackupController {
             User user = userRepository.findByEmail(userEmail)
                     .orElseThrow(() -> new RuntimeException("User not found"));
             
-            if (!PermissionUtil.canManageUsersAndBackups(user)) {
+            if (!PermissionUtil.canManageBackups(user)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                        .body(new ErrorResponse("Only the Internal Audit Director can view backups"));
+                        .body(new ErrorResponse("Only ADMIN can view backups"));
             }
 
             Backup backup = backupService.getBackupById(id);
@@ -161,9 +161,9 @@ public class BackupController {
             User user = userRepository.findByEmail(userEmail)
                     .orElseThrow(() -> new RuntimeException("User not found"));
             
-            if (!PermissionUtil.canManageUsersAndBackups(user)) {
+            if (!PermissionUtil.canManageBackups(user)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                        .body(new ErrorResponse("Only the Internal Audit Director can download backups"));
+                        .body(new ErrorResponse("Only ADMIN can download backups"));
             }
 
             Backup backup = backupService.getBackupById(id);
@@ -197,9 +197,9 @@ public class BackupController {
             User user = userRepository.findByEmail(userEmail)
                     .orElseThrow(() -> new RuntimeException("User not found"));
             
-            if (!PermissionUtil.canManageUsersAndBackups(user)) {
+            if (!PermissionUtil.canManageBackups(user)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                        .body(new ErrorResponse("Only the Internal Audit Director can restore backups"));
+                        .body(new ErrorResponse("Only ADMIN can restore backups"));
             }
 
             backupService.restoreBackup(id, userEmail);
@@ -225,9 +225,9 @@ public class BackupController {
             User user = userRepository.findByEmail(userEmail)
                     .orElseThrow(() -> new RuntimeException("User not found"));
             
-            if (!PermissionUtil.canManageUsersAndBackups(user)) {
+            if (!PermissionUtil.canManageBackups(user)) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                        .body(new ErrorResponse("Only the Internal Audit Director can delete backups"));
+                        .body(new ErrorResponse("Only ADMIN can delete backups"));
             }
 
             backupService.deleteBackup(id);

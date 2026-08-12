@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { dashboardService } from '../services/api';
 import NotificationBell from './NotificationBell';
-import { isManagementRole, getDirectorTitle, getUserRole, getUserDepartment, canAccessAdminFeatures, canSubmitDepartmentEvidence, canUploadRecommendations, isAuditor, logout } from '../utils/roleUtils';
+import { isManagementRole, getDirectorTitle, getUserRole, getUserDepartment, canAccessAdminFeatures, canManageExistingUsers, canSubmitDepartmentEvidence, canUploadRecommendations, isAuditor, logout } from '../utils/roleUtils';
 import Navbar from './Navbar';
 import './Home.css';
 
@@ -130,7 +130,7 @@ const Home = () => {
     }
     cards.push({ label: 'Reports',           sub: 'View analytics',        iconType: 'reports',  onClick: () => navigate('/reports') });
     cards.push({ label: 'Analytics',         sub: 'Full dashboard',        iconType: 'grid',     onClick: () => navigate('/dashboard') });
-    if (userRole && canAccessAdminFeatures(userRole)) {
+    if (userRole && canManageExistingUsers(userRole)) {
       cards.push({ label: 'Manage Users',    sub: 'User accounts',         iconType: 'users',    onClick: () => navigate('/user-management') });
     }
     cards.push({ label: 'Help',              sub: 'Get support',           iconType: 'help',     onClick: () => navigate('/help') });

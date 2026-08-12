@@ -25,7 +25,8 @@ class PermissionUtilTest {
 
     @Test
     void adminCanManageUsersAndBackups() {
-        assertTrue(PermissionUtil.canManageUsersAndBackups(user(Role.ADMIN)));
+        assertTrue(PermissionUtil.canManageUsers(user(Role.ADMIN)));
+        assertTrue(PermissionUtil.canManageBackups(user(Role.ADMIN)));
     }
 
     @Test
@@ -63,13 +64,24 @@ class PermissionUtilTest {
     }
 
     @Test
-    void existingUserManagementCapabilitiesPreserved() {
-        assertTrue(PermissionUtil.canManageUsersAndBackups(user(Role.INTERNAL_AUDITOR)));
-        assertTrue(PermissionUtil.canManageUsersAndBackups(user(Role.QMS_AUDITOR)));
-        assertTrue(PermissionUtil.canManageUsersAndBackups(user(Role.DIRECTOR_IA)));
-        assertTrue(PermissionUtil.canManageUsersAndBackups(user(Role.TEAM_LEADER_QMS)));
-        assertFalse(PermissionUtil.canManageUsersAndBackups(user(Role.DEPARTMENTAL_STAFF)));
-        assertFalse(PermissionUtil.canManageUsersAndBackups(user(Role.COMMISSIONER_GENERAL)));
+    void existingUserManagementIsAvailableToManagementRoles() {
+        assertTrue(PermissionUtil.canManageUsers(user(Role.ADMIN)));
+        assertTrue(PermissionUtil.canManageUsers(user(Role.DIRECTOR_IA)));
+        assertTrue(PermissionUtil.canManageUsers(user(Role.TEAM_LEADER_QMS)));
+        assertFalse(PermissionUtil.canManageUsers(user(Role.INTERNAL_AUDITOR)));
+        assertFalse(PermissionUtil.canManageUsers(user(Role.QMS_AUDITOR)));
+        assertFalse(PermissionUtil.canManageUsers(user(Role.DEPARTMENTAL_STAFF)));
+        assertFalse(PermissionUtil.canManageUsers(user(Role.COMMISSIONER_GENERAL)));
+    }
+
+    @Test
+    void backupsRemainAdminOnly() {
+        assertFalse(PermissionUtil.canManageBackups(user(Role.INTERNAL_AUDITOR)));
+        assertFalse(PermissionUtil.canManageBackups(user(Role.QMS_AUDITOR)));
+        assertFalse(PermissionUtil.canManageBackups(user(Role.DIRECTOR_IA)));
+        assertFalse(PermissionUtil.canManageBackups(user(Role.TEAM_LEADER_QMS)));
+        assertFalse(PermissionUtil.canManageBackups(user(Role.DEPARTMENTAL_STAFF)));
+        assertFalse(PermissionUtil.canManageBackups(user(Role.COMMISSIONER_GENERAL)));
     }
 
     @Test
@@ -136,10 +148,11 @@ class PermissionUtilTest {
     }
 
     @Test
-    void directorsApproveAcrossAllTracks() {
+    void directorsApproveOnlyTheirOwnTrack() {
         assertTrue(PermissionUtil.canApproveSignupRequest(user(Role.DIRECTOR_IA), signupRequest(Role.INTERNAL_AUDITOR)));
-        assertTrue(PermissionUtil.canApproveSignupRequest(user(Role.DIRECTOR_IA), signupRequest(Role.QMS_AUDITOR)));
+        assertTrue(PermissionUtil.canApproveSignupRequest(user(Role.DIRECTOR_IA), signupRequest(Role.DEPARTMENTAL_STAFF)));
+        assertFalse(PermissionUtil.canApproveSignupRequest(user(Role.DIRECTOR_IA), signupRequest(Role.QMS_AUDITOR)));
         assertTrue(PermissionUtil.canApproveSignupRequest(user(Role.TEAM_LEADER_QMS), signupRequest(Role.QMS_AUDITOR)));
-        assertTrue(PermissionUtil.canApproveSignupRequest(user(Role.TEAM_LEADER_QMS), signupRequest(Role.INTERNAL_AUDITOR)));
+        assertFalse(PermissionUtil.canApproveSignupRequest(user(Role.TEAM_LEADER_QMS), signupRequest(Role.INTERNAL_AUDITOR)));
     }
 }

@@ -261,6 +261,48 @@ class UserManagementServiceTest {
         assertTrue(ex.getMessage().contains("Access denied"));
     }
 
+    @Test
+    void delegatedAuditorCannotViewAllUserAccounts() {
+        User auditor = user(1L, "auditor@rra.gov.rw", Role.INTERNAL_AUDITOR);
+        auditor.setSignupApprovalDelegated(true);
+        when(userRepository.findByEmail(auditor.getEmail())).thenReturn(Optional.of(auditor));
+
+        RuntimeException ex = assertThrows(RuntimeException.class,
+                () -> service.getAllUsers(auditor.getEmail()));
+
+        assertTrue(ex.getMessage().contains("view all users"));
+        verify(userRepository, never()).findAll();
+    }
+
+    @Test
+    void directorAndQmsTeamLeaderCanViewAllUserAccounts() {
+        User director = user(1L, "director@rra.gov.rw", Role.DIRECTOR_IA);
+        when(userRepository.findByEmail(director.getEmail())).thenReturn(Optional.of(director));
+        when(userRepository.findAll()).thenReturn(Collections.emptyList());
+
+        assertTrue(service.getAllUsers(director.getEmail()).isEmpty());
+
+        User teamLeader = user(2L, "qmsleader@rra.gov.rw", Role.TEAM_LEADER_QMS);
+        when(userRepository.findByEmail(teamLeader.getEmail())).thenReturn(Optional.of(teamLeader));
+
+        assertTrue(service.getAllUsers(teamLeader.getEmail()).isEmpty());
+        verify(userRepository, org.mockito.Mockito.times(2)).findAll();
+    }
+
+    @Test
+    void directorCannotResetAdminPassword() {
+        User director = user(1L, "director@rra.gov.rw", Role.DIRECTOR_IA);
+        User admin = user(2L, "admin@rra.gov.rw", Role.ADMIN);
+        when(userRepository.findByEmail(director.getEmail())).thenReturn(Optional.of(director));
+        when(userRepository.findById(admin.getId())).thenReturn(Optional.of(admin));
+
+        RuntimeException ex = assertThrows(RuntimeException.class,
+                () -> service.resetPassword(admin.getId(), null, director.getEmail()));
+
+        assertTrue(ex.getMessage().contains("Only ADMIN"));
+        verify(userRepository, never()).save(admin);
+    }
+
     // ------------------------------------------------------------------
     // User creation
     // ------------------------------------------------------------------

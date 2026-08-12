@@ -3,13 +3,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { evidenceService, auditRecommendationService, departmentResponseService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import { getUserDepartment, getUserRole } from '../utils/roleUtils';
+import { canDepartmentSubmitEvidence, recommendationOutcome } from '../utils/recommendationWorkflow';
 import Navbar from './Navbar';
 import '../styles/statusBadges.css';
 import './DepartmentEvidencePage.css';
 
 // ── Audit monitoring buckets / colour matrix (Green/Yellow/Red/Purple/Blue/Grey) ──
-const CLOSED_STATUSES = new Set(['FULLY_IMPLEMENTED', 'NOT_APPLICABLE', 'BEYOND_RRA_MANAGEMENT_CONTROL']);
-
 const STATUS_META = {
   FULLY_IMPLEMENTED: { label: 'Fully implemented', className: 'am-badge-green' },
   PARTIALLY_IMPLEMENTED: { label: 'Partially implemented', className: 'am-badge-yellow' },
@@ -46,14 +45,7 @@ const LEGEND = [
 
 // Status shown in the matrix: the validation verdict when one exists, otherwise the
 // implementation status recorded on the recommendation, otherwise "pending".
-const resolveStatus = (r) => r.validationStatus || r.implementationStatus || 'PENDING';
-
-// Departments may submit evidence until the director issues a terminal outcome.
-const canSubmitEvidence = (r) => {
-  if (r.dispatchedAt == null) return false;
-  if (r.workflowStatus === 'VALIDATED_BY_DIRECTOR' && !r.validationStatus) return false;
-  return !CLOSED_STATUSES.has(resolveStatus(r));
-};
+const resolveStatus = recommendationOutcome;
 
 // Whether the department has already submitted a response at least once (drives the
 // "Resubmit evidence" vs "Submit evidence" label).
@@ -526,7 +518,7 @@ const DepartmentEvidencePage = () => {
                       {visibleRecs.map((r) => {
                         const statusKey = resolveStatus(r);
                         const meta = STATUS_META[statusKey] || STATUS_META.PENDING;
-                        const canSubmit = canSubmitEvidence(r);
+                        const canSubmit = canDepartmentSubmitEvidence(r);
                         const isReturned = r.workflowStatus === 'RETURNED_BY_AUDITOR' || r.workflowStatus === 'RETURNED_TO_FOCAL_PERSON' || r.workflowStatus === 'RETURNED_BY_DIRECTOR';
                         return (
                           <tr key={r.id}>

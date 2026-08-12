@@ -3,8 +3,10 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import {
   getUserRole, getUserEmail, logout,
   canUploadRecommendations, isAuditor,
-  canAccessAdminFeatures, canSubmitDepartmentEvidence, isManagementRole, canRequestMeetings,
+  canAccessAdminFeatures, canAccessUserManagement, canManageExistingUsers, canSubmitDepartmentEvidence,
+  getSignupApprovalDelegated, isManagementRole, canRequestMeetings,
 } from '../utils/roleUtils';
+import { userManagementService } from '../services/api';
 import './Home.css';
 
 const Navbar = ({ children, activePage, onReportsFilterClick }) => {
@@ -21,6 +23,7 @@ const Navbar = ({ children, activePage, onReportsFilterClick }) => {
 
   const userRole = getUserRole();
   const userEmail = getUserEmail();
+  const [signupApprovalDelegated, setSignupApprovalDelegated] = useState(getSignupApprovalDelegated());
 
   const departmentMonitoring = canSubmitDepartmentEvidence(userRole);
   const monitoringOn = activePage === 'auditor-monitoring' || activePage === 'department-monitoring';
@@ -37,6 +40,33 @@ const Navbar = ({ children, activePage, onReportsFilterClick }) => {
   useEffect(() => {
     if (onReportsRoute) setReportsOpen(true);
   }, [onReportsRoute]);
+
+  useEffect(() => {
+    if (!userEmail || !isAuditor(userRole)) return undefined;
+
+    let activeRequest = true;
+    const refreshDelegation = async () => {
+      try {
+        const currentUser = await userManagementService.getUserByEmail(userEmail);
+        if (!activeRequest) return;
+        const delegated = currentUser.signupApprovalDelegated === true;
+        localStorage.setItem('signupApprovalDelegated', String(delegated));
+        setSignupApprovalDelegated(delegated);
+        window.dispatchEvent(new CustomEvent('signup-delegation-changed', { detail: delegated }));
+      } catch (_) {
+        // Keep the last known value during a transient network failure.
+      }
+    };
+
+    refreshDelegation();
+    const intervalId = window.setInterval(refreshDelegation, 15000);
+    window.addEventListener('focus', refreshDelegation);
+    return () => {
+      activeRequest = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', refreshDelegation);
+    };
+  }, [userEmail, userRole]);
 
   const handleLogout = () => logout(navigate);
   const active = (page) => (activePage === page ? ' active' : '');
@@ -346,14 +376,14 @@ const Navbar = ({ children, activePage, onReportsFilterClick }) => {
           <div className="nav-divider" />
 
           {/* Users — admin only */}
-          {userRole && canAccessAdminFeatures(userRole) && (
+          {userRole && canAccessUserManagement(userRole, signupApprovalDelegated) && (
             <button className={`nav-item${active('users')}`} onClick={() => navigate('/user-management')}>
               <svg className="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
                 <circle cx="9" cy="7" r="4" />
                 <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
               </svg>
-              <span className="nav-label">Users</span>
+              <span className="nav-label">{canManageExistingUsers(userRole) ? 'Users' : 'Signup Requests'}</span>
             </button>
           )}
 

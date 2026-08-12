@@ -46,8 +46,8 @@ public class UserManagementService {
         User requester = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new RuntimeException("User not found"));
         
-        if (!PermissionUtil.canManageUsersAndBackups(requester)) {
-            throw new RuntimeException("Only the Internal Audit Director can view all users");
+        if (!PermissionUtil.canManageUsers(requester)) {
+            throw new RuntimeException("Only ADMIN, Director IA, or Team Leader QMS can view all users");
         }
         
         return userRepository.findAll().stream()
@@ -62,8 +62,8 @@ public class UserManagementService {
         
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found with id: " + id));
-        
-        if (!PermissionUtil.canManageUsersAndBackups(requester) && !requester.getId().equals(id)) {
+
+        if (!PermissionUtil.canManageUsers(requester) && !requester.getId().equals(id)) {
             throw new RuntimeException("You do not have permission to view this user");
         }
         
@@ -78,7 +78,7 @@ public class UserManagementService {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
         
-        if (!PermissionUtil.canManageUsersAndBackups(requester) && !requester.getEmail().equals(email)) {
+        if (!PermissionUtil.canManageUsers(requester) && !requester.getEmail().equals(email)) {
             throw new RuntimeException("You do not have permission to view this user");
         }
         
@@ -92,13 +92,15 @@ public class UserManagementService {
         
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+
+        ensureAdminAccountIsManagedByAdmin(requester, user);
         
-        if (!PermissionUtil.canManageUsersAndBackups(requester) && !requester.getId().equals(id)) {
+        if (!PermissionUtil.canManageUsers(requester) && !requester.getId().equals(id)) {
             throw new RuntimeException("You do not have permission to update this user");
         }
         
-        if (request.getRole() != null && !PermissionUtil.canManageUsersAndBackups(requester)) {
-            throw new RuntimeException("Only the Internal Audit Director can change user roles");
+        if (request.getRole() != null && !PermissionUtil.canManageUsers(requester)) {
+            throw new RuntimeException("You do not have permission to change user roles");
         }
 
         if (user.getRole() == Role.ADMIN) {
@@ -155,7 +157,7 @@ public class UserManagementService {
         String oldDepartment = user.getDepartment();
         String oldUserId = user.getUserId();
         
-        if (request.getRole() != null && PermissionUtil.canManageUsersAndBackups(requester)) {
+        if (request.getRole() != null && PermissionUtil.canManageUsers(requester)) {
             Role newRole = request.getRole();
             if (newRole == Role.ADMIN && user.getRole() != Role.ADMIN) {
                 throw new RuntimeException("ADMIN accounts cannot be assigned from user management; use the configured app.admin.* bootstrap instead");
@@ -314,12 +316,14 @@ public class UserManagementService {
         User admin = userRepository.findByEmail(adminEmail)
                 .orElseThrow(() -> new RuntimeException("Admin user not found"));
         
-        if (!PermissionUtil.canManageUsersAndBackups(admin)) {
-            throw new RuntimeException("Only the Internal Audit Director can reset passwords");
+        if (!PermissionUtil.canManageUsers(admin)) {
+            throw new RuntimeException("Only authorized user managers can reset passwords");
         }
         
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+
+        ensureAdminAccountIsManagedByAdmin(admin, user);
 
         // Option 1b: trigger a reset — the system generates the temporary password and
         // emails it; isTempPassword forces the user to change it at next login.
@@ -354,8 +358,8 @@ public class UserManagementService {
         User requester = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new RuntimeException("User not found"));
         
-        if (!PermissionUtil.canManageUsersAndBackups(requester)) {
-            throw new RuntimeException("Only the Internal Audit Director can delete users");
+        if (!PermissionUtil.canManageUsers(requester)) {
+            throw new RuntimeException("Only authorized user managers can delete users");
         }
         
         // Prevent self-deletion
@@ -365,6 +369,8 @@ public class UserManagementService {
         
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+
+        ensureAdminAccountIsManagedByAdmin(requester, user);
 
         if (user.getRole() == Role.ADMIN) {
             throw new RuntimeException("ADMIN accounts cannot be deleted; disable them instead");
@@ -395,12 +401,14 @@ public class UserManagementService {
         User requester = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
-        if (!PermissionUtil.canManageUsersAndBackups(requester)) {
-            throw new RuntimeException("Only the Internal Audit Director can activate users");
+        if (!PermissionUtil.canManageUsers(requester)) {
+            throw new RuntimeException("Only authorized user managers can activate users");
         }
 
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("User not found with id: " + id));
+
+        ensureAdminAccountIsManagedByAdmin(requester, user);
 
         if (!Boolean.TRUE.equals(user.getIsDeleted())) {
             throw new RuntimeException("User account is already active");
@@ -422,6 +430,12 @@ public class UserManagementService {
         );
     }
 
+    private void ensureAdminAccountIsManagedByAdmin(User requester, User target) {
+        if (target.getRole() == Role.ADMIN && requester.getRole() != Role.ADMIN) {
+            throw new RuntimeException("Only ADMIN can manage an ADMIN account");
+        }
+    }
+
     @Transactional(readOnly = true)
     public List<SignupRequestResponse> getPendingSignupRequests(String adminEmail) {
         User admin = userRepository.findByEmail(adminEmail)
@@ -430,12 +444,10 @@ public class UserManagementService {
             throw new RuntimeException("Access denied: you are not authorized to view signup requests");
         }
         List<SignupRequest> requests = signupRequestRepository.findByStatus(SignupRequestStatus.PENDING);
-        if (PermissionUtil.isDelegatedSignupApprover(admin)) {
-            String track = PermissionUtil.delegationTrack(admin.getRole());
-            requests = requests.stream()
-                    .filter(sr -> track.equals(PermissionUtil.signupRequestTrack(sr.getRequestedRole())))
-                    .collect(Collectors.toList());
-        }
+        String track = PermissionUtil.signupApprovalTrack(admin.getRole());
+        requests = requests.stream()
+                .filter(sr -> track.equals(PermissionUtil.signupRequestTrack(sr.getRequestedRole())))
+                .collect(Collectors.toList());
         return requests.stream()
                 .map(this::mapToSignupRequestResponse)
                 .collect(Collectors.toList());

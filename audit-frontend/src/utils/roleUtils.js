@@ -40,6 +40,17 @@ export const canApproveSignups = (role, delegated = false) => {
 /** Only ADMIN can grant/revoke the delegated backup signup-approval capability. */
 export const canManageSignupApprovalDelegation = (role) => role === ROLES.ADMIN;
 
+/** Full account administration and database backups belong to ADMIN only. */
+export const canAccessAdminFeatures = (role) => role === ROLES.ADMIN;
+
+/** Existing-user management; only ADMIN may create new accounts. */
+export const canManageExistingUsers = (role) =>
+  role === ROLES.ADMIN || role === ROLES.DIRECTOR_IA || role === ROLES.TEAM_LEADER_QMS;
+
+/** ADMIN sees accounts; directors and delegated auditors see signup approvals. */
+export const canAccessUserManagement = (role, delegated = false) =>
+  canManageExistingUsers(role) || canApproveSignups(role, delegated);
+
 /** The roles eligible for ADMIN-delegated signup approval (auditors, per track). */
 export const isEligibleForSignupApprovalDelegation = (role) =>
   role === ROLES.INTERNAL_AUDITOR || role === ROLES.QMS_AUDITOR;
@@ -140,15 +151,6 @@ export const recommendationTypeOptions = (role) => {
     { value: 'IA', label: 'Internal Audit (IA)' },
     { value: 'EA', label: 'External Audit (EA)' },
   ];
-};
-
-/** User Management and database backups: auditors, directors and ADMIN (matches PermissionUtil.canManageUsersAndBackups). */
-export const canAccessAdminFeatures = (role) => {
-  return role === ROLES.INTERNAL_AUDITOR ||
-         role === ROLES.QMS_AUDITOR ||
-         role === ROLES.DIRECTOR_IA ||
-         role === ROLES.TEAM_LEADER_QMS ||
-         role === ROLES.ADMIN;
 };
 
 export const isDirectorIA = (role) => role === ROLES.DIRECTOR_IA || role === ROLES.TEAM_LEADER_QMS;

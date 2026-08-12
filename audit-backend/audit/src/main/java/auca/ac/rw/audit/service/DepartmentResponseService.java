@@ -9,6 +9,7 @@ import auca.ac.rw.audit.repository.AuditRecommendationRepository;
 import auca.ac.rw.audit.repository.DepartmentResponseRepository;
 import auca.ac.rw.audit.repository.UserRepository;
 import auca.ac.rw.audit.util.PermissionUtil;
+import auca.ac.rw.audit.util.RecommendationWorkflowPolicy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -59,7 +60,7 @@ public class DepartmentResponseService {
         // Department can respond while awaiting a response, or while the recommendation is
         // still not fully implemented (partial / in progress / not implemented) — the auditee
         // may keep adding evidence until it is fully implemented.
-        if (!canDepartmentRespond(recommendation)) {
+        if (!RecommendationWorkflowPolicy.canDepartmentRespond(recommendation)) {
             throw new RuntimeException("This recommendation is not ready for a department response yet.");
         }
 
@@ -104,7 +105,7 @@ public class DepartmentResponseService {
         }
 
         AuditRecommendation recommendation = response.getRecommendation();
-        if (!canDepartmentRespond(recommendation)) {
+        if (!RecommendationWorkflowPolicy.canDepartmentRespond(recommendation)) {
             throw new RuntimeException("This recommendation is not ready to be submitted to the auditor.");
         }
 
@@ -219,7 +220,7 @@ public class DepartmentResponseService {
         response.setDirectorComment(comment);
         response.setDirectorValidatedBy(user.getEmail());
         response.setDirectorValidatedAt(LocalDateTime.now());
-        boolean closesRecommendation = isValidationClosed(verdict);
+        boolean closesRecommendation = RecommendationWorkflowPolicy.isTerminalOutcome(verdict);
         response.setStatus(closesRecommendation
                 ? DepartmentResponse.ResponseStatus.VALIDATED_BY_DIRECTOR
                 : DepartmentResponse.ResponseStatus.RETURNED_TO_DEPARTMENT);
@@ -324,42 +325,6 @@ public class DepartmentResponseService {
         return impl == AuditRecommendation.ImplementationStatus.PARTIALLY_IMPLEMENTED
                 || impl == AuditRecommendation.ImplementationStatus.IN_PROGRESS
                 || impl == AuditRecommendation.ImplementationStatus.NOT_IMPLEMENTED;
-    }
-
-    private boolean isImplementationClosed(AuditRecommendation.ImplementationStatus impl) {
-        return impl == AuditRecommendation.ImplementationStatus.FULLY_IMPLEMENTED
-                || impl == AuditRecommendation.ImplementationStatus.NOT_APPLICABLE
-                || impl == AuditRecommendation.ImplementationStatus.BEYOND_RRA_MANAGEMENT_CONTROL;
-    }
-
-    private boolean isValidationClosed(AuditRecommendation.ValidationStatus status) {
-        return status == AuditRecommendation.ValidationStatus.FULLY_IMPLEMENTED
-                || status == AuditRecommendation.ValidationStatus.NOT_APPLICABLE
-                || status == AuditRecommendation.ValidationStatus.BEYOND_RRA_MANAGEMENT_CONTROL;
-    }
-
-    /**
-     * The auditee may submit or resubmit after dispatch until the director issues one
-     * of the three terminal outcomes. Partial and not implemented require follow-up.
-     */
-    private boolean canDepartmentRespond(AuditRecommendation recommendation) {
-        if (recommendation.getDispatchedAt() == null) {
-            return false;
-        }
-        AuditRecommendation.ValidationStatus vs = recommendation.getValidationStatus();
-        if (recommendation.getWorkflowStatus() == AuditRecommendation.WorkflowStatus.VALIDATED_BY_DIRECTOR
-                && (vs == null || isValidationClosed(vs))) {
-            return false;
-        }
-        if (isValidationClosed(vs)) {
-            return false;
-        }
-        if (vs == AuditRecommendation.ValidationStatus.PARTIALLY_IMPLEMENTED
-                || vs == AuditRecommendation.ValidationStatus.NOT_IMPLEMENTED) {
-            return true;
-        }
-        AuditRecommendation.ImplementationStatus impl = recommendation.getImplementationStatus();
-        return impl == null || !isImplementationClosed(impl);
     }
 
     @Transactional(readOnly = true)
