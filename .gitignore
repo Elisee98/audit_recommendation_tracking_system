@@ -1,6 +1,9 @@
 # ── Node / React ──────────────────────────
 node_modules/
 audit-frontend/build/
+.env
+.env.*
+!.env.example
 audit-frontend/.env
 audit-frontend/.env.local
 audit-frontend/.env.*.local

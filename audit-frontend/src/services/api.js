@@ -1174,6 +1174,20 @@ export const userManagementService = {
     }
   },
 
+  async activateUser(id) {
+    const response = await fetch(`${API_BASE_URL}/users/${id}/activate`, {
+      method: 'PUT',
+      headers: getHeaders(),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.message || 'Failed to re-enable user');
+    }
+
+    return await response.json();
+  },
+
   async createUser(userData) {
     const response = await fetch(`${API_BASE_URL}/users`, {
       method: 'POST',
@@ -1193,7 +1207,7 @@ export const userManagementService = {
     const response = await fetch(`${API_BASE_URL}/users/${userId}/reset-password`, {
       method: 'POST',
       headers: getHeaders(),
-      body: JSON.stringify({ newPassword, reason }),
+      body: JSON.stringify({ newPassword: newPassword || '', reason }),
     });
 
     if (!response.ok) {
@@ -1237,6 +1251,32 @@ export const userManagementService = {
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
       throw new Error(error.message || 'Failed to reject signup request');
+    }
+    return await response.json();
+  },
+
+  /** ADMIN grants an auditor backup signup-approval for their track. */
+  async assignSignupApprovalDelegation(id) {
+    const response = await fetch(`${API_BASE_URL}/users/${id}/signup-approval-delegation`, {
+      method: 'PUT',
+      headers: getHeaders(false),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || 'Failed to assign signup approval delegation');
+    }
+    return await response.json();
+  },
+
+  /** ADMIN revokes an auditor's delegated backup signup-approval. */
+  async removeSignupApprovalDelegation(id) {
+    const response = await fetch(`${API_BASE_URL}/users/${id}/signup-approval-delegation`, {
+      method: 'DELETE',
+      headers: getHeaders(false),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || 'Failed to remove signup approval delegation');
     }
     return await response.json();
   },

@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { backupService } from '../services/api';
-import { isDirectorIA, canAccessAdminFeatures, getUserRole } from '../utils/roleUtils';
+import { canAccessAdminFeatures, getUserRole } from '../utils/roleUtils';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
 import Navbar from './Navbar';
@@ -186,7 +186,7 @@ const BackupManagement = () => {
       <div className="backup-container">
         <div className="permission-denied">
           <h2>Access Denied</h2>
-          <p>Only the Internal Audit Director or QMS Team Leader can access backup management.</p>
+          <p>Only ADMIN can access backup management.</p>
           <button className="btn-primary" onClick={() => navigate('/home')}>
             Go to Home
           </button>

@@ -255,20 +255,6 @@
   font-weight: 600;
 }
 
-/* Active left indicator bar — absolutely positioned so it floats on the
-   far-left edge WITHOUT shifting the icon out of the shared column */
-.nav-reports-row.active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 4px;     /* w-1 */
-  height: 20px;   /* h-5 */
-  border-radius: 0 4px 4px 0; /* rounded-r */
-  background: #6ea8fe;
-}
-
 .nav-reports-icon {
   width: 16px;
   height: 16px;

@@ -159,6 +159,7 @@ These accounts are created automatically on first startup if they do not exist:
 | QMS Auditor | `kezacardine09+qmsauditor@gmail.com` | `qmsAuditor001` |
 | QMS Team Leader | `kezacardine09+qmsleader@gmail.com` | `qmsLeader001` |
 | Departmental Staff | `kezacardine09+focal@gmail.com` | `focal001` |
+| Commissioner General | `commissioner@rra.gov.rw` | `commissioner001` |
 
 > Admin accounts can be created via the SQL scripts in `audit-backend/audit/create_admin.sql` or through the User Management page once logged in as an existing admin.
 

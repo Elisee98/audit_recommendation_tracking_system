@@ -244,6 +244,11 @@ function Login() {
       if (response.userId) {
         localStorage.setItem('userId', response.userId);
       }
+      if (typeof response.signupApprovalDelegated === 'boolean') {
+        localStorage.setItem('signupApprovalDelegated', String(response.signupApprovalDelegated));
+      } else {
+        localStorage.removeItem('signupApprovalDelegated');
+      }
 
       // Check if user has temporary password
       if (response.isTempPassword) {

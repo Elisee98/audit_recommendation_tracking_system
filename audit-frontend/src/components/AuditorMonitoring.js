@@ -8,7 +8,6 @@ import '../styles/statusBadges.css';
 import './AuditorMonitoring.css';
 
 // ── Auditor monitoring buckets ──
-const CLOSED_STATUSES = new Set(['FULLY_IMPLEMENTED', 'NOT_APPLICABLE', 'BEYOND_RRA_MANAGEMENT_CONTROL']);
 const SUBMISSION_WORKFLOW = new Set(['DRAFT', 'PENDING_DISPATCH']);
 
 const STATUS_META = {
@@ -50,8 +49,8 @@ const resolveStatus = (r) => r.validationStatus || r.implementationStatus || 'PE
 const isQmsRec = (rec) => (rec.recommendationType || '').toUpperCase().startsWith('QMS');
 
 const bucketOf = (r) => {
+  if (r.workflowStatus === 'VALIDATED_BY_DIRECTOR') return 'closed';
   if (SUBMISSION_WORKFLOW.has(r.workflowStatus)) return 'submission';
-  if (CLOSED_STATUSES.has(resolveStatus(r))) return 'closed';
   return 'open';
 };
 
