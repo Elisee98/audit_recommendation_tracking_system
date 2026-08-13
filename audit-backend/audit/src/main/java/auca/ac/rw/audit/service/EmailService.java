@@ -10,13 +10,15 @@ import org.springframework.stereotype.Service;
 import jakarta.mail.internet.MimeMessage;
 
 @Service
+
 @RequiredArgsConstructor
 @Slf4j
 public class EmailService {
     private final JavaMailSender mailSender;
-
     @org.springframework.beans.factory.annotation.Value("${app.mail.from}")
     private String fromAddress;
+    @org.springframework.beans.factory.annotation.Value("${app.mail.enabled:false}")
+    private boolean mailEnabled;
 
     // ── Shared HTML shell ──────────────────────────────────────────────────
 
@@ -165,10 +167,7 @@ public class EmailService {
             sendRawHtml(to, "Your ARTS Login Verification Code", html);
             log.info("OTP email sent to: {}", to);
         } catch (Exception e) {
-            log.warn("Could not send OTP email to {} (SMTP not configured?): {}. Logging OTP to console.", to, e.getMessage());
-            log.warn("╔══════════════════════════════════════════════╗");
-            log.warn("║  OTP for {}: {}                      ║", to, otp);
-            log.warn("╚══════════════════════════════════════════════╝");
+            log.warn("Could not send OTP email to {} (SMTP not configured?): {}", to, e.getMessage());
         }
     }
 
@@ -264,6 +263,10 @@ public class EmailService {
     // ── Internal helper ────────────────────────────────────────────────────
 
     private void sendRawHtml(String to, String subject, String html) throws Exception {
+        if (!mailEnabled) {
+            log.info("Email delivery disabled (app.mail.enabled=false); skipped email to {}: {}", to, subject);
+            return;
+        }
         MimeMessage message = mailSender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
         helper.setTo(to);

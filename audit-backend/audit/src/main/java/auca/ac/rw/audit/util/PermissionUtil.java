@@ -8,12 +8,16 @@ import auca.ac.rw.audit.model.User;
 /**
  * Central authorization + workflow-routing rules.
  *
- * Exactly six roles, two parallel tracks (identical behaviour, separated by recommendation type):
- *   - AUDIT track : IA / EA       -> auditor = INTERNAL_AUDITOR (also the system admin) , director = DIRECTOR_IA
- *   - QMS   track : QMS_IA/QMS_EA -> auditor = QMS_AUDITOR (also the system admin)     , director = TEAM_LEADER_QMS
+ * Exactly seven roles, two parallel tracks (identical behaviour, separated by recommendation type):
+ *   - AUDIT track : IA / EA       -> auditor = INTERNAL_AUDITOR , director = DIRECTOR_IA
+ *   - QMS   track : QMS_IA/QMS_EA -> auditor = QMS_AUDITOR     , director = TEAM_LEADER_QMS
  *   - Department  : DEPARTMENTAL_STAFF (respond + evidence)
+ *   - System      : ADMIN (user management + backups + delegation; NO audit workflow access)
  *
- * Both auditors and both directors can manage users and database backups.
+ * ADMIN, Director IA, and Team Leader QMS manage existing user accounts.
+ * ADMIN alone creates accounts, manages delegation, and manages database backups.
+ * Only directors (and auditors explicitly delegated by ADMIN) may approve signup requests;
+ * ADMIN manages the delegation but never approves signup requests directly.
  */
 public class PermissionUtil {
 
@@ -144,6 +148,12 @@ public class PermissionUtil {
         }
     }
 
+    /** Read-only full visibility across all tracks and departments (Commissioner General, ADMIN). */
+    public static boolean canViewAllRecommendations(User user) {
+        return user != null
+                && (user.getRole() == Role.COMMISSIONER_GENERAL || user.getRole() == Role.ADMIN);
+    }
+
     /** Can the user upload evidence for a recommendation? Same scoping as viewing. */
     public static boolean canUploadEvidence(User user, AuditRecommendation recommendation) {
         return canViewRecommendation(user, recommendation);
@@ -183,25 +193,90 @@ public class PermissionUtil {
         return user.getRole() == Role.TEAM_LEADER_QMS;
     }
 
-    /**
-     * User management and database backups: both auditors (who double as system admins)
-     * and both directors.
-     */
-    public static boolean canManageUsersAndBackups(User user) {
+    /** Existing-user administration; account creation is separately restricted to ADMIN. */
+    public static boolean canManageUsers(User user) {
+        if (user == null) return false;
         Role role = user.getRole();
-        return role == Role.INTERNAL_AUDITOR
-            || role == Role.QMS_AUDITOR
-            || role == Role.DIRECTOR_IA
-            || role == Role.TEAM_LEADER_QMS;
+        return role == Role.ADMIN || role == Role.DIRECTOR_IA || role == Role.TEAM_LEADER_QMS;
+    }
+
+    /** Database backup operations belong to ADMIN only. */
+    public static boolean canManageBackups(User user) {
+        return user != null && user.getRole() == Role.ADMIN;
     }
 
     /**
-     * Only directors may approve or reject signup requests — auditors are not
-     * responsible for account provisioning.
+     * Permanent signup-approval capability: the two directors only.
+     * ADMIN approves nobody directly — it delegates the capability to auditors instead.
      */
     public static boolean canApproveSignups(User user) {
         Role role = user.getRole();
         return role == Role.DIRECTOR_IA || role == Role.TEAM_LEADER_QMS;
+    }
+
+    /**
+     * The signup-approval track an auditor's delegation applies to.
+     * INTERNAL_AUDITOR -> AUDIT (IA/EA), QMS_AUDITOR -> QMS; other roles cannot be delegated.
+     */
+    public static String delegationTrack(Role role) {
+        if (role == Role.INTERNAL_AUDITOR) {
+            return "AUDIT";
+        }
+        if (role == Role.QMS_AUDITOR) {
+            return "QMS";
+        }
+        return null;
+    }
+
+    /**
+     * The track a signup request belongs to, derived from the requested role.
+     * Departmental staff are handled by the AUDIT backup approvers because
+     * their signup has no dedicated auditor track of its own.
+     */
+    public static String signupRequestTrack(Role requestedRole) {
+        if (requestedRole == Role.DEPARTMENTAL_STAFF) {
+            return "AUDIT";
+        }
+        if (requestedRole == Role.DIRECTOR_IA) {
+            return "AUDIT";
+        }
+        if (requestedRole == Role.TEAM_LEADER_QMS) {
+            return "QMS";
+        }
+        return delegationTrack(requestedRole);
+    }
+
+    /** Approval track for a permanent director or an auditor delegate. */
+    public static String signupApprovalTrack(Role role) {
+        if (role == Role.DIRECTOR_IA) return "AUDIT";
+        if (role == Role.TEAM_LEADER_QMS) return "QMS";
+        return delegationTrack(role);
+    }
+
+    /** True only for auditors explicitly delegated signup approval by ADMIN. */
+    public static boolean isDelegatedSignupApprover(User user) {
+        if (user == null) {
+            return false;
+        }
+        return Boolean.TRUE.equals(user.getSignupApprovalDelegated())
+                && delegationTrack(user.getRole()) != null;
+    }
+
+    /**
+     * Signup-approval authorization for a specific request:
+     * directors and delegated auditors approve requests for their own track only.
+     * Departmental staff requests belong to the AUDIT track.
+     */
+    public static boolean canApproveSignupRequest(User user, auca.ac.rw.audit.model.SignupRequest sr) {
+        if (user == null || sr == null || sr.getRequestedRole() == null) {
+            return false;
+        }
+        if (!canApproveSignups(user) && !isDelegatedSignupApprover(user)) {
+            return false;
+        }
+        String approverTrack = signupApprovalTrack(user.getRole());
+        String requestTrack = signupRequestTrack(sr.getRequestedRole());
+        return approverTrack != null && approverTrack.equals(requestTrack);
     }
 
     /** Departmental users (the single departmental role). */

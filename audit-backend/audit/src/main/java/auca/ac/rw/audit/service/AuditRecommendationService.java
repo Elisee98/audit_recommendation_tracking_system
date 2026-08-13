@@ -151,7 +151,8 @@ public class AuditRecommendationService {
         User user = userRepository.findByEmail(userEmail)
                 .orElseThrow(() -> new RuntimeException("User not found"));
         
-        if (!PermissionUtil.canViewRecommendation(user, recommendation)) {
+        if (!PermissionUtil.canViewRecommendation(user, recommendation)
+                && !PermissionUtil.canViewAllRecommendations(user)) {
             throw new AccessDeniedException("You do not have permission to view this recommendation");
         }
         
@@ -165,8 +166,8 @@ public class AuditRecommendationService {
         
         List<AuditRecommendation> recommendations;
         
-        // Auditors, directors, and the Commissioner General see all records
-        if (PermissionUtil.canUploadOrEditRecommendations(user) || PermissionUtil.isCommissionerGeneral(user)) {
+        // Auditors, directors, the Commissioner General, and ADMIN see all records
+        if (PermissionUtil.canUploadOrEditRecommendations(user) || PermissionUtil.canViewAllRecommendations(user)) {
             recommendations = auditRecommendationRepository.findAll();
         } else {
             // Departmental staff only see their department's recommendations AFTER the director dispatches them.
@@ -1003,6 +1004,7 @@ public class AuditRecommendationService {
             switch (status.toLowerCase()) {
                 case "fully implemented": return AuditRecommendation.ValidationStatus.FULLY_IMPLEMENTED;
                 case "partially implemented": return AuditRecommendation.ValidationStatus.PARTIALLY_IMPLEMENTED;
+                case "not implemented": return AuditRecommendation.ValidationStatus.NOT_IMPLEMENTED;
                 case "not applicable": return AuditRecommendation.ValidationStatus.NOT_APPLICABLE;
                 case "beyond rra management control": return AuditRecommendation.ValidationStatus.BEYOND_RRA_MANAGEMENT_CONTROL;
                 default: return null;

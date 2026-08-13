@@ -22,5 +22,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     // Find all users with a specific role
     List<User> findByRole(Role role);
+
+    // Users explicitly delegated signup-approval by ADMIN (auditor backup approvers)
+    List<User> findByRoleAndSignupApprovalDelegatedTrue(Role role);
 }
 

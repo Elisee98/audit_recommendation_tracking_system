@@ -130,6 +130,22 @@ public class UserManagementController {
                     .body(new ErrorResponse(e.getMessage()));
         }
     }
+
+    @PutMapping("/{id}/activate")
+    public ResponseEntity<?> activateUser(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        try {
+            userManagementService.activateUser(id, userEmail);
+            return ResponseEntity.ok(new SuccessResponse("User account re-enabled"));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(new ErrorResponse(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(new ErrorResponse(e.getMessage()));
+        }
+    }
     
     @GetMapping("/signup-requests")
     public ResponseEntity<?> getSignupRequests(
@@ -153,7 +169,7 @@ public class UserManagementController {
             return ResponseEntity.ok(user);
         } catch (RuntimeException e) {
             String msg = e.getMessage();
-            if (msg != null && msg.contains("Only Directors")) {
+            if (msg != null && msg.startsWith("Access denied")) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse(msg));
             }
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponse(msg));
@@ -172,10 +188,40 @@ public class UserManagementController {
             return ResponseEntity.ok(new SuccessResponse("Signup request rejected"));
         } catch (RuntimeException e) {
             String msg = e.getMessage();
-            if (msg != null && msg.contains("Only Directors")) {
+            if (msg != null && msg.startsWith("Access denied")) {
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse(msg));
             }
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponse(msg));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new ErrorResponse(e.getMessage()));
+        }
+    }
+
+    /** ADMIN grants an auditor backup signup-approval capability for their track. */
+    @PutMapping("/{id}/signup-approval-delegation")
+    public ResponseEntity<?> assignSignupApprovalDelegation(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        try {
+            UserResponse user = userManagementService.assignSignupApprovalDelegation(id, userEmail);
+            return ResponseEntity.ok(user);
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse(e.getMessage()));
+        } catch (Exception e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new ErrorResponse(e.getMessage()));
+        }
+    }
+
+    /** ADMIN revokes an auditor's delegated backup signup-approval capability. */
+    @DeleteMapping("/{id}/signup-approval-delegation")
+    public ResponseEntity<?> removeSignupApprovalDelegation(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Email", required = false) String userEmail) {
+        try {
+            UserResponse user = userManagementService.removeSignupApprovalDelegation(id, userEmail);
+            return ResponseEntity.ok(user);
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorResponse(e.getMessage()));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new ErrorResponse(e.getMessage()));
         }

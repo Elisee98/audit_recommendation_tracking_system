@@ -31,6 +31,8 @@ spring.mail.username=YOUR_BREVO_SMTP_USERNAME
 spring.mail.password=YOUR_BREVO_SMTP_PASSWORD
 # Sender address (must be verified in Brevo)
 app.mail.from=YOUR_SENDER_EMAIL@example.com
+# Set to true once real SMTP credentials are configured below
+app.mail.enabled=false
 # Domains that get in-app bell only (no real email)
 app.mail.skip-domains=rra.gov.rw,example.com,example.org,example.net,test,localhost,invalid,local
 spring.mail.properties.mail.smtp.auth=true
@@ -60,3 +62,10 @@ backup.retention.days=30
 backup.schedule.cron=0 0 2 * * ?
 # Full path to PostgreSQL bin dir (pg_dump / psql). Windows default shown below.
 backup.pg-bin-path=C:/Program Files/PostgreSQL/18/bin
+
+# First ADMIN bootstrap (config.AdminBootstrapInitializer). Idempotent: only
+# creates a single ADMIN account when none exists yet. Set ADMIN_PASSWORD to a
+# strong value before going to production; it is never logged.
+app.admin.email=${ADMIN_EMAIL:admin@rra.gov.rw}
+app.admin.password=${ADMIN_PASSWORD:}
+app.admin.user-id=${ADMIN_USER_ID:admin001}

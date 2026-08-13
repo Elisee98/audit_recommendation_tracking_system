@@ -25,9 +25,9 @@ public class CreateUserRequest {
     @NotBlank(message = "Phone is required")
     private String phone;
 
-    @NotBlank(message = "Password is required")
-    private String password;
+    private String password; // Optional initial password. When blank, the backend generates a temporary password and emails it.
 
+    @NotBlank(message = "Department is required")
     private String department;
 
     @NotNull(message = "Role is required")

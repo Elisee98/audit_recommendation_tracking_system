@@ -92,8 +92,10 @@ public class AuthService {
 
         // If user opted out of OTP, log in directly
         if (Boolean.FALSE.equals(user.getOtpEnabled())) {
-            return new AuthResponse(user.getId(), user.getUserId(), user.getEmail(), user.getPhone(),
+            AuthResponse response = new AuthResponse(user.getId(), user.getUserId(), user.getEmail(), user.getPhone(),
                     user.getDepartment(), user.getRole(), "Login successful", user.getIsTempPassword());
+            response.setSignupApprovalDelegated(Boolean.TRUE.equals(user.getSignupApprovalDelegated()));
+            return response;
         }
 
         // Credentials verified — send OTP and wait for second factor
@@ -109,8 +111,10 @@ public class AuthService {
         User user = userRepository.findByEmailIgnoreCase(email)
                 .or(() -> userRepository.findByEmail(email))
                 .orElseThrow(() -> new RuntimeException("User not found"));
-        return new AuthResponse(user.getId(), user.getUserId(), user.getEmail(), user.getPhone(),
+        AuthResponse response = new AuthResponse(user.getId(), user.getUserId(), user.getEmail(), user.getPhone(),
                 user.getDepartment(), user.getRole(), "Login successful", user.getIsTempPassword());
+        response.setSignupApprovalDelegated(Boolean.TRUE.equals(user.getSignupApprovalDelegated()));
+        return response;
     }
 
     @Transactional

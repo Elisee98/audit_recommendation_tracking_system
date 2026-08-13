@@ -10,6 +10,7 @@ import auca.ac.rw.audit.repository.AuditRecommendationRepository;
 import auca.ac.rw.audit.repository.EvidenceRepository;
 import auca.ac.rw.audit.repository.UserRepository;
 import auca.ac.rw.audit.util.PermissionUtil;
+import auca.ac.rw.audit.util.RecommendationWorkflowPolicy;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,6 +67,9 @@ public class EvidenceService {
                 // Block evidence upload until the recommendation has been dispatched to the department
                 if (recommendation.getDispatchedAt() == null) {
                     throw new RuntimeException("Evidence can only be submitted after the recommendation has been dispatched to your department.");
+                }
+                if (!RecommendationWorkflowPolicy.canDepartmentRespond(recommendation)) {
+                    throw new RuntimeException("Evidence cannot be submitted while validation is in progress or after a terminal outcome.");
                 }
             }
 

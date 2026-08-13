@@ -663,8 +663,8 @@ public class NotificationService {
     // -------------------------------------------------------------------------
 
     /**
-     * Notify directors and team leaders that a new signup request needs review.
-     * Auditors are not notified — account approval is a director responsibility.
+     * Notify directors (permanent approvers) plus ADMIN-delegated backup approvers
+     * for the request's track that a new signup request needs review.
      */
     @Transactional
     public void notifyDirectorsOfSignupRequest(auca.ac.rw.audit.model.SignupRequest sr) {
@@ -681,6 +681,14 @@ public class NotificationService {
         List<User> approvers = new ArrayList<>();
         for (Role r : approverRoles) {
             approvers.addAll(userRepository.findByRole(r));
+        }
+
+        // ADMIN-delegated backup approvers only see requests for their own track
+        if (sr.getRequestedRole() == Role.INTERNAL_AUDITOR
+                || sr.getRequestedRole() == Role.DEPARTMENTAL_STAFF) {
+            approvers.addAll(userRepository.findByRoleAndSignupApprovalDelegatedTrue(Role.INTERNAL_AUDITOR));
+        } else if (sr.getRequestedRole() == Role.QMS_AUDITOR) {
+            approvers.addAll(userRepository.findByRoleAndSignupApprovalDelegatedTrue(Role.QMS_AUDITOR));
         }
 
         for (User approver : approvers) {
