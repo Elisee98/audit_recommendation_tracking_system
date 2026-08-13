@@ -182,98 +182,83 @@
   opacity: 1;
 }
 
-/* Sub-menu — frosted glass card */
+/* Sub-menu — seamless: items sit directly on the navy rail, no box or border */
 .nav-reports-card {
-  margin-top: 8px;
-  padding: 6px;
-  border-radius: 14px;
-  background: rgba(255,255,255,0.05);
-  border: 1px solid rgba(255,255,255,0.08);
-  backdrop-filter: blur(12px);
+  margin-top: 10px; /* breathing room between the Reports header and the list */
+  padding: 2px;
   display: flex;
   flex-direction: column;
 }
 
-/* Each row */
+/* Each row — one shared structural grid so every icon + label aligns perfectly */
 .nav-reports-row {
   position: relative;
   display: flex;
   align-items: center;
-
-  gap: 0.7rem;
+  gap: 0.75rem; /* gap-3 — consistent space between the icon slot and the label */
 
   width: 100%;
-  padding: 0.5rem 0.65rem;
-  border: 1px solid transparent;
-  border-radius: 9px;
+  padding: 0.65rem 0.7rem; /* generous vertical padding for breathing room */
+  border: none;
+  border-radius: 8px; /* invisible until the hover wash appears */
   background: transparent;
-color: rgba(255, 255, 255, 0.85);
-font-size: 0.84rem;
-font-weight: 500;
-cursor: pointer;
-text-align: left;
-border-radius: 8px;
-transition: background 0.16s ease,
-            border-color 0.16s ease,
-            color 0.16s ease;
+  color: #cbd5e1; /* slate-300 — legible on the navy rail */
+  font-size: 0.84rem;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.16s ease, color 0.16s ease;
 }
 
 .nav-reports-row + .nav-reports-row {
-    margin-top: 2px;
+  margin-top: 2px;
 }
 
+/* Hover — modern, subtle: faint white/5 wash + text brightens to pure white */
 .nav-reports-row:hover {
-    background: rgba(255,255,255,0.07);
-    color:#fff;
+  background: rgba(255, 255, 255, 0.05); /* hover:bg-white/5 */
+  color: #ffffff;
 }
 
-/* Icon chip */
-
-.nav-reports-chip{
-    display:grid;
-    place-items:center;
-    width:30px;
-    height:30px;
-    flex-shrink:0;
-    border-radius:8px;
+/* Icon chip — invisible 30px slot that owns the shared icon column (no box) */
+.nav-reports-chip {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
 }
 
-.nav-reports-row--all .nav-reports-chip{
-    background:rgba(110,168,254,.16);
-    color:#7fb4ff;
+.nav-reports-row--all .nav-reports-chip {
+  color: #7fb4ff;
 }
 
-.nav-reports-row--open .nav-reports-chip{
-    background:rgba(255,199,64,.14);
-    color:#ffd166;
+.nav-reports-row--open .nav-reports-chip {
+  color: #ffd166;
 }
 
-.nav-reports-row--closed .nav-reports-chip{
-    background:rgba(52,211,153,.14);
-    color:#34d399;
+.nav-reports-row--closed .nav-reports-chip {
+  color: #34d399;
 }
 
-.nav-reports-row--progress .nav-reports-chip{
-    background:rgba(167,139,250,.16);
-    color:#a78bfa;
+.nav-reports-row--progress .nav-reports-chip {
+  color: #a78bfa;
 }
 
-/* Active row */
+.nav-reports-row--submission .nav-reports-chip {
+  color: #38bdf8;
+}
 
-.nav-reports-row.active{
-    background:linear-gradient(
-        90deg,
-        rgba(110,168,254,.22),
-        rgba(110,168,254,.06)
-    );
-    border-color:rgba(110,168,254,.4);
-    color:#fff;
-    font-weight:600;
+/* Active row — borderless: crisp white label, no background box */
+.nav-reports-row.active {
+  color: #ffffff;
+  font-weight: 600;
 }
 
 .nav-reports-icon {
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
   stroke: currentColor;
 }
 
@@ -3689,5 +3674,51 @@ transition: background 0.16s ease,
 
 @media (max-width: 480px) {
   .h-analytics-layout { gap: 1rem; }
+}
+
+/* ── Reports dropdown: active department context indicator (borderless) ── */
+.nav-reports-context {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0.35rem 8px;
+  padding: 0.35rem 0.4rem;
+}
+.nav-reports-context-label {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #7dd3fc;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+.nav-reports-context-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #e0f2fe;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nav-reports-context-clear {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 50%;
+  background: rgba(56, 189, 248, 0.25);
+  color: #e0f2fe;
+  font-size: 0.9rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.nav-reports-context-clear:hover {
+  background: rgba(56, 189, 248, 0.45);
+  color: #fff;
 }
 

@@ -509,3 +509,9 @@
 [data-theme="dark"] .jh-dept-chip { background: #1e3a5f; color: #60a5fa; }
 [data-theme="dark"] .jh-live-badge { background: #052e16; color: #34d399; }
 [data-theme="dark"] .jh-table tfoot td { background: var(--color-surface-alt); }
+
+/* ── Department context selection (matrix rows) ── */
+.jh-matrix-row { transition: background-color 0.15s ease; }
+.jh-matrix-row:hover td { background-color: rgba(249, 250, 251, 0.5); }
+.jh-matrix-row:hover td.jh-td-dept { color: var(--color-primary); }
+[data-theme="dark"] .jh-matrix-row:hover td { background-color: rgba(51, 65, 85, 0.35); }
