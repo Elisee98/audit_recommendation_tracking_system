@@ -1,0 +1,182 @@
+/* ════════════════════════════════════════════════════════════════
+   Action — Implementation Status Matrix (scoped modern restyle)
+   Styling only. Selectors are prefixed with `.action-page` so these
+   overrides never leak into the Dashboard or Reports pages.
+   ════════════════════════════════════════════════════════════════ */
+
+/* ── Card ── */
+.action-page .jh-table-card {
+  border-radius: 16px;
+  border: 1px solid var(--color-border);
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 12px 28px -16px rgba(15, 23, 42, 0.16);
+  padding: 1.5rem 1.5rem 0.9rem;
+  overflow: hidden;
+}
+
+.action-page .jh-chart-head {
+  margin-bottom: 1.1rem;
+}
+.action-page .jh-chart-title {
+  font-size: 1.02rem;
+  letter-spacing: -0.01em;
+}
+.action-page .jh-chart-sub {
+  font-size: 0.76rem;
+}
+
+.action-page .jh-table-scroll {
+  margin-top: 0.5rem;
+}
+
+/* ── Table shell: clean, airy, horizontal rules only ── */
+.action-page .jh-table {
+  border-collapse: collapse;
+  border-spacing: 0;
+  font-size: 0.86rem;
+  min-width: 720px;
+}
+
+.action-page .jh-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0.85rem 1rem;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
+  text-align: left;
+}
+.action-page .jh-table thead th.jh-td-num {
+  text-align: right;
+}
+
+.action-page .jh-table td {
+  padding: 0.95rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+  border-left: none;
+  border-right: none;
+  color: var(--color-text);
+  vertical-align: middle;
+  background: transparent;
+  transition: background-color 0.15s ease;
+}
+.action-page .jh-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* ── Row interaction ── */
+.action-page .jh-matrix-row td {
+  transition: background-color 0.15s ease;
+}
+.action-page .jh-matrix-row:hover td {
+  background-color: var(--color-surface-alt, #f8fafc);
+}
+
+/* ── Department cell ── */
+.action-page .jh-td-dept {
+  font-weight: 600;
+  font-size: 0.85rem;
+  color: var(--color-text);
+  max-width: 210px;
+}
+
+/* ── Numeric cells: tabular, right aligned ── */
+.action-page .jh-td-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Count on top (bold + prominent), percentage stacked muted below */
+.action-page .jh-td-count {
+  display: block;
+  font-size: 1.04rem;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+.action-page .jh-td-pct {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 500;
+  line-height: 1.25;
+  margin-top: 2px;
+  color: var(--color-text-muted);
+  opacity: 0.85;
+}
+
+/* ── Total row: distinct tint + strong top rule ── */
+.action-page .jh-table tfoot td {
+  border-top: 2px solid var(--color-border);
+  border-bottom: none;
+  background: var(--color-surface-alt, #f8fafc);
+  padding: 1rem;
+  font-size: 0.85rem;
+}
+.action-page .jh-table tfoot td.jh-td-dept {
+  color: var(--color-text);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 0.76rem;
+}
+.action-page .jh-table tfoot td.jh-td-num {
+  font-weight: 800;
+}
+
+/* ── Rate column: sleek rounded progress bar ── */
+.action-page .jh-rate-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.action-page .jh-rate-bar {
+  flex: 1;
+  height: 8px;
+  min-width: 56px;
+  background: var(--color-border);
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+.action-page .jh-rate-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #34d399, #10b981 60%, #059669);
+  box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.15), 0 1px 3px rgba(16, 185, 129, 0.35);
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.action-page .jh-rate-pct {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #047857;
+  min-width: 38px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Dark mode tweaks ── */
+[data-theme="dark"] .action-page .jh-table-card {
+  box-shadow: none;
+}
+[data-theme="dark"] .action-page .jh-table thead th {
+  background: var(--color-surface);
+}
+[data-theme="dark"] .action-page .jh-table tfoot td {
+  background: var(--color-surface-alt);
+}
+[data-theme="dark"] .action-page .jh-td-pct {
+  color: #94a3b8;
+}
+[data-theme="dark"] .action-page .jh-rate-pct {
+  color: #34d399;
+}
+[data-theme="dark"] .action-page .jh-rate-bar {
+  background: #1e293b;
+}

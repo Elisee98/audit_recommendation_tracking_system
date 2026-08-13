@@ -6,6 +6,8 @@ import RecommendationSearch from './RecommendationSearch';
 import DepartmentResponseModal from './DepartmentResponseModal';
 import ReassignModal from './ReassignModal';
 import { isSystemAdministrator, getUserRole, getUserDepartment, canUploadRecommendations, canSubmitDepartmentEvidence, canAccessAdminFeatures, isCommissionerGeneral, trackForRole, logout, isRecommendationDispatched, isAuditor, isManagementRole } from '../utils/roleUtils';
+import { useDepartmentContext } from '../utils/departmentContext';
+import { collectPeople, filterMatrixDataset, exportMatrixToExcel, exportMatrixToPDF } from '../utils/matrixExport';
 import Toast, { useToast } from './Toast';
 import { statusColor } from '../styles/statusTokens';
 import Navbar from './Navbar';
@@ -146,6 +148,10 @@ const Reports = () => {
   const [responseRecId, setResponseRecId] = useState(null); // ID for the response modal
   const [reassignRec, setReassignRec] = useState(null); // recommendation for the reassign modal
   const [exporting, setExporting] = useState(null);
+  const [matrixExporting, setMatrixExporting] = useState(null);
+  const [peopleMode, setPeopleMode] = useState('ALL');
+  const [selectedPeople, setSelectedPeople] = useState([]);
+  const [contextDept] = useDepartmentContext();
   const { toasts, showToast, removeToast } = useToast();
   const [listPage, setListPage] = useState(1);
   const PAGE_SIZE = 10;
@@ -205,6 +211,9 @@ const Reports = () => {
 
   const listForTable = useMemo(() => {
     let list = [...filteredRecommendations];
+    if (selectedDepartment) {
+      list = list.filter((rec) => (rec.responsibleDepartment || 'Unknown') === selectedDepartment);
+    }
     if (listAuditScope !== 'ALL') {
       // Exact recommendation-type match (IA / EA / QMS_IA / QMS_EA) — QMS kept separate.
       list = list.filter((rec) => rec.recommendationType === listAuditScope);
@@ -229,7 +238,7 @@ const Reports = () => {
       return asc ? cmp : -cmp;
     });
     return list;
-  }, [filteredRecommendations, listAuditScope, listImplementation, listSortBy, listSortDir, listDateFrom, listDateTo]);
+  }, [filteredRecommendations, selectedDepartment, listAuditScope, listImplementation, listSortBy, listSortDir, listDateFrom, listDateTo]);
 
   // Reset to page 1 whenever the filtered/sorted list changes
   useEffect(() => { setListPage(1); }, [listForTable]);
@@ -247,6 +256,18 @@ const Reports = () => {
       ...(to ? { dateTo: to } : {}),
     };
   }, [listAuditScope, listSortBy, listSortDir, listDateFrom, listDateTo]);
+
+  // ── Client-side matrix dataset: ACTIVE department context + checked personnel ──
+  const matrixDept = contextDept || selectedDepartment || null;
+  const matrixScopeRecs = useMemo(
+    () => (matrixDept ? allRecommendations.filter((r) => (r.responsibleDepartment || 'Unknown') === matrixDept) : allRecommendations),
+    [allRecommendations, matrixDept],
+  );
+  const peopleList = useMemo(() => collectPeople(matrixScopeRecs), [matrixScopeRecs]);
+  const matrixDataset = useMemo(
+    () => filterMatrixDataset(allRecommendations, { department: matrixDept, people: selectedPeople }),
+    [allRecommendations, matrixDept, selectedPeople],
+  );
 
   const handleExportExcel = async () => {
     setExporting('excel');
@@ -272,6 +293,58 @@ const Reports = () => {
     }
   };
 
+  // ── Dual export matrix engine (client-side xlsx / jspdf) ──
+  const matrixExportMeta = () => ({
+    department: matrixDept,
+    people: peopleMode === 'ALL' ? [] : selectedPeople,
+    dateStamp: new Date().toISOString().slice(0, 10),
+  });
+
+  const handleMatrixExportExcel = async () => {
+    setMatrixExporting('excel');
+    try {
+      exportMatrixToExcel(matrixDataset, matrixExportMeta());
+      showToast({ type: 'success', message: `Matrix Excel downloaded (${matrixDataset.length} recommendation${matrixDataset.length === 1 ? '' : 's'})` });
+    } catch (err) {
+      showToast({ type: 'error', message: err.message || 'Failed to export matrix to Excel' });
+    } finally {
+      setMatrixExporting(null);
+    }
+  };
+
+  const handleMatrixExportPDF = async () => {
+    setMatrixExporting('pdf');
+    try {
+      exportMatrixToPDF(matrixDataset, matrixExportMeta());
+      showToast({ type: 'success', message: `Matrix PDF downloaded (${matrixDataset.length} recommendation${matrixDataset.length === 1 ? '' : 's'})` });
+    } catch (err) {
+      showToast({ type: 'error', message: err.message || 'Failed to export matrix to PDF' });
+    } finally {
+      setMatrixExporting(null);
+    }
+  };
+
+  const handlePeopleModeChange = (mode) => {
+    setPeopleMode(mode);
+    if (mode === 'ALL') {
+      setSelectedPeople([]);
+    } else if (mode === 'SINGLE') {
+      setSelectedPeople(selectedPeople.slice(0, 1));
+    }
+  };
+
+  const togglePerson = (person) => {
+    if (peopleMode === 'SINGLE') {
+      setSelectedPeople(selectedPeople.includes(person) ? [] : [person]);
+    } else {
+      setSelectedPeople(
+        selectedPeople.includes(person)
+          ? selectedPeople.filter((p) => p !== person)
+          : [...selectedPeople, person],
+      );
+    }
+  };
+
   useEffect(() => {
     // Departmental staff are always locked to their own department
     if (canSubmitDepartmentEvidence(userRole) && userDepartment && selectedDepartment !== userDepartment) {
@@ -291,6 +364,15 @@ const Reports = () => {
     const st = params.get('status');
     if (st) {
       setListImplementation(st);
+    }
+  }, [location.search]);
+
+  // Read ?department=<name> from URL (set via the Action page matrix) and show that department's recommendations
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const dept = params.get('department');
+    if (dept) {
+      setSelectedDepartment(dept);
     }
   }, [location.search]);
 
@@ -731,6 +813,81 @@ const Reports = () => {
                   </p>
                 </div>
               </div>
+
+              {/*
+                ── Personnel filter + client-side matrix export ──
+                UI block intentionally removed from the render output.
+                The JS logic this block used (peopleMode / peopleList /
+                selectedPeople / togglePerson / handlePeopleModeChange /
+                matrixExporting / matrixDataset / matrixDept /
+                handleMatrixExportExcel / handleMatrixExportPDF) is preserved
+                untouched elsewhere in this file so backend fetches and other
+                components remain unaffected.
+              <section className="reports-personnel-panel">
+                <div className="section-header-with-toggle">
+                  <h2 className="section-title">Matrix Export — Personnel Filter</h2>
+                  <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                    {matrixDept ? `Context: ${matrixDept}` : 'Context: All Departments'} · {matrixDataset.length} recommendation{matrixDataset.length === 1 ? '' : 's'}
+                  </span>
+                </div>
+                <div className="reports-personnel-controls">
+                  <div className="reports-list-control">
+                    <label htmlFor="reports-people-mode">Select people</label>
+                    <select
+                      id="reports-people-mode"
+                      className="filter-select"
+                      value={peopleMode}
+                      onChange={(e) => handlePeopleModeChange(e.target.value)}
+                    >
+                      <option value="ALL">All People</option>
+                      <option value="SINGLE">Single Person</option>
+                      <option value="MULTI">Multiple People</option>
+                    </select>
+                  </div>
+                  <div className="reports-matrix-export-actions">
+                    <button
+                      className="btn-export btn-excel"
+                      onClick={handleMatrixExportExcel}
+                      disabled={!!matrixExporting || matrixDataset.length === 0}
+                    >
+                      {matrixExporting === 'excel' ? 'Exporting…' : 'Export Matrix (Excel)'}
+                    </button>
+                    <button
+                      className="btn-export btn-pdf"
+                      onClick={handleMatrixExportPDF}
+                      disabled={!!matrixExporting || matrixDataset.length === 0}
+                    >
+                      {matrixExporting === 'pdf' ? 'Exporting…' : 'Export Matrix (PDF)'}
+                    </button>
+                  </div>
+                </div>
+                {peopleMode !== 'ALL' && peopleList.length > 0 && (
+                  <div className="reports-people-checklist">
+                    {peopleList.map((person) => {
+                      const checked = selectedPeople.includes(person);
+                      return (
+                        <label key={person} className="reports-people-check">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => togglePerson(person)}
+                          />
+                          <span>{person}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+                {peopleMode !== 'ALL' && peopleList.length === 0 && (
+                  <p className="reports-date-hint" style={{ marginTop: '0.75rem' }}>
+                    No assigned personnel found {matrixDept ? 'for the selected department context' : 'on the current dataset'}.
+                  </p>
+                )}
+                <p className="reports-date-hint" style={{ marginTop: '0.5rem' }}>
+                  Exports the Implementation Status Matrix filtered by the active department context AND the selected personnel (xlsx / pdf generated in your browser).
+                </p>
+              </section>
+              */}
               {showRecommendationsList && listForTable.length > 0 && (
                 <div className="recommendations-list-table table-scrollbar-safe">
                   <table className="recommendations-table">

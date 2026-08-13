@@ -5,6 +5,7 @@ import NotificationBell from './NotificationBell';
 import Navbar from './Navbar';
 import { statusColor } from '../styles/statusTokens';
 import { getUserRole, getUserDepartment, canSubmitDepartmentEvidence } from '../utils/roleUtils';
+import { useDepartmentContext } from '../utils/departmentContext';
 import Toast, { useToast } from './Toast';
 import './Dashboard.css';
 
@@ -322,6 +323,7 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [matrixPage, setMatrixPage] = useState(1);
   const [activeFilter, setActiveFilter] = useState('total');
+  const [selectedDept, selectDept, clearDept] = useDepartmentContext();
   const MATRIX_PAGE_SIZE = 5;
 
   const [userEmail] = useState(() => localStorage.getItem('userEmail') || '');
@@ -495,6 +497,33 @@ const Dashboard = () => {
                       {activeFilter !== 'total' && <> · Showing {filteredRecs.length} of {allRecs.length} recommendations</>}
                     </p>
                   </div>
+                  {selectedDept && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
+                      <span
+                        style={{
+                          fontSize: '0.75rem', fontWeight: 600, color: '#2563eb',
+                          background: '#eff6ff', border: '1px solid #bfdbfe',
+                          borderRadius: '999px', padding: '0.25rem 0.65rem', whiteSpace: 'nowrap',
+                        }}
+                        title={`Context: ${selectedDept}`}
+                      >
+                        Context: {selectedDept}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => clearDept()}
+                        title="Clear department context (All Departments)"
+                        style={{
+                          fontSize: '0.75rem', fontWeight: 600, cursor: 'pointer',
+                          color: 'var(--color-text-muted)', background: 'transparent',
+                          border: '1px solid var(--color-border)', borderRadius: '999px',
+                          padding: '0.25rem 0.6rem', whiteSpace: 'nowrap',
+                        }}
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div className="jh-table-scroll table-scrollbar-safe">
                   <table className="jh-table">
@@ -509,8 +538,19 @@ const Dashboard = () => {
                       </tr>
                     </thead>
                     <tbody>
-                      {pagedDepts.map(([dept, ds]) => (
-                        <tr key={dept}>
+                      {pagedDepts.map(([dept, ds]) => {
+                        const isActiveDept = !!selectedDept && selectedDept === dept;
+                        return (
+                        <tr
+                          key={dept}
+                          className="jh-matrix-row"
+                          onClick={() => selectDept(dept)}
+                          title={isActiveDept ? `${dept} — selected report context` : `Set report context to ${dept}`}
+                          style={{
+                            cursor: 'pointer',
+                            background: isActiveDept ? 'rgba(37,99,235,0.08)' : undefined,
+                          }}
+                        >
                           <td className="jh-td-dept">{dept}</td>
                           <td className="jh-td-num jh-td-bold">{ds.total}</td>
                           {STATUS_ITEMS.map((s) => (
@@ -528,10 +568,15 @@ const Dashboard = () => {
                             </div>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                     <tfoot>
-                      <tr>
+                      <tr
+                        onClick={() => clearDept()}
+                        title={selectedDept ? 'Clear context — All Departments' : undefined}
+                        style={selectedDept ? { cursor: 'pointer' } : undefined}
+                      >
                         <td className="jh-td-dept"><strong>Total</strong></td>
                         <td className="jh-td-num jh-td-bold"><strong>{overall.total}</strong></td>
                         {STATUS_ITEMS.map((s) => (

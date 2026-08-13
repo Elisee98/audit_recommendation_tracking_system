@@ -4,7 +4,6 @@ import Login from './components/Login';
 import Home from './components/Home';
 import AuditEntry from './components/AuditEntry';
 import Reports from './components/Reports';
-import ProgressSummary from './components/ProgressSummary';
 import UserManagement from './components/UserManagement';
 import BackupManagement from './components/BackupManagement';
 import HelpSupport from './components/HelpSupport';
@@ -19,6 +18,7 @@ import AuditorValidation from './components/AuditorValidation';
 import AuditorMonitoring from './components/AuditorMonitoring';
 import Settings from './components/Settings';
 import Dashboard from './components/Dashboard';
+import Action from './components/Action';
 import MeetingRequestPage from './components/MeetingRequestPage';
 import MeetingInboxPage from './components/MeetingInboxPage';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -68,10 +68,10 @@ function App() {
           }
         />
         <Route
-          path="/reports/progress-summary"
+          path="/reports/action"
           element={
             <ProtectedRoute>
-              <ProgressSummary />
+              <Action />
             </ProtectedRoute>
           }
         />
