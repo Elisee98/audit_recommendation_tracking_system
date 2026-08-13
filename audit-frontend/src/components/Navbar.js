@@ -13,8 +13,9 @@ const Navbar = ({ children, activePage, onReportsFilterClick }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const [sidebarHidden, setSidebarHidden] = useState(true);
-  const onReportsRoute = location.pathname === '/reports' || location.pathname.startsWith('/reports/progress-summary');
+  const onReportsRoute = location.pathname === '/reports' || location.pathname.startsWith('/reports/action');
   const [reportsOpen, setReportsOpen] = useState(onReportsRoute);
+  const [contextDept, , clearContextDept] = useDepartmentContext();
 
   const goToReports = (status) => {
     if (onReportsFilterClick) onReportsFilterClick(status);
@@ -129,7 +130,7 @@ const Navbar = ({ children, activePage, onReportsFilterClick }) => {
       navigate("/reports");
     }
   }}
->
+>e
               <svg className="nav-reports-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
               </svg>
@@ -141,6 +142,19 @@ const Navbar = ({ children, activePage, onReportsFilterClick }) => {
 
             {reportsOpen && (
               <div className="nav-reports-card">
+                {/* Active department context indicator — set from the Dashboard matrix */}
+                {contextDept && (
+                  <div className="nav-reports-context">
+                    <span className="nav-reports-context-label">Context:</span>
+                    <span className="nav-reports-context-name" title={contextDept}>{contextDept}</span>
+                    <button
+                      type="button"
+                      className="nav-reports-context-clear"
+                      onClick={() => clearContextDept()}
+                      title="Clear context — All Departments"
+                    >×</button>
+                  </div>
+                )}
                 {/* All recommendations */}
                 <button
                   className={`nav-reports-row nav-reports-row--all${statusParam === 'ALL' ? ' active' : ''}`}
@@ -180,20 +194,28 @@ const Navbar = ({ children, activePage, onReportsFilterClick }) => {
                   <span className="nav-reports-row-label">Closed recommendations</span>
                 </button>
 
-                {/* Progress Summary — directors / QMS team leaders only */}
-                {userRole && isManagementRole(userRole) && (
-                  <button
-                    className={`nav-reports-row nav-reports-row--progress${location.pathname.startsWith('/reports/progress-summary') ? ' active' : ''}`}
-                    onClick={() => navigate('/reports/progress-summary')}
-                  >
-                    <span className="nav-reports-chip">
-                      <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
-                      </svg>
-                    </span>
-                    <span className="nav-reports-row-label">Progress Summary</span>
-                  </button>
-                )}
+{/* Action */}
+<button
+  className={`nav-reports-row nav-reports-row--progress${location.pathname.startsWith('/reports/action') ? ' active' : ''}`}
+  onClick={() => navigate('/reports/action')}
+>
+  <span className="nav-reports-chip">
+    <svg
+      className="nav-reports-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M9 11l3 3L22 4" />
+      <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+    </svg>
+  </span>
+
+  <span className="nav-reports-row-label">Action</span>
+</button>
               </div>
             )}
           </div>
@@ -254,50 +276,127 @@ const Navbar = ({ children, activePage, onReportsFilterClick }) => {
                 <div className="nav-reports-card">
                   {/* Under submission */}
                   <button
-                    className={`nav-reports-row${subActive(firstMonitoringView)}`}
-                    onClick={() => navigate(`${monitoringBase}?view=${firstMonitoringView}`)}
-                  >
-                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="17 8 12 3 7 8" /><line x1="12" y1="3" x2="12" y2="15" />
-                    </svg>
-                    <span className="nav-reports-row-label">{departmentMonitoring ? 'Submission for validation' : 'Under submission'}</span>
-                    {subActive(firstMonitoringView) && (
-                      <svg className="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="9 18 15 12 9 6" />
+className={`nav-reports-row nav-reports-row--submission${subActive(firstMonitoringView)}`}
+onClick={() => navigate(`${monitoringBase}?view=${firstMonitoringView}`)}
+>
+  <span className="nav-reports-chip">
+    <svg
+      className="nav-reports-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="17 8 12 3 7 8" />
+      <line x1="12" y1="3" x2="12" y2="15" />
+    </svg>
+  </span>
+
+  <span className="nav-reports-row-label">
+    {departmentMonitoring ? 'Submission for validation' : 'Under submission'}
+  </span>
+
+  {subActive(firstMonitoringView) && (
+    <svg
+      className="nav-chevron"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <polyline points="9 18 15 12 9 6" />
+    </svg>
+  )}
                       </svg>
-                    )}
+                    </span>
+                    <span className="nav-reports-row-label">Under submission</span>
                   </button>
 
                   {/* Open audit recommendations */}
                   <button
-                    className={`nav-reports-row${subActive('open')}`}
-                    onClick={() => navigate(`${monitoringBase}?view=open`)}
-                  >
-                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
-                    </svg>
-                    <span className="nav-reports-row-label">{departmentMonitoring ? 'Open after dispatch' : 'Open audit recommendations'}</span>
-                    {subActive('open') && (
-                      <svg className="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="9 18 15 12 9 6" />
+className={`nav-reports-row nav-reports-row--open${subActive('open')}`}
+onClick={() => navigate(`${monitoringBase}?view=open`)}
+>
+  <span className="nav-reports-chip">
+    <svg
+      className="nav-reports-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+    </svg>
+  </span>
+
+  <span className="nav-reports-row-label">
+    {departmentMonitoring ? 'Open after dispatch' : 'Open audit recommendations'}
+  </span>
+
+  {subActive('open') && (
+    <svg
+      className="nav-chevron"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <polyline points="9 18 15 12 9 6" />
+    </svg>
+  )}
                       </svg>
-                    )}
+                    </span>
+                    <span className="nav-reports-row-label">Open audit recommendations</span>
                   </button>
 
                   {/* Closed audit recommendations */}
                   <button
-                    className={`nav-reports-row${subActive('closed')}`}
-                    onClick={() => navigate(`${monitoringBase}?view=closed`)}
-                  >
-                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                    <span className="nav-reports-row-label">{departmentMonitoring ? 'Closed' : 'Closed audit recommendations'}</span>
-                    {subActive('closed') && (
-                      <svg className="nav-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                        <polyline points="9 18 15 12 9 6" />
+className={`nav-reports-row nav-reports-row--closed${subActive('closed')}`}
+onClick={() => navigate(`${monitoringBase}?view=closed`)}
+>
+  <span className="nav-reports-chip">
+    <svg
+      className="nav-reports-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  </span>
+
+  <span className="nav-reports-row-label">
+    {departmentMonitoring ? 'Closed' : 'Closed audit recommendations'}
+  </span>
+
+  {subActive('closed') && (
+    <svg
+      className="nav-chevron"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <polyline points="9 18 15 12 9 6" />
+    </svg>
+  )}
                       </svg>
-                    )}
+                    </span>
+                    <span className="nav-reports-row-label">Closed audit recommendations</span>
                   </button>
                 </div>
               )}
