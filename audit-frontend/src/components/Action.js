@@ -135,8 +135,8 @@ const Action = () => {
                 <div className="jh-table-card">
                   <div className="jh-chart-head">
                     <div>
-                      <h3 className="jh-chart-title">Implementation Status Matrix</h3>
-                      <p className="jh-chart-sub">Detailed breakdown by department</p>
+                      <h3 className="jh-chart-title">Audit Tracking Overview</h3>
+                      <p className="jh-chart-sub">Audit Tracking Overview</p>
                     </div>
                     {selectedDept && (
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
@@ -172,10 +172,6 @@ const Action = () => {
                         <tr>
                           <th>Department</th>
                           <th className="jh-td-num">Total</th>
-                          {STATUS_ITEMS.map((s) => (
-                            <th key={s.key} className="jh-td-num" style={{ color: statusColor(s.key) }}>{s.short}</th>
-                          ))}
-                          <th>Rate</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -194,20 +190,6 @@ const Action = () => {
                           >
                             <td className="jh-td-dept">{dept}</td>
                             <td className="jh-td-num jh-td-bold">{ds.total}</td>
-                            {STATUS_ITEMS.map((s) => (
-                              <td key={s.key} className="jh-td-num" style={{ color: statusColor(s.key) }}>
-                                <span className="jh-td-count">{ds[s.key] || 0}</span>
-                                <span className="jh-td-pct">{pct(ds[s.key] || 0, ds.total)}%</span>
-                              </td>
-                            ))}
-                            <td>
-                              <div className="jh-rate-wrap">
-                                <div className="jh-rate-bar">
-                                  <div className="jh-rate-fill" style={{ width: `${pct(ds.fullyImplemented, ds.total)}%` }}/>
-                                </div>
-                                <span className="jh-rate-pct">{pct(ds.fullyImplemented, ds.total)}%</span>
-                              </div>
-                            </td>
                           </tr>
                           );
                         })}
@@ -220,19 +202,6 @@ const Action = () => {
                         >
                           <td className="jh-td-dept"><strong>Total</strong></td>
                           <td className="jh-td-num jh-td-bold"><strong>{overall.total}</strong></td>
-                          {STATUS_ITEMS.map((s) => (
-                            <td key={s.key} className="jh-td-num" style={{ color: statusColor(s.key) }}>
-                              <strong>{overall[s.key] || 0}</strong>
-                            </td>
-                          ))}
-                          <td>
-                            <div className="jh-rate-wrap">
-                              <div className="jh-rate-bar">
-                                <div className="jh-rate-fill" style={{ width: `${pct(overall.fullyImplemented, overall.total)}%` }}/>
-                              </div>
-                              <span className="jh-rate-pct">{pct(overall.fullyImplemented, overall.total)}%</span>
-                            </div>
-                          </td>
                         </tr>
                       </tfoot>
                     </table>
