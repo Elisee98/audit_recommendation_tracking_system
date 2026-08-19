@@ -93,13 +93,11 @@ export const authService = {
     return await response.json();
   },
 
-  async resetPassword(email, newPassword, confirmPassword) {
+  async resetPassword(email, otp, newPassword, confirmPassword) {
     const response = await fetch(`${API_BASE_URL}/auth/reset-password?email=${encodeURIComponent(email)}`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ newPassword, confirmPassword }),
+      headers: getHeaders(),
+      body: JSON.stringify({ otp, newPassword, confirmPassword }),
     });
 
     if (!response.ok) {
@@ -436,77 +434,6 @@ export const reportExportService = {
     document.body.removeChild(a);
   },
 
-  /**
-   * Export the role-scoped Implementation Progress Summary (KPIs + workflow stages) to Excel.
-   * @param {string|null} department
-   */
-  async exportProgressSummaryToExcel(department = null) {
-    const params = new URLSearchParams();
-    if (department) {
-      params.append('department', department);
-    }
-    const url = `${API_BASE_URL}/reports/export/progress-summary/excel${params.toString() ? '?' + params.toString() : ''}`;
-
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: getHeaders(false),
-    });
-
-    if (!response.ok) {
-      const message = await parseExportError(response, 'Failed to export progress summary to Excel');
-      throw new Error(message);
-    }
-
-    const blob = await response.blob();
-    if (!blob || blob.size === 0) {
-      throw new Error('Export returned an empty file. Please try again.');
-    }
-    const url_blob = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url_blob;
-    const fallback = `RRA_ARTS_ProgressSummary_${department ? department.replaceAll(/[^a-zA-Z0-9]/g, '_') : 'all'}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-    a.download = filenameFromContentDisposition(response, fallback);
-    document.body.appendChild(a);
-    a.click();
-    window.URL.revokeObjectURL(url_blob);
-    document.body.removeChild(a);
-  },
-
-  /**
-   * Export the role-scoped Implementation Progress Summary (KPIs + workflow stages) to PDF.
-   * @param {string|null} department
-   */
-  async exportProgressSummaryToPDF(department = null) {
-    const params = new URLSearchParams();
-    if (department) {
-      params.append('department', department);
-    }
-    const url = `${API_BASE_URL}/reports/export/progress-summary/pdf${params.toString() ? '?' + params.toString() : ''}`;
-
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: getHeaders(false),
-    });
-
-    if (!response.ok) {
-      const message = await parseExportError(response, 'Failed to export progress summary to PDF');
-      throw new Error(message);
-    }
-
-    const blob = await response.blob();
-    if (!blob || blob.size === 0) {
-      throw new Error('Export returned an empty file. Please try again.');
-    }
-    const url_blob = window.URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url_blob;
-    const fallback = `RRA_ARTS_ProgressSummary_${department ? department.replaceAll(/[^a-zA-Z0-9]/g, '_') : 'all'}_${new Date().toISOString().slice(0, 10)}.pdf`;
-    a.download = filenameFromContentDisposition(response, fallback);
-    document.body.appendChild(a);
-    a.click();
-    window.URL.revokeObjectURL(url_blob);
-    document.body.removeChild(a);
-  },
 };
 
 export const notificationService = {

@@ -141,7 +141,7 @@ ARTS follows a **three-tier architecture**:
 └─────────────────────────────────────────────────────────┘
 ```
 
-### Backend Layer Structure (Package: `auca.ac.rw.audit`)
+### Backend Layer Structure (Package: `rra.gov.rw.audit`)
 | Layer | Package | Responsibility |
 |-------|---------|----------------|
 | **Controller** | `controller.*` | REST endpoints, HTTP handling |
