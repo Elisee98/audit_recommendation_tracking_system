@@ -145,14 +145,7 @@
   background: var(--warning);
 }
 
-.drm-actions .btn-primary {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
-}
-
-.drm-actions .btn-primary:hover:not(:disabled) {
-  background: var(--color-primary-hover);
-}
+/* .drm-actions .btn-primary inherits the global definition from index.css */
 
 .drm-actions button:disabled {
   opacity: 0.6;

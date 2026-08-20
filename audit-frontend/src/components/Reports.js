@@ -19,6 +19,8 @@ import {
 } from '../utils/roleUtils';
 
 import { canDepartmentSubmitEvidence } from '../utils/recommendationWorkflow';
+import useDepartmentContext from '../utils/departmentContext';
+import { collectPeople, filterMatrixDataset, exportMatrixToExcel, exportMatrixToPDF } from '../utils/matrixExport';
 import Toast, { useToast } from './Toast';
 import { statusColor } from '../styles/statusTokens';
 import Navbar from './Navbar';

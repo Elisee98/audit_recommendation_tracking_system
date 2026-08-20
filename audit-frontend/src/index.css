@@ -1,4 +1,5 @@
 @import './styles/tokens.css';
+@import './styles/tables.css';
 
 *,
 *::before,
@@ -47,21 +48,26 @@ a {
   max-width: 100%;
 }
 
-/* Global table text safety: allow unstyled cells to wrap instead of clipping.
+/* Global table text safety: cells never wrap — content expands the column
+   and the scrollable container provides horizontal overflow when needed.
    :where() keeps specificity at 0 so component table rules still win. */
 :where(table th, table td) {
-  overflow-wrap: break-word;
-  white-space: normal;
+  overflow-wrap: normal;
+  word-break: normal;
+  white-space: nowrap;
 }
 
-/* Global table overflow safety for the system's table wrappers. These
-   containers own horizontal overflow, so tables scroll inside the page content
-   area instead of sliding underneath fixed/sticky sidebars. */
+/* Global table overflow safety for the system's SCROLL WRAPPERS only.
+   These containers own horizontal overflow, so tables scroll inside the page
+   content area instead of sliding underneath fixed/sticky sidebars.
+
+   NOTE: .recommendations-table is a <table> element — it must NOT be listed
+   here because max-width:100% would cap the table at the wrapper width and
+   prevent the wrapper's overflow-x:auto scrollbar from ever appearing. */
 :where(
   .table-scrollbar-safe,
   .reports-inbox-table-wrap,
   .recommendations-list-table,
-  .recommendations-table,
   .backup-table-container,
   .jh-table-scroll,
   .um-table-wrap,
@@ -104,6 +110,68 @@ a {
 /* Keep the ring for keyboard users only; mouse clicks don't show it. */
 *:focus:not(:focus-visible) {
   outline: none;
+}
+
+/* ── Global Button System ────────────────────────────────────────────── */
+/* Single source of truth for primary / secondary action buttons.
+   Component-specific utility buttons (.btn-add, .btn-remove, .btn-action,
+   .btn-table, .btn-icon, etc.) keep their own styles.                    */
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.5rem;
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease;
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.5rem;
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  border-radius: 6px;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+.btn-secondary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 /* ── Dark mode: sidebar rgba overrides (shared by Home + Reports sidebars) ── */
