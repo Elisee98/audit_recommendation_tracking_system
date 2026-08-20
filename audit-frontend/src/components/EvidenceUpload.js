@@ -24,8 +24,8 @@ const EvidenceUpload = ({ recommendationId, onUploadSuccess, readOnly = false })
     try {
       const evidence = await evidenceService.getEvidence(recommendationId);
       setEvidenceList(evidence);
-    } catch (err) {
-      console.error('Failed to load evidence:', err);
+    } catch {
+      // Evidence list stays empty on failure
     }
   };
 

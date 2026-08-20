@@ -16,8 +16,8 @@ const Comments = ({ recommendationId }) => {
     try {
       const commentsData = await commentService.getComments(recommendationId);
       setComments(commentsData);
-    } catch (err) {
-      console.error('Failed to load comments:', err);
+    } catch {
+      // Silently handle — UI stays in its current state
     }
   };
 

@@ -17,8 +17,8 @@ const NotificationBell = ({ userEmail }) => {
     try {
       const count = await notificationService.getUnreadCount(userEmail);
       setUnreadCount(count || 0);
-    } catch (error) {
-      console.error('Error fetching unread count:', error);
+    } catch {
+      // Keep last known value during transient failures
     }
   }, [userEmail]);
 
@@ -28,8 +28,8 @@ const NotificationBell = ({ userEmail }) => {
       setLoading(true);
       const data = await notificationService.getUnreadNotifications(userEmail);
       setNotifications(data || []);
-    } catch (error) {
-      console.error('Error fetching notifications:', error);
+    } catch {
+      // Keep last known list during transient failures
     } finally {
       setLoading(false);
     }
@@ -84,8 +84,8 @@ const NotificationBell = ({ userEmail }) => {
       await notificationService.markAsRead(notificationId);
       setNotifications(notifications.filter(n => n.id !== notificationId));
       setUnreadCount(Math.max(0, unreadCount - 1));
-    } catch (error) {
-      console.error('Error marking notification as read:', error);
+    } catch {
+      // Optimistic UI — retry will fix on next poll
     }
   };
 
@@ -143,8 +143,8 @@ const NotificationBell = ({ userEmail }) => {
       await notificationService.markAllAsRead(userEmail);
       setNotifications([]);
       setUnreadCount(0);
-    } catch (error) {
-      console.error('Error marking all as read:', error);
+    } catch {
+      // Will be corrected on next poll cycle
     }
   };
 

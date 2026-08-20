@@ -7,6 +7,7 @@ import {
   getSignupApprovalDelegated, isManagementRole, canRequestMeetings,
 } from '../utils/roleUtils';
 import { userManagementService } from '../services/api';
+import { useDepartmentContext } from '../utils/departmentContext';
 import './Home.css';
 
 const Navbar = ({ children, activePage, onReportsFilterClick }) => {
@@ -125,12 +126,8 @@ const Navbar = ({ children, activePage, onReportsFilterClick }) => {
   onClick={() => {
     setReportsOpen((o) => !o);
     setMonitoringOpen(false);
-
-    if (location.pathname !== "/reports") {
-      navigate("/reports");
-    }
   }}
->e
+>
               <svg className="nav-reports-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
               </svg>
@@ -312,9 +309,6 @@ onClick={() => navigate(`${monitoringBase}?view=${firstMonitoringView}`)}
       <polyline points="9 18 15 12 9 6" />
     </svg>
   )}
-                      </svg>
-                    </span>
-                    <span className="nav-reports-row-label">Under submission</span>
                   </button>
 
                   {/* Open audit recommendations */}
@@ -353,9 +347,6 @@ onClick={() => navigate(`${monitoringBase}?view=open`)}
       <polyline points="9 18 15 12 9 6" />
     </svg>
   )}
-                      </svg>
-                    </span>
-                    <span className="nav-reports-row-label">Open audit recommendations</span>
                   </button>
 
                   {/* Closed audit recommendations */}
@@ -394,9 +385,6 @@ onClick={() => navigate(`${monitoringBase}?view=closed`)}
       <polyline points="9 18 15 12 9 6" />
     </svg>
   )}
-                      </svg>
-                    </span>
-                    <span className="nav-reports-row-label">Closed audit recommendations</span>
                   </button>
                 </div>
               )}

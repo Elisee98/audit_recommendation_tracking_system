@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ALL_DEPARTMENTS } from '../utils/departments';
 import SearchBar from './SearchBar';
 import './RecommendationSearch.css';
 
@@ -6,32 +7,6 @@ const RecommendationSearch = ({ recommendations, onFilteredResults }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDepartment, setSelectedDepartment] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
-
-  const departments = [
-    'Commissioner General Office (CG Office)',
-    'Domestic Taxes Department (DTD)',
-    'Customs Services Department (CSD)',
-    'Finance Department (FIND)',
-    'Information Technology & Digital Transformation Department (ITDTD)',
-    'Legal Services and Board Affairs Department (LSBAD)',
-    'Strategy and Risk Analysis Department (SRAD)',
-    'Internal audit and Integrity Department (IAID)',
-    'Administration and Logistics Division (ALD)',
-    'Human Resource (HR)',
-    'Strategic Intelligence and Investigation Division (SIID)',
-    'Taxpayer Service and Communication Division (TPS)',
-    'Taxpayer Audit Division (TAD)',
-    'Provincial and Decentralized Revenue Division (PDRD)',
-    'Debt Management Division (DMD)',
-    'Registration, filing and Payment Division (RFPD)',
-    'Tax Control and Operational Support Division (TCOSD)',
-    'Customs Operations Divisions (COD)',
-    'Customs Operations Support Division (COSD)',
-    'Single Project Implementation Unit (SPIU)',
-    'Compliance Risk Analysis and Data Analytics Division (CRADAD)',
-    'Planning, Research and Statistics Division (PRSD)',
-    'Revenue Accounting Division (RAD)',
-  ];
 
   const statuses = [
     'PENDING',
@@ -114,7 +89,7 @@ const RecommendationSearch = ({ recommendations, onFilteredResults }) => {
             onChange={handleDepartmentChange}
           >
             <option value="">All Departments</option>
-            {departments.map((dept) => (
+            {ALL_DEPARTMENTS.map((dept) => (
               <option key={dept} value={dept}>
                 {dept}
               </option>

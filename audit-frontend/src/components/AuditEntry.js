@@ -718,13 +718,13 @@ const AuditEntry = () => {
             )}
             <button
               type="button"
-              className="btn-secondary"
+              className="btn-save-draft"
               onClick={(e) => handleSubmit(e, 'save')}
               disabled={loading}
             >
               {loading ? 'Saving...' : 'Save Draft'}
             </button>
-            <button className="btn-secondary" onClick={() => navigate('/home')}>
+            <button className="btn-back-home" onClick={() => navigate('/home')}>
               Back to Home
             </button>
           </div>

@@ -263,9 +263,6 @@
   margin-top: 0.35rem;
   font-size: 0.74rem;
   color: var(--danger);
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -273,19 +270,22 @@
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: 12px;
-  overflow: hidden;
+  overflow-x: auto;
   box-shadow: 0 2px 8px rgba(15, 52, 96, 0.06);
 }
 
 .am-table {
-  width: 100%;
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  table-layout: auto;
   border-collapse: collapse;
   font-size: 0.9rem;
 }
 
 .am-table th {
   text-align: left;
-  padding: 0.7rem 1rem;
+  padding: 0.7rem 0.75rem;
   background: var(--color-surface-alt);
   color: var(--color-text-secondary);
   font-size: 0.72rem;
@@ -297,10 +297,13 @@
 }
 
 .am-table td {
-  padding: 0.8rem 1rem;
+  padding: 0.8rem 0.75rem;
   border-bottom: 1px solid var(--color-border);
-  vertical-align: top;
+  vertical-align: middle;
+  white-space: nowrap;
 }
+
+/* ── Columns size to content (auto layout) — no fixed percentages ── */
 
 .am-table tbody tr:last-child td {
   border-bottom: none;
@@ -317,29 +320,78 @@
   font-size: 0.9rem;
 }
 
-.am-btn {
-  border: none;
-  border-radius: 8px;
-  padding: 0.45rem 0.9rem;
-  font-size: 0.82rem;
-  font-weight: 600;
-  cursor: pointer;
-  margin-left: 0.35rem;
-  transition: filter 0.15s;
+td.am-action-cell {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
 }
 
-.am-btn:hover { filter: brightness(1.05); }
+.am-cell-finding {
+  white-space: nowrap;
+}
+
+.am-cell-dept {
+  white-space: nowrap;
+}
+
+.am-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  gap: 5px;
+  box-sizing: border-box;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  flex: 0 0 auto;
+  user-select: none;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.am-btn:active {
+  transform: scale(0.97);
+}
+
+.am-btn svg {
+  flex-shrink: 0;
+}
 
 .am-btn-view {
-  background: var(--color-surface-alt);
-  border: 1px solid var(--color-border-strong);
-  color: var(--color-text);
-  margin-left: 0;
+  background: transparent;
+  color: var(--color-text-secondary, #64748b);
+  border-color: transparent;
+  padding: 0 6px;
+  height: 28px;
+  font-weight: 500;
+}
+
+.am-btn-view:hover {
+  background: var(--color-surface-alt, #f1f5f9);
+  color: var(--color-primary, #3b5bdb);
+  border-color: transparent;
 }
 
 .am-btn-primary {
-  background: var(--color-primary);
-  color: var(--color-on-primary);
+  background: var(--color-primary, #3b5bdb);
+  color: #ffffff;
+  box-shadow: 0 1px 3px rgba(59, 91, 219, 0.18);
+}
+
+.am-btn-primary:hover {
+  background: var(--color-primary-hover, #3451d1);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(59, 91, 219, 0.28);
 }
 
 .am-footer {
@@ -355,8 +407,30 @@
   .am-tiles { grid-template-columns: repeat(2, 1fr); }
 }
 
+@media (max-width: 768px) {
+  .am-table { table-layout: auto; }
+}
+
 @media (max-width: 520px) {
   .am-tiles { grid-template-columns: 1fr; }
-  .am-table th, .am-table td { padding: 0.6rem 0.7rem; }
-  .am-btn { padding: 0.4rem 0.7rem; font-size: 0.78rem; }
+  .am-table th, .am-table td { padding: 0.6rem 0.6rem; }
+  .am-btn { padding: 0 7px; font-size: 0.75rem; }
+}
+
+/* ── Dark mode: action button overrides ── */
+[data-theme="dark"] .am-btn-view {
+  color: var(--color-text-secondary, #94a3b8);
+  background: transparent;
+}
+[data-theme="dark"] .am-btn-view:hover {
+  background: rgba(148, 163, 184, 0.1);
+  color: var(--color-primary, #818cf8);
+}
+[data-theme="dark"] .am-btn-primary {
+  background: var(--color-primary, #4f46e5);
+  color: #ffffff;
+}
+[data-theme="dark"] .am-btn-primary:hover {
+  background: var(--color-primary-hover, #6366f1);
+  color: #ffffff;
 }
