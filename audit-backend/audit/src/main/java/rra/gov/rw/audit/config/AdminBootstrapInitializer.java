@@ -9,18 +9,25 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.util.Arrays;
 
 /**
  * Production-safe bootstrap for the very first ADMIN account.
  *
- * Runs on every startup regardless of profile, but only acts when all of the
- * {@code app.admin.*} properties are set AND no ADMIN account exists yet.
- * Idempotent: never overwrites or deletes anything, never logs the password.
+ * <p>Only runs when ALL of the following conditions are met:
+ * <ol>
+ *   <li>The {@code admin-bootstrap} profile is active.</li>
+ *   <li>{@code app.admin.email} and {@code app.admin.password} are non-empty.</li>
+ *   <li>No ADMIN account exists yet.</li>
+ * </ol>
  *
- * Intended as the out-of-band provisioning path for a real deployment; the
- * broken {@code create_admin.sql} is not used. ADMIN user-created accounts use
- * the normal (temp-password) provisioning flow.
+ * <p>Idempotent: never overwrites or deletes anything, never logs the password.
+ *
+ * <p>To bootstrap the admin account, start the application with:
+ * {@code --spring.profiles.active=test-server,admin-bootstrap}
  */
 @Configuration
 @RequiredArgsConstructor
@@ -29,6 +36,7 @@ public class AdminBootstrapInitializer {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final Environment environment;
 
     @Bean
     CommandLineRunner initFirstAdmin(
@@ -36,13 +44,21 @@ public class AdminBootstrapInitializer {
             @Value("${app.admin.password:}") String adminPassword,
             @Value("${app.admin.user-id:}") String adminUserId) {
         return args -> {
+            boolean profileActive = Arrays.asList(environment.getActiveProfiles()).contains("admin-bootstrap");
+            if (!profileActive) {
+                log.debug("Admin bootstrap skipped: 'admin-bootstrap' profile is not active");
+                return;
+            }
+
             String email = adminEmail == null ? "" : adminEmail.trim().toLowerCase();
             if (email.isEmpty() || adminPassword == null || adminPassword.isBlank()) {
-                return; // no bootstrap credentials configured — nothing to do
+                log.warn("Admin bootstrap skipped: ADMIN_EMAIL and ADMIN_PASSWORD must both be set");
+                return;
             }
 
             if (!userRepository.findByRole(Role.ADMIN).isEmpty() || userRepository.existsByEmail(email)) {
-                return; // idempotent: an ADMIN already exists, or the email is already taken
+                log.info("Admin bootstrap: ADMIN account already exists — skipping");
+                return;
             }
 
             User admin = new User();

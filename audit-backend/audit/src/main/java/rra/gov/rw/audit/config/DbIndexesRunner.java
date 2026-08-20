@@ -3,6 +3,7 @@ package rra.gov.rw.audit.config;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -16,9 +17,14 @@ import java.sql.Statement;
  * (FK lookups, status filters, recipient lookups). Hibernate {@code ddl-auto=update}
  * does not create indexes on plain FK columns, so these queries would otherwise do
  * sequential scans as the tables grow. Every statement is idempotent.
+ *
+ * <p><b>Disabled on the {@code test-server} profile</b> because Flyway V001 creates all
+ * required indexes.  This runner is retained only for backward compatibility with
+ * databases that were created before V001 existed.
  */
 @Component
 @Order(Integer.MAX_VALUE)
+@Profile("!test-server")
 @Slf4j
 public class DbIndexesRunner implements ApplicationRunner {
 

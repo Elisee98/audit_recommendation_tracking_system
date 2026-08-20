@@ -4,6 +4,7 @@ audit-frontend/build/
 .env
 .env.*
 !.env.example
+!.deployment/*.env.example
 audit-frontend/.env
 audit-frontend/.env.local
 audit-frontend/.env.*.local
@@ -37,3 +38,8 @@ backups/
 # ── Logs ──────────────────────────────────
 *.log
 logs/
+
+# ── Test server deployment artifacts ──────
+deployment/.env
+deployment/backend-test-server.env
+deployment/frontend-test-server.env

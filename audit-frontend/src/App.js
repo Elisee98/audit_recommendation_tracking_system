@@ -22,6 +22,9 @@ import BackupManagement from './components/BackupManagement';
 import HelpSupport from './components/HelpSupport';
 import MeetingRequestPage from './components/MeetingRequestPage';
 import MeetingInboxPage from './components/MeetingInboxPage';
+import DraftRecommendationsPage from './components/DraftRecommendationsPage';
+import AuditorValidation from './components/AuditorValidation';
+import AuditorMonitoring from './components/AuditorMonitoring';
 
 import './App.css';
 
