@@ -255,7 +255,7 @@ const AuditorMonitoring = () => {
                     <th>Stage</th>
                     <th>Status</th>
                     <th>Deadline</th>
-                    <th style={{ textAlign: 'right' }}>Action</th>
+                    <th>Action</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -266,15 +266,13 @@ const AuditorMonitoring = () => {
                     return (
                       <tr key={r.id}>
                         <td>
-                          <span style={{ fontWeight: 700, color: 'var(--color-heading)', whiteSpace: 'nowrap' }}>{r.recommendationNumber}</span>
+                          <span style={{ fontWeight: 700, color: 'var(--color-heading)' }}>{r.recommendationNumber}</span>
                         </td>
-                        <td style={{ maxWidth: '280px' }}>
-                          <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.findingTitle || ''}>
-                            {r.findingTitle || '—'}
-                          </div>
+                        <td className="am-cell-finding" title={r.findingTitle || ''}>
+                          {r.findingTitle || '—'}
                         </td>
-                        <td>
-                          <span style={{ color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>{r.responsibleDepartment || '—'}</span>
+                        <td className="am-cell-dept">
+                          <span style={{ color: 'var(--color-text-secondary)' }}>{r.responsibleDepartment || '—'}</span>
                         </td>
                         <td>
                           <span className="am-stage-pill">{STAGE_LABELS[r.workflowStatus] || (r.workflowStatus || '').replace(/_/g, ' ')}</span>
@@ -287,23 +285,26 @@ const AuditorMonitoring = () => {
                         <td>
                           <span className={`am-badge ${meta.className}`}>{meta.label}</span>
                         </td>
-                        <td style={{ whiteSpace: 'nowrap', color: 'var(--color-text-secondary)' }}>
+                        <td style={{ color: 'var(--color-text-secondary)' }}>
                           {r.initialDeadline ? new Date(r.initialDeadline).toLocaleDateString() : '—'}
                         </td>
-                        <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <button className="am-btn am-btn-view" onClick={() => navigate(`/recommendations/${r.id}`)}>
-                            View
-                          </button>
-                          {r.workflowStatus === 'DRAFT' && (
-                            <button className="am-btn am-btn-primary" onClick={() => navigate(`/audit-entry/${r.id}`)}>
-                              Continue draft
+                        <td className="am-action-cell">
+                            <button className="am-btn am-btn-view" onClick={() => navigate(`/recommendations/${r.id}`)}>
+                              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                              View
                             </button>
-                          )}
-                          {r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' && (
-                            <button className="am-btn am-btn-primary" onClick={() => navigate('/audit/validation')}>
-                              Validate
-                            </button>
-                          )}
+                            {r.workflowStatus === 'DRAFT' && (
+                              <button className="am-btn am-btn-primary" onClick={() => navigate(`/audit-entry/${r.id}`)}>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                                Continue draft
+                              </button>
+                            )}
+                            {r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' && (
+                              <button className="am-btn am-btn-primary" onClick={() => navigate('/audit/validation')}>
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                                Validate
+                              </button>
+                            )}
                         </td>
                       </tr>
                     );

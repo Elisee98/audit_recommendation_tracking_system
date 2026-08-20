@@ -1,19 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { API_BASE_URL } from '../services/api';
 import './SupportingFilesUpload.css';
-
-const API_BASE_URL = 'http://localhost:8081/api';
 
 const MAX_FILE_SIZE_MB = 50;
 
 /**
  * Uploads the given array of files against one recommendation in a single
  * multipart request. Returns the parsed response ({ uploaded, rejected }).
- * Self-contained: it performs its own fetch and sends the JWT + user email
- * headers so the backend can authorise and audit the upload.
  */
 export const uploadSupportingFiles = async (files, recommendationId) => {
   const formData = new FormData();
   files.forEach((f) => formData.append('files', f));
+
   const headers = {};
   const token = localStorage.getItem('jwtToken');
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -29,12 +27,12 @@ export const uploadSupportingFiles = async (files, recommendationId) => {
     let message = 'Failed to upload supporting files';
     try {
       const err = await response.json();
-      if (err && err.message) message = err.message;
+      if (err?.message) message = err.message;
     } catch { /* ignore */ }
     throw new Error(message);
   }
 
-  return await response.json();
+  return response.json();
 };
 
 // Maps a file to an icon kind based on its extension.
