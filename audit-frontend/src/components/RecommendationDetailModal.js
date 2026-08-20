@@ -51,7 +51,6 @@ const RecommendationDetailModal = ({ recommendationId, onClose }) => {
           const files = await evidenceService.getEvidence(recommendationId);
           setAttachments(files || []);
         } catch (attErr) {
-          console.error('Failed to load attachments:', attErr);
           setAttachments([]);
           setAttachmentsError(attErr.message || 'Could not load attachments.');
         }

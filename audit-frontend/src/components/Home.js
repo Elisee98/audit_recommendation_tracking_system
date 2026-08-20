@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { dashboardService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import { isManagementRole, getDirectorTitle, getUserRole, getUserDepartment, canAccessAdminFeatures, canManageExistingUsers, canSubmitDepartmentEvidence, canUploadRecommendations, isAuditor, logout } from '../utils/roleUtils';
+import { renderIcon, ChevronIcon } from '../utils/icons';
 import Navbar from './Navbar';
 import './Home.css';
 
@@ -72,28 +73,6 @@ const Home = () => {
     { label: 'Validated by Auditors',     count: dashboardStats.validated, total: dashboardStats.totalRecommendations, color: 'var(--warning)',        iconType: 'check'    },
   ];
 
-  const renderIcon = (iconType, color = 'currentColor') => {
-    const p = { width: '22', height: '22', viewBox: '0 0 24 24', fill: 'none', stroke: color, strokeWidth: '2', strokeLinecap: 'round', strokeLinejoin: 'round' };
-    switch (iconType) {
-      case 'chart':    return <svg {...p}><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>;
-      case 'clock':    return <svg {...p}><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>;
-      case 'check':    return <svg {...p}><polyline points="20 6 9 17 4 12"/></svg>;
-      case 'warning':  return <svg {...p}><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>;
-      case 'upload':   return <svg {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>;
-      case 'building': return <svg {...p}><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="9" y1="22" x2="9" y2="12"/><line x1="15" y1="22" x2="15" y2="12"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="6" x2="20" y2="6"/></svg>;
-      case 'plus':     return <svg {...p}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>;
-      case 'dispatch': return <svg {...p}><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>;
-      case 'validate': return <svg {...p}><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>;
-      case 'draft':    return <svg {...p}><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>;
-      case 'reports':  return <svg {...p}><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>;
-      case 'grid':     return <svg {...p}><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>;
-      case 'users':    return <svg {...p}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>;
-      case 'help':     return <svg {...p}><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>;
-      case 'shield':   return <svg {...p}><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>;
-      default:         return null;
-    }
-  };
-
   const isDirectorUser = userRole && isManagementRole(userRole);
   const isDeptStaff    = userRole && canSubmitDepartmentEvidence(userRole);
   const directorTitle  = userRole ? getDirectorTitle(userRole) : '';
@@ -136,12 +115,6 @@ const Home = () => {
     cards.push({ label: 'Help',              sub: 'Get support',           iconType: 'help',     onClick: () => navigate('/help') });
     return cards;
   };
-
-  const ChevronIcon = () => (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/>
-    </svg>
-  );
 
   /* ── Donut + pipeline analytics ── */
   const AnalyticsChart = () => {

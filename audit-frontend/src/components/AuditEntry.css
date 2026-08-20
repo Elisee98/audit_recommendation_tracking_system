@@ -47,7 +47,7 @@
   margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.75rem;
   flex-shrink: 0;
 }
 
@@ -256,7 +256,9 @@
 .btn-action,
 .btn-submit,
 .btn-cancel,
-.btn-secondary {
+.btn-secondary,
+.btn-save-draft,
+.btn-back-home {
   padding: 0.75rem 1.5rem;
   border-radius: 8px;
   font-size: 0.95rem;
@@ -313,10 +315,21 @@
 }
 
 .btn-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.5rem;
+  padding: 0 1rem;
   background: var(--color-primary);
   color: var(--color-on-primary);
-  padding: 1rem 2.5rem;
-  font-size: 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease;
 }
 
 .btn-submit:hover:not(:disabled) {
@@ -340,28 +353,80 @@
 }
 
 .btn-cancel {
-  background: var(--color-surface-alt);
-  color: var(--color-text-secondary);
-  border: 2px solid var(--color-border);
-}
-
-.btn-cancel:hover {
-  background: var(--color-border);
-}
-
-.btn-secondary {
-  background: var(--color-surface);
-  color: var(--color-primary);
-  border: 2px solid var(--color-primary);
-  /* Only transition background — prevents the mid-transition moment where
-     text and background are the same color and the button appears invisible. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.5rem;
+  padding: 0 1rem;
+  background: #ffffff;
+  color: #374151;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  border-radius: 6px;
+  border: 1px solid #d1d5db;
+  cursor: pointer;
+  box-sizing: border-box;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.btn-secondary:hover {
-  background: var(--color-primary-hover);
+.btn-cancel:hover {
+  background: #f9fafb;
+  border-color: #9ca3af;
+}
+
+/* btn-primary and btn-secondary are defined globally in index.css */
+
+.btn-save-draft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.5rem;
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: var(--color-primary);
   color: var(--color-on-primary);
-  border-color: var(--color-primary-hover);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease;
+}
+
+.btn-save-draft:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.btn-save-draft:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-back-home {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 2.5rem;
+  padding: 0 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1;
+  border-radius: 6px;
+  border: 1px solid #d1d5db;
+  background: #ffffff;
+  color: #374151;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+  cursor: pointer;
+  box-sizing: border-box;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-back-home:hover {
+  background: #f9fafb;
+  border-color: #9ca3af;
 }
 
 /* Workflow Section */
@@ -530,9 +595,10 @@
   .form-actions .btn-secondary {
     width: 100%;
   }
-  .header-actions .btn-secondary {
+  .header-actions .btn-back-home,
+  .header-actions .btn-save-draft {
     width: auto;
-    padding: 0.5rem 1rem;
+    padding: 0 0.75rem;
     font-size: 0.85rem;
   }
 

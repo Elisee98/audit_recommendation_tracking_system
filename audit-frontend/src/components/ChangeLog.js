@@ -21,7 +21,6 @@ const ChangeLog = ({ recommendationId }) => {
       setChangeLogs(logs);
     } catch (err) {
       setError(err.message || 'Failed to load change logs');
-      console.error('Error fetching change logs:', err);
     } finally {
       setLoading(false);
     }
