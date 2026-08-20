@@ -9,8 +9,8 @@
 // Env knobs:
 //   PROFILE      smoke | load | stress | soak   (default: load)
 //   BASE_URL     API base URL                    (default: http://localhost:8081/api)
-//   PERF_EMAIL   demo login email                (default: kezacardine09@gmail.com)
-//   PERF_PASSWORD demo login password            (default: Test1234!)
+//   PERF_EMAIL   demo login email                (REQUIRED — no default)
+//   PERF_PASSWORD demo login password            (REQUIRED — no default)
 //
 // A single login is performed once (setup) and reused by all VUs so the
 // benchmark measures the application under load, not the auth endpoint.
@@ -20,8 +20,8 @@ import { check, sleep } from 'k6';
 
 const BASE_URL = __ENV.BASE_URL || 'http://localhost:8081/api';
 const PROFILE = __ENV.PROFILE || 'load';
-const EMAIL = __ENV.PERF_EMAIL || 'kezacardine09@gmail.com';
-const PASSWORD = __ENV.PERF_PASSWORD || 'Test1234!';
+const EMAIL = __ENV.PERF_EMAIL;
+const PASSWORD = __ENV.PERF_PASSWORD;
 
 // ── Scenario profiles ─────────────────────────────────────────────────────────
 // smoke  : 1 VU, 30s  – pipeline sanity gate
