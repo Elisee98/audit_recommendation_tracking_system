@@ -11,6 +11,9 @@ version: "3.9"
 
 services:
   sidecar:
+    # Disabled by default. Do not activate this profile until sidecar authentication,
+    # data access, and database migration controls have been separately approved.
+    profiles: ["event-sidecar-disabled"]
     build:
       context: ./audit-event-sidecar
       dockerfile: Dockerfile
@@ -25,8 +28,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    ports:
-      - "8090:8090"
 
   prometheus:
     image: prom/prometheus:latest
@@ -35,7 +36,6 @@ services:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
     depends_on:
       - backend
-      - sidecar
     ports:
       - "9090:9090"
 
