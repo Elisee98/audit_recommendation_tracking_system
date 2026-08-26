@@ -608,34 +608,39 @@ public class NotificationService {
     }
 
     @Transactional(readOnly = true)
-    public List<NotificationResponse> getNotificationsByRecipient(String recipientEmail) {
+    public List<NotificationResponse> getNotificationsByRecipient(String recipientEmail, String authenticatedEmail) {
+        NotificationAccessPolicy.requireOwner(recipientEmail, authenticatedEmail);
         return notificationRepository.findByRecipientEmailOrderByCreatedAtDesc(recipientEmail).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
-    public List<NotificationResponse> getUnreadNotificationsByRecipient(String recipientEmail) {
+    public List<NotificationResponse> getUnreadNotificationsByRecipient(String recipientEmail, String authenticatedEmail) {
+        NotificationAccessPolicy.requireOwner(recipientEmail, authenticatedEmail);
         return notificationRepository.findByRecipientEmailAndIsReadFalseOrderByCreatedAtDesc(recipientEmail).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
-    public Long getUnreadCount(String recipientEmail) {
+    public Long getUnreadCount(String recipientEmail, String authenticatedEmail) {
+        NotificationAccessPolicy.requireOwner(recipientEmail, authenticatedEmail);
         return notificationRepository.countUnreadByRecipientEmail(recipientEmail);
     }
 
     @Transactional
-    public void markAsRead(Long notificationId) {
+    public void markAsRead(Long notificationId, String authenticatedEmail) {
         Notification notification = notificationRepository.findById(notificationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Notification not found with id: " + notificationId));
+        NotificationAccessPolicy.requireOwner(notification.getRecipientEmail(), authenticatedEmail);
         notification.setIsRead(true);
         notificationRepository.save(notification);
     }
 
     @Transactional
-    public void markAllAsRead(String recipientEmail) {
+    public void markAllAsRead(String recipientEmail, String authenticatedEmail) {
+        NotificationAccessPolicy.requireOwner(recipientEmail, authenticatedEmail);
         List<Notification> notifications = notificationRepository.findByRecipientEmailAndIsReadFalseOrderByCreatedAtDesc(recipientEmail);
         notifications.forEach(n -> n.setIsRead(true));
         notificationRepository.saveAll(notifications);
