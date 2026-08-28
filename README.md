@@ -15,7 +15,7 @@ A full-stack web application for Rwanda Revenue Authority's Internal Audit Unit 
   - [Database Setup](#database-setup)
   - [Backend](#backend)
   - [Frontend](#frontend)
-- [Demo Accounts](#demo-accounts)
+  - [User Accounts](#user-accounts)
 - [User Roles](#user-roles)
 - [Key Pages](#key-pages)
 - [Export & Reports](#export--reports)
@@ -48,7 +48,7 @@ ARTS digitises the audit recommendation lifecycle at Rwanda Revenue Authority (R
 | Layer | Technology |
 |---|---|
 | Frontend | React 19, React Router v7, Create React App |
-| Backend | Spring Boot 3.2.0, Java 21 |
+| Backend | Spring Boot 3.2.0, Java 17 |
 | Database | PostgreSQL 14+ |
 | Auth | Spring Security + JWT (stateless) |
 | PDF Export | iText 5 |
@@ -64,7 +64,7 @@ ARTS digitises the audit recommendation lifecycle at Rwanda Revenue Authority (R
 audit-tracking-system/
 ├── audit-backend/
 │   └── audit/
-│       ├── src/main/java/auca/ac/rw/audit/
+│       ├── src/main/java/rra/gov/rw/audit/
 │       │   ├── config/        # Security, CORS, data seeders
 │       │   ├── controller/    # REST endpoints
 │       │   ├── dto/           # Request / Response objects
@@ -90,7 +90,7 @@ audit-tracking-system/
 
 | Tool | Version |
 |---|---|
-| Java (JDK) | 21 |
+| Java (JDK) | 17+ |
 | Maven | 3.9+ (or use `./mvnw` wrapper) |
 | Node.js | 18+ |
 | npm | 9+ |
@@ -107,13 +107,21 @@ audit-tracking-system/
 CREATE DATABASE auditdb;
 ```
 
-3. The application auto-creates all tables on first run (`spring.jpa.hibernate.ddl-auto=update`). No manual schema script is needed.
+3. Schema is managed by **Flyway** (`src/main/resources/db/migration`). On a fresh
+   empty database all migrations run; an existing pre-Flyway database is adopted
+   via `spring.flyway.baseline-on-migrate=true` without touching your data.
 
-> **Tip:** Update `audit-backend/audit/src/main/resources/application.properties` with your PostgreSQL username and password before starting.
+### Credentials
+
+Never put real credentials inside tracked files like `application.properties`.
+They are resolved from environment variables, or from the gitignored
+`audit-backend/audit/local-secrets.properties` for local runs:
 
 ```properties
-spring.datasource.username=postgres
-spring.datasource.password=your_password
+DB_PASSWORD=...
+JWT_SECRET=...          # generate: openssl rand -base64 48
+ADMIN_EMAIL=admin@rra.gov.rw
+ADMIN_PASSWORD=...
 ```
 
 ---
@@ -132,7 +140,7 @@ mvnw.cmd spring-boot:run      # Windows
 java -jar target/audit-0.0.1-SNAPSHOT.jar
 ```
 
-The backend starts on **http://localhost:8080**.
+The backend starts on **http://localhost:8081**.
 
 ---
 
@@ -144,24 +152,37 @@ npm install
 npm start
 ```
 
-The frontend starts on **http://localhost:3000** and proxies API calls to port 8080.
+The frontend starts on **http://localhost:3000** and always calls relative
+`/api` URLs. During `npm start`, Create React App proxies those requests to the
+backend at **http://localhost:8081**. Start the backend first, then restart the
+frontend after changing `package.json` or proxy settings.
+
+In a server deployment, keep the same relative `/api` URL. Nginx serves the
+React build and proxies `/api/` to Spring Boot, so no server IP is baked into
+the JavaScript bundle. See [MANUAL_TEST_SERVER_DEPLOYMENT.md](MANUAL_TEST_SERVER_DEPLOYMENT.md).
+
+| Runtime | Browser URL | `/api` destination |
+|---|---|---|
+| Local development | `http://localhost:3000` | CRA proxy → `http://localhost:8081` |
+| Manual test server | Server hostname/IP | Nginx → `http://127.0.0.1:8081` |
+| Frontend Docker image | Published container port | Nginx → `BACKEND_UPSTREAM` |
 
 ---
 
-## Demo Accounts
+## User Accounts
 
-These accounts are created automatically on first startup if they do not exist:
+There are **no pre-seeded demo users**. Accounts are created in one of two ways:
 
-| Role | Email | Password |
-|---|---|---|
-| Internal Auditor | `kezacardine09@gmail.com` | `auditor001` |
-| Director IA | `kezacardine09+director@gmail.com` | `directorIa001` |
-| QMS Auditor | `kezacardine09+qmsauditor@gmail.com` | `qmsAuditor001` |
-| QMS Team Leader | `kezacardine09+qmsleader@gmail.com` | `qmsLeader001` |
-| Departmental Staff | `kezacardine09+focal@gmail.com` | `focal001` |
-| Commissioner General | `commissioner@rra.gov.rw` | `commissioner001` |
+1. **First ADMIN** — on startup the app bootstraps a single ADMIN account from
+   environment variables (`ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_USER_ID`) if
+   no ADMIN exists yet. The password is never logged and never written to
+   source control.
+2. **Everyone else** — sign up via `/api/auth/signup` (departmental staff) or
+   have a DIRECTOR_IA / TEAM_LEADER_QMS create accounts through the User
+   Management page.
 
-> Admin accounts can be created via the SQL scripts in `audit-backend/audit/create_admin.sql` or through the User Management page once logged in as an existing admin.
+> Never commit real email addresses, passwords, or API keys to documentation,
+> configuration, or tests.
 
 ---
 

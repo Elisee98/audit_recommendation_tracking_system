@@ -187,15 +187,20 @@ function Login() {
         }
 
       } else {
-        response = await authService.login({
-          email: formData.email,
-          password: formData.password,
-        });
+        const email = (formData.email || '').trim();
+        const password = (formData.password || '').trim();
+
+        // Trim credentials — trailing spaces make valid logins fail
+        if (formData.email !== email || formData.password !== password) {
+          setFormData((prev) => ({ ...prev, email, password }));
+        }
+
+        response = await authService.login({ email, password });
 
         // Credentials verified — OTP sent, switch to OTP screen
         if (response.message === 'OTP_SENT') {
           setPendingEmail(response.email);
-          setPendingCredentials({ email: formData.email, password: formData.password });
+          setPendingCredentials({ email, password });
           setMode('otp');
           setOtpCode('');
           setError('');

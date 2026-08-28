@@ -108,13 +108,9 @@ The backend listens on **port 8081**.
 ```bash
 cd audit-frontend
 
-# Create .env with the backend API URL
-cp ../deployment/frontend-test-server.env.example .env
-# Edit .env:
-#   REACT_APP_API_BASE_URL=http://BACKEND_IP:8081/api
-
-npm install
-REACT_APP_API_BASE_URL=http://BACKEND_IP:8081/api npm run build
+# The bundle uses relative /api URLs. Nginx supplies the backend routing.
+npm ci
+npm run build
 # Output: build/ directory
 ```
 
@@ -139,6 +135,10 @@ sudo nano /etc/nginx/conf.d/arts.conf
 # Test and reload
 sudo nginx -t && sudo systemctl reload nginx
 ```
+
+Open the frontend through Nginx (for example `http://SERVER_IP`), not by
+opening files from the `build/` directory directly. Nginx must own both the SPA
+route and `/api/` proxy for login and authenticated requests to work.
 
 ---
 
