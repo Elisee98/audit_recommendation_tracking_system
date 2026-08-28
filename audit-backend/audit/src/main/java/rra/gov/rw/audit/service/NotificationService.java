@@ -29,9 +29,10 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final EmailService emailService;
     private final UserRepository userRepository;
+    private final NotificationEmailStatusService emailStatusService;
 
     /** Recipients on these domains are treated as non-real mailboxes: they get the in-app bell only, no email. */
-    @org.springframework.beans.factory.annotation.Value("${app.mail.skip-domains:rra.gov.rw,example.com,example.org,example.net,test,localhost,invalid,local}")
+    @org.springframework.beans.factory.annotation.Value("${app.mail.skip-domains:example.com,example.org,example.net,test,localhost,invalid,local}")
     private String skipEmailDomainsCsv;
 
     @Transactional
@@ -258,13 +259,11 @@ public class NotificationService {
         notification.setIsRead(false);
         notification = notificationRepository.save(notification);
         if (isEmailDeliverable(user.getEmail())) {
-            try {
-                emailService.sendNotificationEmail(user.getEmail(), notification.getRecipientName(), title, message);
-                notification.setEmailSent(true);
-                notificationRepository.save(notification);
-            } catch (Exception e) {
-                log.error("Failed to send email for standalone evidence notification: {}", user.getEmail(), e);
-            }
+            // Async: flag is updated by callback with the REAL SMTP result.
+            final Long notificationId = notification.getId();
+            emailService.sendNotificationEmail(user.getEmail(), notification.getRecipientName(), title, message)
+                .whenComplete((sent, ex) ->
+                    emailStatusService.markEmailResult(notificationId, sent != null && sent));
         } else {
             log.info("Bell-only standalone-evidence notification (email skipped): {}", user.getEmail());
         }
@@ -488,13 +487,11 @@ public class NotificationService {
         notification.setIsRead(false);
         notification = notificationRepository.save(notification);
         if (isEmailDeliverable(recipientEmail)) {
-            try {
-                emailService.sendNotificationEmail(recipientEmail, recipientName, title, message);
-                notification.setEmailSent(true);
-                notificationRepository.save(notification);
-            } catch (Exception e) {
-                log.error("Failed to send email notification to: {}", recipientEmail, e);
-            }
+            // Async: flag is updated by callback with the REAL SMTP result.
+            final Long notificationId = notification.getId();
+            emailService.sendNotificationEmail(recipientEmail, recipientName, title, message)
+                .whenComplete((sent, ex) ->
+                    emailStatusService.markEmailResult(notificationId, sent != null && sent));
         } else {
             log.info("Bell-only notification (email skipped for non-real address): {}", recipientEmail);
         }
@@ -709,13 +706,10 @@ public class NotificationService {
             notification.setIsRead(false);
             notification = notificationRepository.save(notification);
             if (isEmailDeliverable(approver.getEmail())) {
-                try {
-                    emailService.sendNotificationEmail(approver.getEmail(), notification.getRecipientName(), title, message);
-                    notification.setEmailSent(true);
-                    notificationRepository.save(notification);
-                } catch (Exception e) {
-                    log.error("Failed to send signup request notification to {}: {}", approver.getEmail(), e.getMessage());
-                }
+                final Long notificationId = notification.getId();
+                emailService.sendNotificationEmail(approver.getEmail(), notification.getRecipientName(), title, message)
+                    .whenComplete((sent, ex) ->
+                        emailStatusService.markEmailResult(notificationId, sent != null && sent));
             }
         }
     }
@@ -740,13 +734,10 @@ public class NotificationService {
         notification.setIsRead(false);
         notification = notificationRepository.save(notification);
         if (isEmailDeliverable(sr.getEmail())) {
-            try {
-                emailService.sendNotificationEmail(sr.getEmail(), sr.getUserId(), title, message);
-                notification.setEmailSent(true);
-                notificationRepository.save(notification);
-            } catch (Exception e) {
-                log.error("Failed to send approval email to applicant: {}", sr.getEmail(), e);
-            }
+            final Long notificationId = notification.getId();
+            emailService.sendNotificationEmail(sr.getEmail(), sr.getUserId(), title, message)
+                .whenComplete((sent, ex) ->
+                    emailStatusService.markEmailResult(notificationId, sent != null && sent));
         }
     }
 
@@ -771,13 +762,10 @@ public class NotificationService {
         notification.setIsRead(false);
         notification = notificationRepository.save(notification);
         if (isEmailDeliverable(sr.getEmail())) {
-            try {
-                emailService.sendNotificationEmail(sr.getEmail(), sr.getUserId(), title, message);
-                notification.setEmailSent(true);
-                notificationRepository.save(notification);
-            } catch (Exception e) {
-                log.error("Failed to send rejection email to applicant: {}", sr.getEmail(), e);
-            }
+            final Long notificationId = notification.getId();
+            emailService.sendNotificationEmail(sr.getEmail(), sr.getUserId(), title, message)
+                .whenComplete((sent, ex) ->
+                    emailStatusService.markEmailResult(notificationId, sent != null && sent));
         }
     }
 }

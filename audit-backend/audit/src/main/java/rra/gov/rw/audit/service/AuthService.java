@@ -84,7 +84,8 @@ public class AuthService {
                 .or(() -> userRepository.findByUserId(loginKey))
                 .orElseThrow(() -> new BusinessRuleException("Invalid email/userId or password"));
 
-        if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+        String providedPassword = request.getPassword() != null ? request.getPassword().trim() : "";
+        if (!passwordEncoder.matches(providedPassword, user.getPassword())) {
             throw new BusinessRuleException("Invalid email/userId or password");
         }
 

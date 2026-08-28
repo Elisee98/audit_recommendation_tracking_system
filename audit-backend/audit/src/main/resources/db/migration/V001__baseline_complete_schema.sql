@@ -110,9 +110,12 @@ CREATE TABLE IF NOT EXISTS audit_recommendations (
 -- ─────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS recommendation_activities (
     recommendation_id  BIGINT NOT NULL REFERENCES audit_recommendations(id) ON DELETE CASCADE,
-    activity           VARCHAR(255) NOT NULL,
-    PRIMARY KEY (recommendation_id, activity)
+    activity           VARCHAR(255)
 );
+-- Hibernate creates @ElementCollection tables without a primary key; the
+-- lookup index below matches DbIndexesRunner so fresh installs are identical.
+CREATE INDEX IF NOT EXISTS idx_rec_activities_recommendation
+    ON recommendation_activities (recommendation_id);
 
 -- ─────────────────────────────────────────────────────────────────
 -- 5. department_responses
@@ -206,17 +209,17 @@ CREATE TABLE IF NOT EXISTS reminders (
     sent_by                  VARCHAR(255) NOT NULL,
     sender_name              VARCHAR(255),
     sent_at                  TIMESTAMP NOT NULL,
-    email_sent               BOOLEAN DEFAULT FALSE
+    email_sent               BOOLEAN NOT NULL DEFAULT FALSE
 );
 
 -- ─────────────────────────────────────────────────────────────────
 -- 10. otp_tokens
 -- ─────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS otp_tokens (
-    id         VARCHAR(36) PRIMARY KEY,
+    id         VARCHAR(255) PRIMARY KEY,
     email      VARCHAR(255) NOT NULL,
     code       VARCHAR(255) NOT NULL,
-    expires_at TIMESTAMP NOT NULL
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
 
 -- ─────────────────────────────────────────────────────────────────
@@ -269,7 +272,7 @@ CREATE TABLE IF NOT EXISTS meeting_requests (
     requester_name               VARCHAR(255),
     status                       VARCHAR(255) NOT NULL DEFAULT 'PENDING',
     created_at                   TIMESTAMP NOT NULL,
-    email_sent                   BOOLEAN DEFAULT FALSE,
+    email_sent                   BOOLEAN NOT NULL DEFAULT FALSE,
     counter_proposed_date_time   TIMESTAMP,
     responded_at                 TIMESTAMP
 );

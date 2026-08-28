@@ -31,3 +31,15 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Secrets / credentials - never commit ###
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+local-secrets.properties
+src/main/resources/application-local.properties
+uploads/
+backups/
+test-backups/

@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 
 import jakarta.mail.internet.MimeMessage;
 
+import java.util.concurrent.CompletableFuture;
+
 @Service
 
 @RequiredArgsConstructor
@@ -87,26 +89,33 @@ public class EmailService {
 
     // ── Public senders ─────────────────────────────────────────────────────
 
+    /** Whether outbound SMTP delivery is currently switched on (app.mail.enabled). */
+    public boolean isMailEnabled() {
+        return mailEnabled;
+    }
+
     /** Generic plain-body email — converts to styled HTML automatically. */
     @Async
     public void sendEmail(String to, String subject, String body) {
-        try {
-            log.info("Sending email to: {} subject: {}", to, subject);
-            String html = wrapHtml(
-                subject,
-                bodyText(body.replace("\n", "<br>")) + callToAction("Open ARTS"),
-                null
-            );
-            sendRawHtml(to, subject, html);
+        String html = wrapHtml(
+            subject,
+            bodyText(body.replace("\n", "<br>")) + callToAction("Open ARTS"),
+            null
+        );
+        boolean sent = sendRawHtml(to, subject, html);
+        if (sent) {
             log.info("Email sent to: {}", to);
-        } catch (Exception e) {
-            log.error("Failed to send email to {}: {}", to, e.getMessage(), e);
         }
     }
 
-    /** Structured notification email with recipient name + message. */
+    /**
+     * Structured notification email with recipient name + message.
+     * Completes with the ACTUAL SMTP outcome so callers can record a truthful
+     * {@code emailSent} flag; never throws — failures are logged server-side only
+     * (no SMTP details are propagated to API responses).
+     */
     @Async
-    public void sendNotificationEmail(String recipientEmail, String recipientName, String title, String message) {
+    public CompletableFuture<Boolean> sendNotificationEmail(String recipientEmail, String recipientName, String title, String message) {
         try {
             String name = recipientName != null && !recipientName.isEmpty() ? recipientName : "User";
             String html = wrapHtml(
@@ -117,39 +126,52 @@ public class EmailService {
                 callToAction("View in ARTS"),
                 "You are receiving this because you have an active role in this audit recommendation."
             );
-            sendRawHtml(recipientEmail, "ARTS: " + title, html);
+            boolean sent = sendRawHtml(recipientEmail, "ARTS: " + title, html);
+            if (sent) {
+                log.info("Notification email sent to: {}", recipientEmail);
+            }
+            return CompletableFuture.completedFuture(sent);
         } catch (Exception e) {
-            log.error("Failed to send notification email to {}: {}", recipientEmail, e.getMessage(), e);
+            logMailFailure("Notification email failed", recipientEmail, e);
+            return CompletableFuture.completedFuture(false);
         }
     }
 
-    /** Password-reset / temporary password email. */
+    /** Password-reset / temporary password email. Throws a SANITIZED exception on failure. */
     public void sendTempPasswordEmail(String to, String tempPassword) {
+        String html = wrapHtml(
+            "Temporary Password",
+            bodyText("A temporary password has been generated for your account.") +
+            "<div style='background:#f0f4ff;border:1px solid #c5d0e8;border-radius:8px;" +
+            "padding:18px 24px;margin:0 0 20px;text-align:center;'>" +
+            "<p style='margin:0 0 6px;font-size:0.72rem;font-weight:700;text-transform:uppercase;" +
+            "letter-spacing:0.1em;color:#64748b;'>Your temporary password</p>" +
+            "<p style='margin:0;font-size:1.6rem;font-weight:700;letter-spacing:4px;color:#1a3557;" +
+            "font-family:monospace;'>" + tempPassword + "</p>" +
+            "</div>" +
+            bodyText("Please log in immediately and change your password from the <strong>Settings</strong> page."),
+            "For security, this password should only be used once."
+        );
+        boolean sent;
         try {
-            String html = wrapHtml(
-                "Temporary Password",
-                bodyText("A temporary password has been generated for your account.") +
-                "<div style='background:#f0f4ff;border:1px solid #c5d0e8;border-radius:8px;" +
-                "padding:18px 24px;margin:0 0 20px;text-align:center;'>" +
-                "<p style='margin:0 0 6px;font-size:0.72rem;font-weight:700;text-transform:uppercase;" +
-                "letter-spacing:0.1em;color:#64748b;'>Your temporary password</p>" +
-                "<p style='margin:0;font-size:1.6rem;font-weight:700;letter-spacing:4px;color:#1a3557;" +
-                "font-family:monospace;'>" + tempPassword + "</p>" +
-                "</div>" +
-                bodyText("Please log in immediately and change your password from the <strong>Settings</strong> page."),
-                "For security, this password should only be used once."
-            );
-            sendRawHtml(to, "Temporary Password — RRA ARTS", html);
-            log.info("Temp password email sent to: {}", to);
+            sent = sendRawHtml(to, "Temporary Password — RRA ARTS", html);
         } catch (Exception e) {
-            log.error("Failed to send temp password email to {}: {}", to, e.getMessage(), e);
-            throw new BusinessRuleException("Failed to send temporary password email: " + e.getMessage());
+            logMailFailure("Temporary-password email failed", to, e);
+            throw new BusinessRuleException("Unable to deliver the temporary password email. Please verify SMTP settings or contact an administrator.");
         }
+        if (!sent) {
+            throw new BusinessRuleException("Unable to deliver the temporary password email. Please verify SMTP settings or contact an administrator.");
+        }
+        log.info("Temp password email sent to: {}", to);
     }
 
-    /** OTP login verification email. */
-    @Async
-    public void sendOtpEmail(String to, String otp) {
+    /**
+     * OTP login verification email. SYNCHRONOUS on purpose: the caller must know
+     * whether the code was actually dispatched before telling the user "check your
+     * inbox" — otherwise OTP users would be silently locked out on SMTP failure.
+     * Returns the real delivery result; failures are logged server-side only.
+     */
+    public boolean sendOtpEmail(String to, String otp) {
         try {
             String html = wrapHtml(
                 "Login Verification Code",
@@ -165,11 +187,30 @@ public class EmailService {
                 "If you did not attempt to log in, please ignore this email or contact your administrator.</span>"),
                 null
             );
-            sendRawHtml(to, "Your ARTS Login Verification Code", html);
-            log.info("OTP email sent to: {}", to);
+            boolean sent = sendRawHtml(to, "Your ARTS Login Verification Code", html);
+            if (sent) {
+                log.info("OTP email sent to: {}", to);
+            }
+            return sent;
         } catch (Exception e) {
-            log.warn("Could not send OTP email to {} (SMTP not configured?): {}", to, e.getMessage());
+            logMailFailure("OTP email failed", to, e);
+            return false;
         }
+    }
+
+    /** ADMIN-only connectivity probe used by /api/admin/mail/test. Returns true iff accepted by the SMTP relay. */
+    public boolean sendTestEmail(String to) {
+        String html = wrapHtml(
+            "SMTP Self-Test",
+            bodyText("This is a configuration test triggered by an administrator from the ARTS system.") +
+            bodyText("If you received this message, outbound email delivery is working correctly."),
+            null
+        );
+        boolean sent = sendRawHtml(to, "ARTS Mail Self-Test", html);
+        if (sent) {
+            log.info("Mail self-test email sent to: {}", to);
+        }
+        return sent;
     }
 
     /** Meeting request email with structured details. */
@@ -194,10 +235,12 @@ public class EmailService {
                 callToAction("View in ARTS"),
                 "Please log in to ARTS to accept, reject, or propose a new time for this meeting."
             );
-            sendRawHtml(to, "Meeting Request: " + subject, html);
-            log.info("Meeting request email sent to: {}", to);
+            boolean sent = sendRawHtml(to, "Meeting Request: " + subject, html);
+            if (sent) {
+                log.info("Meeting request email sent to: {}", to);
+            }
         } catch (Exception e) {
-            log.error("Failed to send meeting request email to {}: {}", to, e.getMessage(), e);
+            logMailFailure("Meeting-request email failed", to, e);
         }
     }
 
@@ -254,26 +297,50 @@ public class EmailService {
                 callToAction("View in ARTS"),
                 "Log in to ARTS to see the full details of this meeting request."
             );
-            sendRawHtml(to, "Meeting Update: " + meetingSubject + " — " + label, html);
-            log.info("Meeting status update email sent to requester: {}", to);
+            boolean sent = sendRawHtml(to, "Meeting Update: " + meetingSubject + " — " + label, html);
+            if (sent) {
+                log.info("Meeting status update email sent to requester: {}", to);
+            }
         } catch (Exception e) {
-            log.error("Failed to send meeting status update email to {}: {}", to, e.getMessage(), e);
+            logMailFailure("Meeting-status email failed", to, e);
         }
     }
 
     // ── Internal helper ────────────────────────────────────────────────────
 
-    private void sendRawHtml(String to, String subject, String html) throws Exception {
+    /**
+     * Single SMTP gateway. Returns the REAL outcome:
+     *   true  — relay accepted the message
+     *   false — delivery disabled by config, or the send failed (reason logged
+     *           server-side with exception class + message only; credentials and
+     *           stack traces are never included in API responses).
+     */
+    private boolean sendRawHtml(String to, String subject, String html) {
         if (!mailEnabled) {
             log.info("Email delivery disabled (app.mail.enabled=false); skipped email to {}: {}", to, subject);
-            return;
+            return false;
         }
-        MimeMessage message = mailSender.createMimeMessage();
-        MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-        helper.setTo(to);
-        helper.setSubject(subject);
-        helper.setFrom(fromAddress);
-        helper.setText(html, true);
-        mailSender.send(message);
+        if (fromAddress == null || fromAddress.isBlank()) {
+            log.error("Cannot send email to {}: app.mail.from (MAIL_FROM) is not configured", to);
+            return false;
+        }
+        try {
+            MimeMessage message = mailSender.createMimeMessage();
+            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setTo(to);
+            helper.setSubject(subject);
+            helper.setFrom(fromAddress);
+            helper.setText(html, true);
+            mailSender.send(message);
+            return true;
+        } catch (Exception e) {
+            logMailFailure("SMTP delivery failed", to, e);
+            return false;
+        }
+    }
+
+    /** SMTP exception messages can contain credentials or provider diagnostics. */
+    private void logMailFailure(String operation, String recipient, Exception exception) {
+        log.error("{} for {} ({})", operation, recipient, exception.getClass().getSimpleName());
     }
 }

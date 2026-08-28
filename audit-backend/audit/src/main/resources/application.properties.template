@@ -1,15 +1,20 @@
 spring.application.name=audit-management-system
 
-# Active profiles: use "dev" to seed demo users on startup (EnsureDemoUsersRunner + DataInitializer).
-# Remove or set to "prod" in production — demo seeding will not run.
+# Optional local dotenv file. Real production values should be injected by the
+# process manager/container; .env is gitignored and must never be committed.
+spring.config.import=optional:file:./.env[.properties]
+
+# Active profiles: use "dev" for local development (reference-data initializers
+# run; no demo users are created — accounts come from signup/admin approval,
+# plus the single ADMIN bootstrap below).
 spring.profiles.active=dev
 
 # Server Configuration
 server.port=8081
 
 # Database Configuration
-spring.datasource.url=jdbc:postgresql://localhost:5432/auditdb?ssl=false&connectTimeout=10&socketTimeout=10
-spring.datasource.username=postgres
+spring.datasource.url=${DB_URL:jdbc:postgresql://localhost:5432/auditdb?ssl=false&connectTimeout=10&socketTimeout=10}
+spring.datasource.username=${DB_USERNAME:postgres}
 spring.datasource.password=${DB_PASSWORD}
 spring.datasource.driver-class-name=org.postgresql.Driver
 spring.datasource.hikari.connection-timeout=20000
@@ -25,16 +30,17 @@ spring.jpa.properties.hibernate.jdbc.lob.non_contextual_creation=true
 
 # Mail Configuration (Brevo / Sendinblue SMTP)
 # Get credentials from Brevo -> SMTP & API -> SMTP tab
-spring.mail.host=smtp-relay.brevo.com
-spring.mail.port=587
-spring.mail.username=${MAIL_USERNAME}
-spring.mail.password=${MAIL_PASSWORD}
+spring.mail.host=${MAIL_HOST:smtp-relay.brevo.com}
+spring.mail.port=${MAIL_PORT:587}
+spring.mail.username=${MAIL_USERNAME:}
+spring.mail.password=${MAIL_PASSWORD:}
 # Sender address (must be verified in Brevo)
 app.mail.from=${MAIL_FROM:noreply@rra.gov.rw}
 # Set to true once real SMTP credentials are configured below
-app.mail.enabled=false
-# Domains that get in-app bell only (no real email)
-app.mail.skip-domains=rra.gov.rw,example.com,example.org,example.net,test,localhost,invalid,local
+app.mail.enabled=${MAIL_ENABLED:false}
+# Domains that get in-app bell only (no real email).
+# Environment-driven: production must NOT include rra.gov.rw.
+app.mail.skip-domains=${MAIL_SKIP_DOMAINS:example.com,example.org,example.net,test,localhost,invalid,local}
 spring.mail.properties.mail.smtp.auth=true
 spring.mail.properties.mail.smtp.starttls.enable=true
 spring.mail.properties.mail.smtp.starttls.required=true
@@ -51,10 +57,10 @@ spring.servlet.multipart.file-size-threshold=2KB
 # JWT Configuration
 # Generate a secure 256-bit base64 key: openssl rand -base64 32
 jwt.secret=${JWT_SECRET}
-jwt.expiration=86400
+jwt.expiration=${JWT_EXPIRATION:86400}
 
 # CORS Configuration (comma-separated list of allowed origins)
-cors.allowed-origins=http://localhost:3000
+cors.allowed-origins=${CORS_ALLOWED_ORIGINS:http://localhost:3000}
 
 # Backup Configuration
 backup.storage.path=./backups

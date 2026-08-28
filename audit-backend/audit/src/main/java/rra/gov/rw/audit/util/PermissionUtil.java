@@ -205,6 +205,11 @@ public class PermissionUtil {
         return user != null && user.getRole() == Role.ADMIN;
     }
 
+    /** System administration (mail self-test, backups, delegation) — ADMIN only. */
+    public static boolean isAdmin(User user) {
+        return canManageBackups(user);
+    }
+
     /**
      * Permanent signup-approval capability: the two directors only.
      * ADMIN approves nobody directly — it delegates the capability to auditors instead.

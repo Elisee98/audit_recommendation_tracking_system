@@ -28,6 +28,8 @@
 	</scm>
 	<properties>
 		<java.version>17</java.version>
+		<!-- Overrides Boot 3.2's managed Flyway 9.22.x for PostgreSQL 18 support -->
+		<flyway.version>11.20.3</flyway.version>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -133,10 +135,20 @@
 			<artifactId>logstash-logback-encoder</artifactId>
 			<version>7.4</version>
 		</dependency>
-		<!-- Flyway database migration -->
+		<!-- Flyway database migration.
+		     Version pinned above the Boot 3.2-managed 9.22.x because PostgreSQL 18
+		     is newer than Flyway 9's tested matrix (startup warned about it).
+		     Since Flyway 10 the per-database modules are split out, so both
+		     flyway-core AND flyway-database-postgresql must be declared. -->
 		<dependency>
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-core</artifactId>
+			<version>${flyway.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-database-postgresql</artifactId>
+			<version>${flyway.version}</version>
 		</dependency>
 	</dependencies>
 
