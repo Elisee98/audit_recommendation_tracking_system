@@ -877,7 +877,7 @@ const DirectorReview = () => {
                   : ' and is not awaiting your action yet (it is with the department or auditor).'}
               </p>
 
-              {selectedRec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && (
+              {selectedRec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && selectedRec.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL' && (
                 <div style={{ marginTop: '1.5rem', borderTop: '1px solid var(--color-border)', paddingTop: '1.5rem' }}>
                   <h3 style={{ fontSize: '1rem', margin: '0 0 0.5rem', color: 'var(--color-heading)' }}>Reassign to Another Department</h3>
                   <p style={{ margin: '0 0 1.25rem', fontSize: '0.9rem', color: 'var(--color-text-secondary)' }}>
