@@ -351,6 +351,9 @@ public class AuditRecommendationService {
         if (original.getWorkflowStatus() != AuditRecommendation.WorkflowStatus.VALIDATED_BY_DIRECTOR) {
             throw new BusinessRuleException("Only director-validated recommendations can be reassigned to another department.");
         }
+        if (original.getValidationStatus() == AuditRecommendation.ValidationStatus.BEYOND_RRA_MANAGEMENT_CONTROL) {
+            throw new BusinessRuleException("Recommendations beyond RRA management control cannot be reassigned.");
+        }
 
         String targetDepartment = request.getTargetDepartment();
         if (targetDepartment == null || targetDepartment.trim().isEmpty()) {

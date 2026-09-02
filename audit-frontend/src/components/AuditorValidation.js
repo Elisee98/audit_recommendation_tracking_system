@@ -33,7 +33,8 @@ const IMPL_OPTIONS = [
   { value: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA Management Control', color: 'var(--neutral-status)', desc: 'Outside the authority of RRA management.' },
 ];
 
-const NEEDS_MORE_EVIDENCE = new Set(['PARTIALLY_IMPLEMENTED', 'IN_PROGRESS', 'NOT_IMPLEMENTED']);
+// Returning evidence is an explicit auditor decision, not an automatic result of a verdict.
+const NEEDS_MORE_EVIDENCE = new Set();
 
 const HISTORY_STATUSES = new Set([
   'PROPOSED_TO_DIRECTOR',
@@ -467,12 +468,13 @@ const AuditorValidation = () => {
                 className="btn-secondary"
                 onClick={() => setShowReassignForm((v) => !v)}
                 disabled={submitting}
+                hidden={selected.validationStatus === 'BEYOND_RRA_MANAGEMENT_CONTROL'}
               >
                 {showReassignForm ? 'Cancel Reassignment' : '↗ Reassign to Another Department'}
               </button>
 
               {showReassignForm && (
-                <div style={{ padding: '1.25rem', background: 'color-mix(in srgb, var(--info) 8%, var(--color-surface))', borderRadius: '10px', border: '2px solid var(--info)', marginTop: '1rem' }}>
+                <div hidden={selected.validationStatus === 'BEYOND_RRA_MANAGEMENT_CONTROL'} style={{ padding: '1.25rem', background: 'color-mix(in srgb, var(--info) 8%, var(--color-surface))', borderRadius: '10px', border: '2px solid var(--info)', marginTop: '1rem' }}>
                   <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
                     Target Department <span style={{ color: 'var(--danger)' }}>*</span>
                   </label>
@@ -848,11 +850,11 @@ const QueueTable = ({ rows, page, pageSize, setPage, sortField, sortDir, onSort,
                         </span>
                       )}
                       {onReview ? (
-                        <button className="btn-review" onClick={() => onReview(rec)}>{showStatus ? 'View' : 'Review &amp; Validate'}</button>
+                        <button className="btn-review" onClick={() => onReview(rec)}>{showStatus ? 'View' : 'Review & Validate'}</button>
                       ) : (
                         <button className="btn-review" style={{ background: 'var(--color-surface-alt)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} onClick={() => {}}>View</button>
                       )}
-                      {onReassign && rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && (
+                      {onReassign && rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && rec.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL' && (
                         <button className="btn-review" onClick={() => onReassign(rec)} style={{ background: 'var(--info)', color: '#fff', borderColor: 'var(--info)' }} title="Send a linked copy to another department">Reassign</button>
                       )}
                     </div>

@@ -97,13 +97,7 @@ public class DepartmentResponseService {
             throw new BusinessRuleException("Implementation activities are required");
         }
         if (response.getPersonCarriedOut() == null || response.getPersonCarriedOut().trim().isEmpty()) {
-            throw new BusinessRuleException("Person who carried out the finding is required");
-        }
-        if (response.getDescription() == null || response.getDescription().trim().isEmpty()) {
-            throw new BusinessRuleException("Description is required");
-        }
-        if (response.getComment() == null || response.getComment().trim().isEmpty()) {
-            throw new BusinessRuleException("Comment is required before submitting to Internal Audit");
+            throw new BusinessRuleException("Person / team who carried out the finding is required");
         }
 
         AuditRecommendation recommendation = response.getRecommendation();
@@ -160,23 +154,13 @@ public class DepartmentResponseService {
             if (impl != null) {
                 recommendation.setImplementationStatus(impl);
             }
-            if (impl != null && isImplementationIncomplete(impl)) {
-                // Not fully implemented yet — send the evidence back so the department can
-                // add more and resubmit (the resubmission is then re-validated from scratch).
-                response.setStatus(DepartmentResponse.ResponseStatus.RETURNED_TO_DEPARTMENT);
-                recommendation.setWorkflowStatus(AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR);
-                recommendation.setAuditorReturnComment(comment);
-                clearDirectorVerdict(response);
-                notificationService.notifyDepartmentOfReturn(recommendation, comment);
-            } else {
-                // Fully implemented / closed — stay in parallel validation: do NOT auto-forward.
-                // The director sees the auditor's verdict and makes the final call (director wins).
-                response.setStatus(DepartmentResponse.ResponseStatus.VALIDATED_BY_AUDITOR);
-                if (recommendation.getWorkflowStatus() != AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED) {
-                    recommendation.setWorkflowStatus(AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED);
-                }
-                notificationService.notifyDirectorOfAuditorValidation(recommendation);
+            // Every recorded auditor assessment goes to the director for final validation.
+            // Returning evidence to the department is a separate, explicit auditor action.
+            response.setStatus(DepartmentResponse.ResponseStatus.VALIDATED_BY_AUDITOR);
+            if (recommendation.getWorkflowStatus() != AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED) {
+                recommendation.setWorkflowStatus(AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED);
             }
+            notificationService.notifyDirectorOfAuditorValidation(recommendation);
         } else {
             // Auditor returns the evidence to the department — fresh validation required next time.
             response.setStatus(DepartmentResponse.ResponseStatus.RETURNED_TO_DEPARTMENT);

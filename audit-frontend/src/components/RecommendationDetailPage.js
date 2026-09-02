@@ -101,7 +101,9 @@ const RecommendationDetailPage = () => {
   }, [id, userRole]);
 
   const canEdit = isAuditor(userRole) && rec && rec.implementationStatus !== 'FULLY_IMPLEMENTED';
-  const canReassign = (isAuditor(userRole) || isManagementRole(userRole)) && rec && rec.workflowStatus === 'VALIDATED_BY_DIRECTOR';
+  const canReassign = (isAuditor(userRole) || isManagementRole(userRole)) && rec &&
+    rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' &&
+    rec.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL';
 
   return (
     <div className="director-review-container">
