@@ -62,12 +62,8 @@ public class EvidenceService {
                 user = userRepository.findByEmail(userEmail).orElse(null);
             }
 
-            // Departmental users must provide a detail description when attaching to an existing recommendation
+            // Departmental users may attach evidence without a description.
             if (user != null && PermissionUtil.isDepartmentalUser(user)) {
-                String desc = request != null ? request.getDescription() : null;
-                if (desc == null || desc.trim().isEmpty()) {
-                    throw new BusinessRuleException("Detail description for the evidence is required");
-                }
                 // Block evidence upload until the recommendation has been dispatched to the department
                 if (recommendation.getDispatchedAt() == null) {
                     throw new BusinessRuleException("Evidence can only be submitted after the recommendation has been dispatched to your department.");
