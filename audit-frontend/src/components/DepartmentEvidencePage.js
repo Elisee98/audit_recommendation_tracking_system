@@ -260,15 +260,7 @@ const DepartmentEvidencePage = () => {
       return;
     }
     if (!formData.personCarriedOut.trim()) {
-      setError('Person who carried out the finding is required');
-      return;
-    }
-    if (!formData.detailDescription.trim()) {
-      setError('Detail description is required');
-      return;
-    }
-    if (!formData.comment.trim()) {
-      setError('A comment for the auditor is required');
+      setError('Person / team who carried out the finding is required');
       return;
     }
     if (!file) {
@@ -282,11 +274,10 @@ const DepartmentEvidencePage = () => {
       await departmentResponseService.saveResponse(recId, {
         implementationActivities: formData.implementationActivities.trim(),
         personCarriedOut: formData.personCarriedOut.trim(),
-        description: formData.detailDescription.trim(),
-        comment: formData.comment.trim(),
+        comment: formData.comment.trim() || undefined,
       });
       if (file) {
-        await evidenceService.uploadEvidence(recId, file, formData.detailDescription.trim());
+        await evidenceService.uploadEvidence(recId, file);
       }
       await departmentResponseService.submitToAuditor(recId);
       const rec = recs.find((r) => String(r.id) === String(recId));
@@ -640,7 +631,7 @@ const DepartmentEvidencePage = () => {
 
                   <div className="dep-evidence-field">
                     <label htmlFor="personCarriedOut">
-                      Person who carried out the finding <span className="dep-evidence-req">*</span>
+                      Person / team who carried out the finding <span className="dep-evidence-req">*</span>
                     </label>
                     <input
                       id="personCarriedOut"
@@ -653,7 +644,7 @@ const DepartmentEvidencePage = () => {
                     />
                   </div>
 
-                  <div className="dep-evidence-field">
+                  {false && <div className="dep-evidence-field">
                     <label htmlFor="detailDescription">
                       Detail description <span className="dep-evidence-req">*</span>
                     </label>
@@ -666,19 +657,16 @@ const DepartmentEvidencePage = () => {
                       required
                       placeholder="Describe the evidence and how it supports your department’s work"
                     />
-                  </div>
+                  </div>}
 
                   <div className="dep-evidence-field">
-                    <label htmlFor="comment">
-                      Comment <span className="dep-evidence-req">*</span>
-                    </label>
+                    <label htmlFor="comment">Comment (optional)</label>
                     <textarea
                       id="comment"
                       name="comment"
                       rows={3}
                       value={formData.comment}
                       onChange={handleChange}
-                      required
                       placeholder="Notes for the auditor who will validate this response"
                     />
                   </div>
