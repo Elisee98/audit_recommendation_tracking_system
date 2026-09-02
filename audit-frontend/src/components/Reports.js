@@ -1062,7 +1062,7 @@ const Reports = () => {
                               {/* Reassign — auditors & directors, only on finally validated recommendations */}
                               {(isAuditor(userRole) || isManagementRole(userRole)) &&
                                 rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' &&
-                                ['FULLY_IMPLEMENTED', 'NOT_APPLICABLE', 'BEYOND_RRA_MANAGEMENT_CONTROL'].includes(rec.validationStatus) && (
+                                ['FULLY_IMPLEMENTED', 'NOT_APPLICABLE'].includes(rec.validationStatus) && (
                                 <button
                                   className="btn-reassign-rec"
                                   onClick={() => setReassignRec(rec)}

@@ -1222,7 +1222,7 @@ const DirectorReview = () => {
                               <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ background: 'var(--brand-400)', color: '#fff', borderColor: 'var(--brand-400)' }}>Validate</button>
                             ) : rec.workflowStatus === 'PROPOSED_TO_DIRECTOR' ? (
                               <button className="btn-review" onClick={() => handleReviewClick(rec)}>Validate</button>
-                            ) : rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' ? (
+                            ) : rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && rec.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL' ? (
                               <button className="btn-review" onClick={() => openReassignDialog(rec)} style={{ background: 'var(--info)', color: '#fff', borderColor: 'var(--info)' }} title="Send a linked copy to another department">Reassign</button>
                             ) : (
                               <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ opacity: 0.75 }}>View</button>
