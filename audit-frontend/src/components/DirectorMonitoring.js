@@ -305,7 +305,7 @@ const DirectorMonitoring = () => {
                               Validate
                             </button>
                           )}
-                          {r.workflowStatus === 'VALIDATED_BY_DIRECTOR' && r.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL' && (
+                          {r.workflowStatus === 'VALIDATED_BY_DIRECTOR' && (
                             <button className="am-btn" style={{ background: 'var(--info)', color: '#fff' }} onClick={() => navigate('/director-review')}>
                               Reassign
                             </button>
