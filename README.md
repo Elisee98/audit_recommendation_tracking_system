@@ -60,27 +60,6 @@ ARTS digitises the audit recommendation lifecycle at Rwanda Revenue Authority (R
 
 ## Project Structure
 
-```
-audit-tracking-system/
-├── audit-backend/
-│   └── audit/
-│       ├── src/main/java/rra/gov/rw/audit/
-│       │   ├── config/        # Security, CORS, data seeders
-│       │   ├── controller/    # REST endpoints
-│       │   ├── dto/           # Request / Response objects
-│       │   ├── model/         # JPA entities
-│       │   ├── repository/    # Spring Data interfaces
-│       │   ├── service/       # Business logic
-│       │   └── util/
-│       └── src/main/resources/
-│           └── application.properties
-└── audit-frontend/
-    └── src/
-        ├── components/        # All pages and UI components
-        ├── services/api.js    # Centralised API layer
-        ├── styles/            # CSS variables and status tokens
-        └── utils/roleUtils.js # Role permission helpers
-```
 
 ---
 
@@ -226,16 +205,18 @@ From the **Reports** page, authenticated users can export the current filtered v
 - **PDF** — branded with Rwanda Revenue Authority header, ARTS sub-title, generation date, and a full data table
 - **Excel** — same data in `.xlsx` format with styled header rows
 
-Both formats are generated server-side by `ReportExportService.java`.
+ Both formats are generated server-side by `ReportExportService.java`.
 
----
+ ---
 
-## Screenshots
+ ## Screenshots
 
-> Add screenshots of the login page, homepage, dashboard, and reports page here.
+ > Add screenshots of the login page, homepage, dashboard, and reports page here.
 
----
+ ---
 
-## License
+ ## License
 
-This project was built as a final-year academic project at AUCA (Adventist University of Central Africa) for Rwanda Revenue Authority's Internal Audit Unit.
+
+
+
