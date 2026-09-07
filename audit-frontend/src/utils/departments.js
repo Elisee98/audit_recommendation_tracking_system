@@ -36,12 +36,19 @@ export const INTERNAL_AUDIT_ROLES = [
   'DEPARTMENTAL_STAFF',
 ];
 
+// Departmental leadership roles (Access Matrix) for operating departments/divisions/units.
+export const DEPARTMENTAL_LEADERSHIP_ROLES = [
+  'DIRECTOR',
+  'ASSISTANT_COMMISSIONER',
+  'COMMISSIONER',
+];
+
 /** Roles that an administrator may assign for the selected department. */
 export const rolesForDepartment = (department) => {
   if (!department) return [];
   if (department === INTERNAL_AUDIT_DEPARTMENT) return INTERNAL_AUDIT_ROLES;
   if (department === COMMISSIONER_GENERAL_DEPARTMENT) return ['COMMISSIONER_GENERAL'];
-  return ['DEPARTMENTAL_STAFF'];
+  return [...DEPARTMENTAL_LEADERSHIP_ROLES, 'DEPARTMENTAL_STAFF'];
 };
 
 /** Automatically select a role when the department has exactly one valid role. */

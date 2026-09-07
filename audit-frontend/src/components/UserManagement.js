@@ -26,6 +26,9 @@ const ROLES = [
   'DIRECTOR_IA',
   'TEAM_LEADER_QMS',
   'DEPARTMENTAL_STAFF',
+  'DIRECTOR',
+  'ASSISTANT_COMMISSIONER',
+  'COMMISSIONER',
   'COMMISSIONER_GENERAL',
   'ADMIN',
 ];
@@ -36,6 +39,9 @@ const ROLE_META = {
   DIRECTOR_IA:         { label: 'Director IA',           color: '#7c3aed', bg: '#ede9fe' },
   TEAM_LEADER_QMS:     { label: 'Team Leader QMS',       color: '#b45309', bg: '#fef3c7' },
   DEPARTMENTAL_STAFF:  { label: 'Dept. Staff',           color: '#374151', bg: '#f3f4f6' },
+  DIRECTOR:            { label: 'Director',              color: '#0369a1', bg: '#e0f2fe' },
+  ASSISTANT_COMMISSIONER: { label: 'Assistant Commissioner', color: '#4338ca', bg: '#e0e7ff' },
+  COMMISSIONER:        { label: 'Commissioner',          color: '#be185d', bg: '#fce7f3' },
   COMMISSIONER_GENERAL:{ label: 'Commissioner General',  color: '#be185d', bg: '#fce7f3' },
   ADMIN:               { label: 'Administrator',         color: '#0a2e5c', bg: '#e0e7ff' },
 };
