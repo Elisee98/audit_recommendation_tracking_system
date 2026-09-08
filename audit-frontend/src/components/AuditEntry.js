@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { auditRecommendationService, evidenceService } from '../services/api';
 import { canCreateRecommendation, getUserRole, ROLES } from '../utils/roleUtils';
+import { ALL_DEPARTMENTS, getSubUnitsForDepartment } from '../utils/departments';
 import Toast, { useToast } from './Toast';
 import Navbar from './Navbar';
 import SupportingFilesUpload, { uploadSupportingFiles } from './SupportingFilesUpload';
@@ -40,6 +41,7 @@ const AuditEntry = () => {
     initialDeadline: '',
     actualImplementationDate: '',
     responsibleDepartment: '',
+    responsibleSubUnit: '',
     responsibleStaff: '',
     implementationStatus: 'Pending',
     implementationStatusJustification: '',
@@ -67,29 +69,7 @@ const AuditEntry = () => {
     supportingFiles: [],
   }]);
 
-  const departments = [
-    'Domestic Taxes Department (DTD)',
-    'Customs Services Department (CSD)',
-    'Finance Department (FIND)',
-    'Information Technology & Digital Transformation Department (ITDTD)',
-    'Legal Services and Board Affairs Department (LSBAD)',
-    'Strategy and Risk Analysis Department (SRAD)',
-    'Administration and Logistics Division (ALD)',
-    'Human Resource (HR)',
-    'Strategic Intelligence and Investigation Division (SIID)',
-    'Taxpayer Service and Communication Division (TPS)',
-    'Taxpayer Audit Division (TAD)',
-    'Provincial and Decentralized Revenue Division (PDRD)',
-    'Debt Management Division (DMD)',
-    'Registration, filing and Payment Division (RFPD)',
-    'Tax Control and Operational Support Division (TCOSD)',
-    'Customs Operations Divisions (COD)',
-    'Customs Operations Support Division (COSD)',
-    'Single Project Implementation Unit (SPIU)',
-    'Compliance Risk Analysis and Data Analytics Division (CRADAD)',
-    'Planning, Research and Statistics Division (PRSD)',
-    'Revenue Accounting Division (RAD)',
-  ];
+  const departments = ALL_DEPARTMENTS;
 
   const [activities, setActivities] = useState([{ id: Date.now(), activity: '' }]);
   const [auditTeams, setAuditTeams] = useState([{ id: Date.now(), value: '' }]);
@@ -254,6 +234,7 @@ const AuditEntry = () => {
           initialDeadline: rec.initialDeadline || '',
           actualImplementationDate: rec.actualImplementationDate || '',
           responsibleDepartment: rec.responsibleDepartment || '',
+          responsibleSubUnit: rec.responsibleSubUnit || '',
           responsibleStaff: rec.responsibleStaff || '',
           implementationStatus: rec.implementationStatus || 'Pending',
           implementationStatusJustification: '',
@@ -362,6 +343,7 @@ const AuditEntry = () => {
     setFormData((prev) => ({
       ...prev,
       [name]: value,
+      ...(name === 'responsibleDepartment' ? { responsibleSubUnit: '' } : {}),
     }));
     // Inline past-date check for deadline field
     if (name === 'deadline') {
@@ -571,6 +553,7 @@ const AuditEntry = () => {
         deadline: overallDeadline,
         initialDeadline: overallDeadline,
         responsibleDepartment: baseFormData.responsibleDepartment,
+        responsibleSubUnit: baseFormData.responsibleSubUnit || null,
         responsibleStaff: [
           ...findings.map((f) => (f.responsibleStaff || '').trim()).filter(Boolean),
           ...responsibleStaffList.filter((s) => s.value.trim() !== '').map((s) => s.value.trim()),
@@ -1105,6 +1088,27 @@ const AuditEntry = () => {
                   <span className="error-message">{errors.responsibleDepartment}</span>
                 )}
               </div>
+
+              {formData.responsibleDepartment && getSubUnitsForDepartment(formData.responsibleDepartment).length > 0 && (
+                <div className="form-group">
+                  <label htmlFor="responsibleSubUnit">
+                    Responsible Sub-Unit
+                  </label>
+                  <select
+                    id="responsibleSubUnit"
+                    name="responsibleSubUnit"
+                    value={formData.responsibleSubUnit}
+                    onChange={handleChange}
+                  >
+                    <option value="">Select Sub-Unit</option>
+                    {getSubUnitsForDepartment(formData.responsibleDepartment).map((sub) => (
+                      <option key={sub} value={sub}>
+                        {sub}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="form-group">
                 <label htmlFor="implementationStatus">Implementation Status</label>
