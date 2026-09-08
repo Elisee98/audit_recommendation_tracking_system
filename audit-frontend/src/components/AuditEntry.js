@@ -2,6 +2,13 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { auditRecommendationService, evidenceService } from '../services/api';
 import { canCreateRecommendation, getUserRole, ROLES } from '../utils/roleUtils';
+import {
+  RECOMMENDATION_DEPARTMENTS,
+  hasDivisions,
+  getDepartmentDivisions,
+  getDepartmentUnits,
+  getDivisionUnits,
+} from '../utils/departments';
 import Toast, { useToast } from './Toast';
 import Navbar from './Navbar';
 import SupportingFilesUpload, { uploadSupportingFiles } from './SupportingFilesUpload';
@@ -40,6 +47,8 @@ const AuditEntry = () => {
     initialDeadline: '',
     actualImplementationDate: '',
     responsibleDepartment: '',
+    responsibleDivision: '',
+    responsibleUnit: '',
     responsibleStaff: '',
     implementationStatus: 'Pending',
     implementationStatusJustification: '',
@@ -67,29 +76,7 @@ const AuditEntry = () => {
     supportingFiles: [],
   }]);
 
-  const departments = [
-    'Domestic Taxes Department (DTD)',
-    'Customs Services Department (CSD)',
-    'Finance Department (FIND)',
-    'Information Technology & Digital Transformation Department (ITDTD)',
-    'Legal Services and Board Affairs Department (LSBAD)',
-    'Strategy and Risk Analysis Department (SRAD)',
-    'Administration and Logistics Division (ALD)',
-    'Human Resource (HR)',
-    'Strategic Intelligence and Investigation Division (SIID)',
-    'Taxpayer Service and Communication Division (TPS)',
-    'Taxpayer Audit Division (TAD)',
-    'Provincial and Decentralized Revenue Division (PDRD)',
-    'Debt Management Division (DMD)',
-    'Registration, filing and Payment Division (RFPD)',
-    'Tax Control and Operational Support Division (TCOSD)',
-    'Customs Operations Divisions (COD)',
-    'Customs Operations Support Division (COSD)',
-    'Single Project Implementation Unit (SPIU)',
-    'Compliance Risk Analysis and Data Analytics Division (CRADAD)',
-    'Planning, Research and Statistics Division (PRSD)',
-    'Revenue Accounting Division (RAD)',
-  ];
+  const departments = RECOMMENDATION_DEPARTMENTS;
 
   const [activities, setActivities] = useState([{ id: Date.now(), activity: '' }]);
   const [auditTeams, setAuditTeams] = useState([{ id: Date.now(), value: '' }]);
@@ -254,6 +241,8 @@ const AuditEntry = () => {
           initialDeadline: rec.initialDeadline || '',
           actualImplementationDate: rec.actualImplementationDate || '',
           responsibleDepartment: rec.responsibleDepartment || '',
+          responsibleDivision: rec.responsibleDivision || '',
+          responsibleUnit: rec.responsibleUnit || '',
           responsibleStaff: rec.responsibleStaff || '',
           implementationStatus: rec.implementationStatus || 'Pending',
           implementationStatusJustification: '',
@@ -374,6 +363,35 @@ const AuditEntry = () => {
     }
   };
 
+  // Department change: reset downstream division/unit selections.
+  const handleDepartmentChange = (e) => {
+    const value = e.target.value;
+    setFormData((prev) => ({
+      ...prev,
+      responsibleDepartment: value,
+      responsibleDivision: '',
+      responsibleUnit: '',
+    }));
+    setErrors((prev) => ({ ...prev, responsibleDepartment: '', responsibleDivision: '', responsibleUnit: '' }));
+  };
+
+  // Division change: reset the unit selection that belongs to it.
+  const handleDivisionChange = (e) => {
+    const value = e.target.value;
+    setFormData((prev) => ({
+      ...prev,
+      responsibleDivision: value,
+      responsibleUnit: '',
+    }));
+    setErrors((prev) => ({ ...prev, responsibleDivision: '', responsibleUnit: '' }));
+  };
+
+  const handleUnitChange = (e) => {
+    const value = e.target.value;
+    setFormData((prev) => ({ ...prev, responsibleUnit: value }));
+    setErrors((prev) => ({ ...prev, responsibleUnit: '' }));
+  };
+
   const handleAuditTypeChange = (e) => {
     const v = e.target.value;
     setAuditTypeSelect(v);
@@ -453,6 +471,12 @@ const AuditEntry = () => {
     if (!formData.reportTitle?.trim()) newErrors.reportTitle = 'Required';
     if (!formData.recommendationType?.trim()) newErrors.recommendationType = 'Required';
     if (!formData.responsibleDepartment?.trim()) newErrors.responsibleDepartment = 'Required';
+    else if (hasDivisions(formData.responsibleDepartment)) {
+      if (!formData.responsibleDivision?.trim()) newErrors.responsibleDivision = 'Required';
+      else if (!formData.responsibleUnit?.trim()) newErrors.responsibleUnit = 'Required';
+    } else if (!formData.responsibleUnit?.trim()) {
+      newErrors.responsibleUnit = 'Required';
+    }
 
     // An implementation deadline is required — either the overall one or at least one per finding.
     const hasAnyDeadline = Boolean(formData.deadline) || findings.some((f) => f.deadline);
@@ -571,6 +595,8 @@ const AuditEntry = () => {
         deadline: overallDeadline,
         initialDeadline: overallDeadline,
         responsibleDepartment: baseFormData.responsibleDepartment,
+        responsibleDivision: baseFormData.responsibleDivision,
+        responsibleUnit: baseFormData.responsibleUnit,
         responsibleStaff: [
           ...findings.map((f) => (f.responsibleStaff || '').trim()).filter(Boolean),
           ...responsibleStaffList.filter((s) => s.value.trim() !== '').map((s) => s.value.trim()),
@@ -1091,7 +1117,7 @@ const AuditEntry = () => {
                   id="responsibleDepartment"
                   name="responsibleDepartment"
                   value={formData.responsibleDepartment}
-                  onChange={handleChange}
+                  onChange={handleDepartmentChange}
                   className={errors.responsibleDepartment ? 'error' : ''}
                 >
                   <option value="">Select Department</option>
@@ -1103,6 +1129,64 @@ const AuditEntry = () => {
                 </select>
                 {errors.responsibleDepartment && (
                   <span className="error-message">{errors.responsibleDepartment}</span>
+                )}
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="responsibleDivision">
+                  Responsible Division {hasDivisions(formData.responsibleDepartment) && <span className="required">*</span>}
+                </label>
+                <select
+                  id="responsibleDivision"
+                  name="responsibleDivision"
+                  value={formData.responsibleDivision}
+                  onChange={handleDivisionChange}
+                  disabled={!formData.responsibleDepartment || !hasDivisions(formData.responsibleDepartment)}
+                  className={errors.responsibleDivision ? 'error' : ''}
+                >
+                  <option value="">
+                    {hasDivisions(formData.responsibleDepartment)
+                      ? 'Select Division'
+                      : 'No division level for this department'}
+                  </option>
+                  {getDepartmentDivisions(formData.responsibleDepartment).map((div) => (
+                    <option key={div.name} value={div.name}>
+                      {div.name}
+                    </option>
+                  ))}
+                </select>
+                {errors.responsibleDivision && (
+                  <span className="error-message">{errors.responsibleDivision}</span>
+                )}
+              </div>
+
+              <div className="form-group">
+                <label htmlFor="responsibleUnit">
+                  Responsible Unit <span className="required">*</span>
+                </label>
+                <select
+                  id="responsibleUnit"
+                  name="responsibleUnit"
+                  value={formData.responsibleUnit}
+                  onChange={handleUnitChange}
+                  disabled={!formData.responsibleDepartment}
+                  className={errors.responsibleUnit ? 'error' : ''}
+                >
+                  <option value="">Select Unit</option>
+                  {hasDivisions(formData.responsibleDepartment)
+                    ? getDivisionUnits(formData.responsibleDepartment, formData.responsibleDivision).map((unit) => (
+                        <option key={unit} value={unit}>
+                          {unit}
+                        </option>
+                      ))
+                    : getDepartmentUnits(formData.responsibleDepartment).map((unit) => (
+                        <option key={unit} value={unit}>
+                          {unit}
+                        </option>
+                      ))}
+                </select>
+                {errors.responsibleUnit && (
+                  <span className="error-message">{errors.responsibleUnit}</span>
                 )}
               </div>
 
