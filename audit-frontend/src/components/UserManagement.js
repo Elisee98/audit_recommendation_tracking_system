@@ -17,6 +17,7 @@ import {
   ALL_DEPARTMENTS,
   defaultRoleForDepartment,
   rolesForDepartment,
+  getSubUnitsForDepartment,
 } from '../utils/departments';
 import './UserManagement.css';
 
@@ -180,6 +181,7 @@ function EditModal({ user, onSave, onCancel }) {
     const validRoles = rolesForDepartment(user.department);
     return {
       ...user,
+      subUnit: user.subUnit || '',
       role: validRoles.includes(user.role)
         ? user.role
         : defaultRoleForDepartment(user.department),
@@ -190,11 +192,12 @@ function EditModal({ user, onSave, onCancel }) {
 
   const isBootstrapAdmin = form.role === 'ADMIN';
   const availableRoles = isBootstrapAdmin ? ['ADMIN'] : rolesForDepartment(form.department);
+  const subUnits = getSubUnitsForDepartment(form.department);
   const set = (k, v) => setForm(f => {
     if (k !== 'department') return { ...f, [k]: v };
     const validRoles = rolesForDepartment(v);
     const role = validRoles.includes(f.role) ? f.role : defaultRoleForDepartment(v);
-    return { ...f, department: v, role };
+    return { ...f, department: v, subUnit: '', role };
   });
 
   const handleSave = async () => {
@@ -240,6 +243,15 @@ function EditModal({ user, onSave, onCancel }) {
               {ALL_DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
             </select>
           </div>
+          {!isBootstrapAdmin && form.department && subUnits.length > 0 && (
+            <div className="um-field">
+              <label>Sub-Unit</label>
+              <select value={form.subUnit || ''} onChange={e => set('subUnit', e.target.value)}>
+                <option value="">— Select Sub-Unit —</option>
+                {subUnits.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+          )}
           <div className="um-field">
             <label>Role</label>
             <select value={form.role || ''} onChange={e => set('role', e.target.value)} disabled={isBootstrapAdmin || !form.department}>
@@ -301,7 +313,7 @@ function CreateUserModal({ onSave, onCancel }) {
   const USER_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
   const PW_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
   const [form, setForm] = useState({
-    userId: '', email: '', phone: '', password: '', department: '', role: ''
+    userId: '', email: '', phone: '', password: '', department: '', subUnit: '', role: ''
   });
   const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
@@ -309,9 +321,10 @@ function CreateUserModal({ onSave, onCancel }) {
   const [userIdError, setUserIdError] = useState('');
 
   const availableRoles = rolesForDepartment(form.department);
+  const subUnits = getSubUnitsForDepartment(form.department);
   const set = (k, v) => {
     setForm(f => k === 'department'
-      ? { ...f, department: v, role: defaultRoleForDepartment(v) }
+      ? { ...f, department: v, subUnit: '', role: defaultRoleForDepartment(v) }
       : { ...f, [k]: v });
     if (k === 'userId') {
       if (v && !USER_ID_PATTERN.test(v)) {
@@ -401,6 +414,15 @@ function CreateUserModal({ onSave, onCancel }) {
               {ALL_DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
             </select>
           </div>
+          {form.department && subUnits.length > 0 && (
+            <div className="um-field">
+              <label>Sub-Unit</label>
+              <select value={form.subUnit} onChange={e => set('subUnit', e.target.value)}>
+                <option value="">— Select Sub-Unit —</option>
+                {subUnits.map(s => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </div>
+          )}
           <div className="um-field">
             <label>Role *</label>
             <select value={form.role} onChange={e => set('role', e.target.value)} disabled={!form.department}>
@@ -590,6 +612,7 @@ const UserManagement = () => {
       email:      form.email,
       phone:      form.phone,
       department: form.department,
+      subUnit:    form.subUnit || null,
       role:       form.role,
     });
     setEditUser(null);
@@ -658,7 +681,7 @@ const UserManagement = () => {
   };
 
   const handleCreateUser = async (form) => {
-    await userManagementService.createUser(form);
+    await userManagementService.createUser({ ...form, subUnit: form.subUnit || null });
     setShowCreateModal(false);
     showToast({ type: 'success', message: 'User created successfully' });
     loadUsers();

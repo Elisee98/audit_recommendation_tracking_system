@@ -5,6 +5,7 @@ import EvidenceUpload from './EvidenceUpload';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
 import { isManagementRole, getDirectorTitle, getUserRole, trackForRole } from '../utils/roleUtils';
+import { ALL_DEPARTMENTS, getSubUnitsForDepartment } from '../utils/departments';
 import Navbar from './Navbar';
 import './DirectorReview.css';
 
@@ -45,6 +46,7 @@ const DirectorReview = () => {
   const [showReturnForm, setShowReturnForm] = useState(false);
   const [showReassignForm, setShowReassignForm] = useState(false);
   const [reassignDepartment, setReassignDepartment] = useState('');
+  const [reassignSubUnit, setReassignSubUnit] = useState('');
   const [reassignReason, setReassignReason] = useState('');
   const [reassignRec, setReassignRec] = useState(null);
   const [sortField, setSortField] = useState('uploadedAt');
@@ -117,6 +119,7 @@ const DirectorReview = () => {
     setShowReturnForm(false);
     setShowReassignForm(false);
     setReassignDepartment('');
+    setReassignSubUnit('');
     setReassignReason('');
     setDepartmentResponse(null);
     const ws = rec.workflowStatus;
@@ -258,12 +261,13 @@ const DirectorReview = () => {
     }
     try {
       setSubmitting(true);
-      await auditRecommendationService.reassignRecommendation(target.id, reassignDepartment, reassignReason);
+      await auditRecommendationService.reassignRecommendation(target.id, reassignDepartment, reassignReason, reassignSubUnit || null);
       showToast({ type: 'success', message: 'Reassigned', subMessage: `${target.recommendationNumber} was cloned to ${reassignDepartment}. The new department can now respond.` });
       setSelectedRec(null);
       setReassignRec(null);
       setShowReassignForm(false);
       setReassignDepartment('');
+      setReassignSubUnit('');
       setReassignReason('');
       fetchRecommendations();
     } catch (err) {
@@ -276,6 +280,7 @@ const DirectorReview = () => {
   const openReassignDialog = (rec) => {
     setReassignRec(rec);
     setReassignDepartment('');
+    setReassignSubUnit('');
     setReassignReason('');
   };
 
@@ -283,36 +288,11 @@ const DirectorReview = () => {
     if (submitting) return;
     setReassignRec(null);
     setReassignDepartment('');
+    setReassignSubUnit('');
     setReassignReason('');
   };
 
   const departments = [...new Set(recommendations.map((r) => r.responsibleDepartment).filter(Boolean))].sort();
-
-  const ALL_DEPARTMENTS = [
-    'Commissioner General Office (CG Office)',
-    'Domestic Taxes Department (DTD)',
-    'Customs Services Department (CSD)',
-    'Finance Department (FIND)',
-    'Information Technology & Digital Transformation Department (ITDTD)',
-    'Legal Services and Board Affairs Department (LSBAD)',
-    'Strategy and Risk Analysis Department (SRAD)',
-    'Internal audit and Integrity Department (IAID)',
-    'Administration and Logistics Division (ALD)',
-    'Human Resource (HR)',
-    'Strategic Intelligence and Investigation Division (SIID)',
-    'Taxpayer Service and Communication Division (TPS)',
-    'Taxpayer Audit Division (TAD)',
-    'Provincial and Decentralized Revenue Division (PDRD)',
-    'Debt Management Division (DMD)',
-    'Registration, filing and Payment Division (RFPD)',
-    'Tax Control and Operational Support Division (TCOSD)',
-    'Customs Operations Divisions (COD)',
-    'Customs Operations Support Division (COSD)',
-    'Single Project Implementation Unit (SPIU)',
-    'Compliance Risk Analysis and Data Analytics Division (CRADAD)',
-    'Planning, Research and Statistics Division (PRSD)',
-    'Revenue Accounting Division (RAD)',
-  ];
 
   const reassignDepartments = [...new Set([...ALL_DEPARTMENTS, ...departments])].sort();
 
@@ -899,7 +879,7 @@ const DirectorReview = () => {
                       </label>
                       <select
                         value={reassignDepartment}
-                        onChange={(e) => setReassignDepartment(e.target.value)}
+                        onChange={(e) => { setReassignDepartment(e.target.value); setReassignSubUnit(''); }}
                         style={{
                           width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px',
                           border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
@@ -913,6 +893,28 @@ const DirectorReview = () => {
                             <option key={d} value={d}>{d}</option>
                           ))}
                       </select>
+
+                      {reassignDepartment && getSubUnitsForDepartment(reassignDepartment).length > 0 && (
+                        <>
+                          <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', marginTop: '1rem', color: 'var(--color-text)' }}>
+                            Target Sub-Unit
+                          </label>
+                          <select
+                            value={reassignSubUnit}
+                            onChange={(e) => setReassignSubUnit(e.target.value)}
+                            style={{
+                              width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px',
+                              border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
+                              color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box',
+                            }}
+                          >
+                            <option value="">— Select sub-unit —</option>
+                            {getSubUnitsForDepartment(reassignDepartment).map((s) => (
+                              <option key={s} value={s}>{s}</option>
+                            ))}
+                          </select>
+                        </>
+                      )}
 
                       <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', marginTop: '1rem', color: 'var(--color-text)' }}>
                         Reason (optional)

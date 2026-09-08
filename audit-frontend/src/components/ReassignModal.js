@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { auditRecommendationService } from '../services/api';
-import { ALL_DEPARTMENTS } from '../utils/departments';
+import { ALL_DEPARTMENTS, getSubUnitsForDepartment } from '../utils/departments';
 
 /**
  * Shared "Reassign to Another Department" modal.
@@ -14,6 +14,7 @@ import { ALL_DEPARTMENTS } from '../utils/departments';
  */
 const ReassignModal = ({ rec, departments = ALL_DEPARTMENTS, showToast, onClose, onReassigned }) => {
   const [targetDepartment, setTargetDepartment] = useState('');
+  const [targetSubUnit, setTargetSubUnit] = useState('');
   const [reason, setReason] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -22,11 +23,18 @@ const ReassignModal = ({ rec, departments = ALL_DEPARTMENTS, showToast, onClose,
   const close = () => {
     if (submitting) return;
     setTargetDepartment('');
+    setTargetSubUnit('');
     setReason('');
     onClose?.();
   };
 
   const options = [...new Set(departments.map((d) => (typeof d === 'object' && d.name) ? d.name : d).filter(Boolean))].sort();
+  const subUnits = getSubUnitsForDepartment(targetDepartment);
+
+  const handleDepartmentChange = (value) => {
+    setTargetDepartment(value);
+    setTargetSubUnit('');
+  };
 
   const handleSubmit = async () => {
     if (!targetDepartment) {
@@ -39,10 +47,11 @@ const ReassignModal = ({ rec, departments = ALL_DEPARTMENTS, showToast, onClose,
     }
     setSubmitting(true);
     try {
-      const updated = await auditRecommendationService.reassignRecommendation(rec.id, targetDepartment, reason);
+      const updated = await auditRecommendationService.reassignRecommendation(rec.id, targetDepartment, reason, targetSubUnit || null);
       showToast?.({ type: 'success', message: 'Reassigned', subMessage: `${rec.recommendationNumber} was cloned to ${targetDepartment}. The new department can now respond.` });
       onReassigned?.(updated);
       setTargetDepartment('');
+      setTargetSubUnit('');
       setReason('');
       onClose?.();
     } catch (e) {
@@ -84,7 +93,7 @@ const ReassignModal = ({ rec, departments = ALL_DEPARTMENTS, showToast, onClose,
         </label>
         <select
           value={targetDepartment}
-          onChange={(e) => setTargetDepartment(e.target.value)}
+          onChange={(e) => handleDepartmentChange(e.target.value)}
           style={{
             width: '100%', padding: '0.65rem 0.85rem', borderRadius: '8px',
             border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
@@ -98,6 +107,28 @@ const ReassignModal = ({ rec, departments = ALL_DEPARTMENTS, showToast, onClose,
               <option key={d} value={d}>{d}</option>
             ))}
         </select>
+
+        {targetDepartment && subUnits.length > 0 && (
+          <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+            Target sub-unit
+          </label>
+        )}
+        {targetDepartment && subUnits.length > 0 && (
+          <select
+            value={targetSubUnit}
+            onChange={(e) => setTargetSubUnit(e.target.value)}
+            style={{
+              width: '100%', padding: '0.65rem 0.85rem', borderRadius: '8px',
+              border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
+              color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box', marginBottom: '1.25rem',
+            }}
+          >
+            <option value="">— Choose a sub-unit —</option>
+            {subUnits.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+        )}
 
         <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
           Reason (optional)
