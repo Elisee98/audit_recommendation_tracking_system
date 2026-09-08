@@ -200,9 +200,9 @@ export const auditRecommendationService = {
   dispatchToDepartment: (id) =>
     apiRequest(`/audit-recommendations/${id}/dispatch`, { method: 'POST', sendJson: false, fallbackMsg: 'Failed to dispatch recommendation' }),
 
-  reassignRecommendation: (id, targetDepartment, reason = '') =>
+  reassignRecommendation: (id, targetDepartment, reason = '', subUnit = null) =>
     apiRequest(`/audit-recommendations/${id}/reassign`, {
-      method: 'POST', body: { targetDepartment, reason }, fallbackMsg: 'Failed to reassign recommendation',
+      method: 'POST', body: { targetDepartment, reason, subUnit }, fallbackMsg: 'Failed to reassign recommendation',
     }),
 
   getChangeLogs: (id) =>
