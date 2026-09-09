@@ -135,6 +135,119 @@ export const ChevronIcon = ({ size = 14, color = 'currentColor' }) => (
   </svg>
 );
 
+export const ChevronDownIcon = ({ size = 16, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <polyline points="6 9 12 15 18 9" />
+  </svg>
+);
+
+export const ChevronRightIcon = ({ size = 16, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <polyline points="9 6 15 12 9 18" />
+  </svg>
+);
+
+export const ArrowLeftIcon = ({ size = 16, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <line x1="19" y1="12" x2="5" y2="12" />
+    <polyline points="12 19 5 12 12 5" />
+  </svg>
+);
+
+export const SearchIcon = ({ size = 16, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <circle cx="11" cy="11" r="8" />
+    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+  </svg>
+);
+
+export const RefreshIcon = ({ size = 16, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <polyline points="23 4 23 10 17 10" />
+    <polyline points="1 20 1 14 7 14" />
+    <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+  </svg>
+);
+
+export const UserCheckIcon = ({ size = 22, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+    <circle cx="8.5" cy="7" r="4" />
+    <polyline points="17 11 19 13 23 9" />
+  </svg>
+);
+
+export const ClipboardCheckIcon = ({ size = 22, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+    <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+    <polyline points="9 14 11 16 15 12" />
+  </svg>
+);
+
+export const BriefcaseIcon = ({ size = 22, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
+    <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+  </svg>
+);
+
+export const Users2Icon = ({ size = 22, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+    <circle cx="9" cy="7" r="4" />
+    <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+  </svg>
+);
+
+export const UserCogIcon = ({ size = 22, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <circle cx="18" cy="15" r="3" />
+    <circle cx="9" cy="7" r="4" />
+    <path d="M10 15H6a4 4 0 0 0-4 4v2" />
+    <path d="M21.7 13.4l-1.4-1.4 1.4-1.4 1.4 1.4z" />
+    <path d="M14.3 16.6l1.4 1.4-1.4 1.4-1.4-1.4z" />
+  </svg>
+);
+
+export const BadgeCheckIcon = ({ size = 22, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+    <polyline points="22 4 12 14.01 9 11.01" />
+  </svg>
+);
+
+export const AwardIcon = ({ size = 22, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <circle cx="12" cy="8" r="7" />
+    <polyline points="8.21 13.89 7 23 12 20 17 23 15.79 13.88" />
+  </svg>
+);
+
+export const CrownIcon = ({ size = 22, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <path d="M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7z" />
+    <path d="M2 20h20" />
+  </svg>
+);
+
+export const UserPlusIcon = ({ size = 16, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+    <circle cx="8.5" cy="7" r="4" />
+    <line x1="20" y1="8" x2="20" y2="14" />
+    <line x1="23" y1="11" x2="17" y2="11" />
+  </svg>
+);
+
+export const XIcon = ({ size = 16, color = 'currentColor' }) => (
+  <svg {...svgProps(size, color)}>
+    <line x1="18" y1="6" x2="6" y2="18" />
+    <line x1="6" y1="6" x2="18" y2="18" />
+  </svg>
+);
+
 /**
  * Lookup icon by name. Used by components that store icon type as a string.
  */
