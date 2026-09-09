@@ -45,6 +45,9 @@ export const isAuditor = (role) =>
 /** Department focal person or staff — may submit recommendation evidence. */
 export const canSubmitDepartmentEvidence = (role) => role === ROLES.DEPARTMENTAL_STAFF;
 
+/** Only the department DIRECTOR may assign an IA-dispatched recommendation to auditees. */
+export const canAssignAuditees = (role) => role === ROLES.DIRECTOR;
+
 /** Auditee = the audited department user. Only sees recommendations after dispatch. */
 export const isAuditee = (role) => role === ROLES.DEPARTMENTAL_STAFF;
 
@@ -131,6 +134,7 @@ export const recommendationTypeOptions = (role) => {
 
 const DISPATCHED_WORKFLOW_STATUSES = new Set([
   'ASSIGNED_TO_FOCAL_PERSON',
+  'ASSIGNED_TO_DEPARTMENT_DIRECTOR',
   'RETURNED_BY_AUDITOR',
   'RETURNED_TO_FOCAL_PERSON',
   'SUBMITTED_FOR_VALIDATION',

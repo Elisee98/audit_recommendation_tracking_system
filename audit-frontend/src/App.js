@@ -17,6 +17,7 @@ import AuditorSentEvidencePage from './components/AuditorSentEvidencePage';
 import DepartmentEvidencePage from './components/DepartmentEvidencePage';
 import DepartmentMonitoring from './components/DepartmentMonitoring';
 import DepartmentSentEvidencePage from './components/DepartmentSentEvidencePage';
+import DepartmentDirectorAssign from './components/DepartmentDirectorAssign';
 import UserManagement from './components/UserManagement';
 import BackupManagement from './components/BackupManagement';
 import HelpSupport from './components/HelpSupport';
@@ -92,6 +93,7 @@ const App = () => {
         <Route path="/department/evidence" element={<DeptEvidence><DepartmentEvidencePage /></DeptEvidence>} />
         <Route path="/department/monitoring" element={<DeptEvidence><DepartmentMonitoring /></DeptEvidence>} />
         <Route path="/department/sent-evidence" element={<DeptEvidence><DepartmentSentEvidencePage /></DeptEvidence>} />
+        <Route path="/department/director-assign" element={<Protected><DepartmentDirectorAssign /></Protected>} />
 
         {/* Auditor workflow */}
         <Route path="/audit/sent-evidence" element={<UploadAllowed><AuditorSentEvidencePage /></UploadAllowed>} />

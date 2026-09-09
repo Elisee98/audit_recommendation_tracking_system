@@ -110,7 +110,7 @@ const ReassignModal = ({ rec, departments = ALL_DEPARTMENTS, showToast, onClose,
 
         {targetDepartment && subUnits.length > 0 && (
           <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
-            Target sub-unit
+            Target unit
           </label>
         )}
         {targetDepartment && subUnits.length > 0 && (
@@ -123,7 +123,7 @@ const ReassignModal = ({ rec, departments = ALL_DEPARTMENTS, showToast, onClose,
               color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box', marginBottom: '1.25rem',
             }}
           >
-            <option value="">— Choose a sub-unit —</option>
+            <option value="">— Choose a unit —</option>
             {subUnits.map((s) => (
               <option key={s} value={s}>{s}</option>
             ))}
