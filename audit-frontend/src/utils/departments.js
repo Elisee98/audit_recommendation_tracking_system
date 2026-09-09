@@ -1,19 +1,5 @@
-// Standard RRA Department names used as the recommended labels for new
-// recommendation / user assignments.
-export const DEPARTMENT_NAMES = {
-  DOMESTIC_TAXES: 'Domestic Taxes Department',
-  CUSTOMS_SERVICE: 'Customs Service Department',
-  FINANCE: 'Finance Department',
-  IT_DIGITAL: 'Information Technology and Digital Transformation',
-  LEGAL_BOARD: 'Legal Service and Board Affairs Department',
-  STRATEGY_RISK: 'Strategy and Risk Analysis Department',
-  ADMIN_LOGISTICS: 'Administration and Logistics Division',
-  HUMAN_RESOURCE: 'Human Resource',
-  STRATEGIC_INTELLIGENCE: 'Strategic Intelligence and Investigation Division',
-  TAXPAYER_SERVICE: 'Taxpayer Service and Communication Division',
-};
-
-// Canonical list of RRA departments used for reassignment and filtering.
+// Canonical list of RRA departments used for reassignment, filtering, and the
+// recommendation "Responsible Department" picker.
 export const ALL_DEPARTMENTS = [
   'Commissioner General Office (CG Office)',
   'Domestic Taxes Department (DTD)',
@@ -40,7 +26,78 @@ export const ALL_DEPARTMENTS = [
   'Revenue Accounting Division (RAD)',
 ];
 
+// Single source of truth for the Department → Unit list.
+// Everyone (signup, recommendation form, director review, login, reassign)
+// reads from this map, keyed by the ALL_DEPARTMENTS names.
+//
+// NOTE: SPIU currently has no units, so its entry is intentionally an empty
+// list. The recommendation form falls back to a generic "Not Applicable"
+// option so a required-unit submission is never blocked. When SPIU units are
+// provided later, simply add them to the array below.
 export const DEPARTMENT_SUBUNITS = {
+  'Domestic Taxes Department (DTD)': [
+    'International Taxation Unit',
+    'Sector & Comprehensive Audits Unit',
+    'Issue, Refund and Excise Audit Unit',
+    'Northern Province',
+    'Southern Province',
+    'Eastern Province',
+    'Western Province',
+    'LGT Registration, Filing and Payment Unit',
+    'LGT Audit and Debt Management Unit',
+    'Tax Account Management Unit',
+    'Debt Recovery Unit',
+    'Taxpayer Registration Unit',
+    'Filing and Payment Unit',
+    'Motor Vehicle Services Unit',
+    'Compliance Monitoring Unit',
+    'Customer Support Unit',
+    'Performance Management and Business Analysis Unit',
+  ],
+  'Customs Services Department (CSD)': [
+    'Border Management Unit',
+    'Central Customs Operations Unit',
+    'Single Customs Unit',
+    'Legal Affairs Unit',
+    'Operational Analysis and Support Unit',
+    'PCA and Debt Management Unit',
+  ],
+  'Finance Department (FIND)': [
+    'Treasury and Non-Treasury Revenue Accounting Unit',
+    'Decentralized Tax Accounting Unit',
+    'Entity Financial Management Unit',
+    'Business Analysis and Reporting Team',
+  ],
+  'Information Technology & Digital Transformation Department (ITDTD)': [
+    'IT Infrastructure Unit',
+    'IT Application Unit',
+    'IT Support & Service Desk Unit',
+    'Digital Transformation & Cybersecurity Unit',
+  ],
+  'Legal Services and Board Affairs Department (LSBAD)': [
+    'Legal Advisory Unit',
+    'Appeal and Amicable Settlement Unit',
+    'Litigation Unit',
+    'Exchange of Information Unit',
+  ],
+  'Strategy and Risk Analysis Department (SRAD)': [
+    'Compliance Improvement Planning & Corporate Risk Unit',
+    'Compliance Risk Analysis Unit',
+    'Data Science Unit',
+    'Planning, Monitoring, and Evaluation Unit',
+    'Research, Policy Analysis and Statistics Unit',
+  ],
+  'Administration and Logistics Division (ALD)': [
+    'Asset and Logistics Management Unit',
+  ],
+  'Human Resource (HR)': [
+    'People Management Unit',
+    'People Development Unit',
+  ],
+  'Strategic Intelligence and Investigation Division (SIID)': [
+    'Intelligence Unit',
+    'Surveillance Unit',
+  ],
   'Taxpayer Service and Communication Division (TPS)': [
     'Customer Service Unit',
     'Communication and Taxpayer Education Unit',
@@ -82,6 +139,10 @@ export const DEPARTMENT_SUBUNITS = {
     'Operational Analysis and Support Unit',
     'PCA and Debt Management Unit',
   ],
+  'Internal audit and Integrity Department (IAID)': [
+    'Internal Audit Unit',
+    'Integrity and Investigation Unit',
+  ],
   'Single Project Implementation Unit (SPIU)': [],
   'Compliance Risk Analysis and Data Analytics Division (CRADAD)': [
     'Compliance Improvement Planning & Corporate Risk Unit',
@@ -103,6 +164,16 @@ export const DEPARTMENT_SUBUNITS = {
 export const getSubUnitsForDepartment = (department) => {
   if (!department) return [];
   return DEPARTMENT_SUBUNITS[department] || [];
+};
+
+/**
+ * Units offered on the recommendation form. Departments that are valid
+ * recipients but currently have no units (e.g. SPIU) still give a single
+ * generic option, so the required Responsible Unit never blocks submission.
+ */
+export const getSelectableUnits = (department) => {
+  const units = getSubUnitsForDepartment(department);
+  return units.length > 0 ? units : ['Not Applicable'];
 };
 
 export const COMMISSIONER_GENERAL_DEPARTMENT = 'Commissioner General Office (CG Office)';
@@ -138,112 +209,13 @@ export const defaultRoleForDepartment = (department) => {
 };
 
 // ---------------------------------------------------------------------------
-// Department → Unit (and optional Division → Unit) hierarchy used by the
-// recommendation "Responsible" picker on the audit entry form.
-//
-// A department may define:
-//   units:    string[]  → a flat list of units that appear directly under the
-//                        department (no intermediate division level).
-//   divisions: { name, units }[]  → a two-level drill-down where the user first
-//                        picks a division and then a unit within it.
+// Recommendation "Responsible Department" picker.
+// Every department may receive a recommendation, so the picker offers the full
+// ALL_DEPARTMENTS list EXCEPT the Commissioner General Office (CG Office),
+// which is the audit team / management office rather than a recipient.
 // ---------------------------------------------------------------------------
 
-export const DEPARTMENT_HIERARCHY = [
-  {
-    name: DEPARTMENT_NAMES.DOMESTIC_TAXES,
-    units: [
-      'Taxpayer Audit Division',
-      'Registration, filling and payment division',
-      'Debt management division',
-      'Provincial and decentralized revenue division',
-      'Tax control and operational support division',
-    ],
-  },
-  {
-    name: DEPARTMENT_NAMES.CUSTOMS_SERVICE,
-    divisions: [
-      {
-        name: 'Customs operations division',
-        units: ['Border management unit', 'Central customs operation unit', 'Single customs unit'],
-      },
-      {
-        name: 'Customs support division',
-        units: ['Legal affairs unit', 'Operational analysis and support unit', 'PCA and debt management unit'],
-      },
-    ],
-  },
-  {
-    name: DEPARTMENT_NAMES.FINANCE,
-    units: ['Revenue accounting division', 'Business analysis and reporting team'],
-  },
-  {
-    name: DEPARTMENT_NAMES.IT_DIGITAL,
-    units: [
-      'IT infrastructure unit',
-      'IT Application Unit',
-      'IT support & Service Desk unit',
-      'Digital transformation & cybersecurity unit',
-    ],
-  },
-  {
-    name: DEPARTMENT_NAMES.LEGAL_BOARD,
-    units: [
-      'Legal Advisory unit',
-      'Appeal and amicable Settlement unit',
-      'Litigation unit',
-      'Exchange of information unit',
-    ],
-  },
-  {
-    name: DEPARTMENT_NAMES.STRATEGY_RISK,
-    units: ['Planning, Research and Statistics division', 'Compliance Risk analysis & data analytics division'],
-  },
-  {
-    name: DEPARTMENT_NAMES.ADMIN_LOGISTICS,
-    units: ['asset and logistics management unit'],
-  },
-  {
-    name: DEPARTMENT_NAMES.HUMAN_RESOURCE,
-    units: ['People management unit', 'People development unit'],
-  },
-  {
-    name: DEPARTMENT_NAMES.STRATEGIC_INTELLIGENCE,
-    units: ['Intelligence unit', 'Surveillance unit'],
-  },
-  {
-    name: DEPARTMENT_NAMES.TAXPAYER_SERVICE,
-    units: ['Customer service unit', 'Communication and taxpayer education unit'],
-  },
-];
-
-/** Departments available in the recommendation "Responsible" picker. */
-export const RECOMMENDATION_DEPARTMENTS = DEPARTMENT_HIERARCHY.map((d) => d.name);
-
-/** Find a department's hierarchy config by its name. */
-export const getDepartmentConfig = (name) =>
-  DEPARTMENT_HIERARCHY.find((d) => d.name === name) || null;
-
-/** True if the department uses a two-level (division → unit) drill-down. */
-export const hasDivisions = (name) => {
-  const cfg = getDepartmentConfig(name);
-  return Boolean(cfg?.divisions && cfg.divisions.length > 0);
-};
-
-/** The divisions of a department (empty array for single-level departments). */
-export const getDepartmentDivisions = (name) => {
-  const cfg = getDepartmentConfig(name);
-  return cfg?.divisions || [];
-};
-
-/** The units that sit directly under a department (single-level departments only). */
-export const getDepartmentUnits = (name) => {
-  const cfg = getDepartmentConfig(name);
-  return cfg?.units || [];
-};
-
-/** The units of a specific division within a department. */
-export const getDivisionUnits = (department, division) => {
-  const divisions = getDepartmentDivisions(department);
-  const div = divisions.find((d) => d.name === division);
-  return div?.units || [];
-};
+/** Departments shown in the recommendation "Responsible Department" picker. */
+export const RECOMMENDATION_DEPARTMENTS = ALL_DEPARTMENTS.filter(
+  (d) => d !== COMMISSIONER_GENERAL_DEPARTMENT
+);

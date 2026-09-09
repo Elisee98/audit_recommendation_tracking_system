@@ -4,10 +4,7 @@ import { auditRecommendationService, evidenceService } from '../services/api';
 import { canCreateRecommendation, getUserRole, ROLES } from '../utils/roleUtils';
 import {
   RECOMMENDATION_DEPARTMENTS,
-  hasDivisions,
-  getDepartmentDivisions,
-  getDepartmentUnits,
-  getDivisionUnits,
+  getSelectableUnits,
 } from '../utils/departments';
 import Toast, { useToast } from './Toast';
 import Navbar from './Navbar';
@@ -363,7 +360,7 @@ const AuditEntry = () => {
     }
   };
 
-  // Department change: reset downstream division/unit selections.
+  // Department change: reset downstream unit selection.
   const handleDepartmentChange = (e) => {
     const value = e.target.value;
     setFormData((prev) => ({
@@ -372,18 +369,7 @@ const AuditEntry = () => {
       responsibleDivision: '',
       responsibleUnit: '',
     }));
-    setErrors((prev) => ({ ...prev, responsibleDepartment: '', responsibleDivision: '', responsibleUnit: '' }));
-  };
-
-  // Division change: reset the unit selection that belongs to it.
-  const handleDivisionChange = (e) => {
-    const value = e.target.value;
-    setFormData((prev) => ({
-      ...prev,
-      responsibleDivision: value,
-      responsibleUnit: '',
-    }));
-    setErrors((prev) => ({ ...prev, responsibleDivision: '', responsibleUnit: '' }));
+    setErrors((prev) => ({ ...prev, responsibleDepartment: '', responsibleUnit: '' }));
   };
 
   const handleUnitChange = (e) => {
@@ -471,12 +457,7 @@ const AuditEntry = () => {
     if (!formData.reportTitle?.trim()) newErrors.reportTitle = 'Required';
     if (!formData.recommendationType?.trim()) newErrors.recommendationType = 'Required';
     if (!formData.responsibleDepartment?.trim()) newErrors.responsibleDepartment = 'Required';
-    else if (hasDivisions(formData.responsibleDepartment)) {
-      if (!formData.responsibleDivision?.trim()) newErrors.responsibleDivision = 'Required';
-      else if (!formData.responsibleUnit?.trim()) newErrors.responsibleUnit = 'Required';
-    } else if (!formData.responsibleUnit?.trim()) {
-      newErrors.responsibleUnit = 'Required';
-    }
+    if (!formData.responsibleUnit?.trim()) newErrors.responsibleUnit = 'Required';
 
     // An implementation deadline is required — either the overall one or at least one per finding.
     const hasAnyDeadline = Boolean(formData.deadline) || findings.some((f) => f.deadline);
@@ -597,6 +578,9 @@ const AuditEntry = () => {
         responsibleDepartment: baseFormData.responsibleDepartment,
         responsibleDivision: baseFormData.responsibleDivision,
         responsibleUnit: baseFormData.responsibleUnit,
+        targetDepartment: baseFormData.responsibleDepartment,
+        targetDivision: baseFormData.responsibleDivision,
+        targetUnit: baseFormData.responsibleUnit,
         responsibleStaff: [
           ...findings.map((f) => (f.responsibleStaff || '').trim()).filter(Boolean),
           ...responsibleStaffList.filter((s) => s.value.trim() !== '').map((s) => s.value.trim()),
@@ -1133,34 +1117,6 @@ const AuditEntry = () => {
               </div>
 
               <div className="form-group">
-                <label htmlFor="responsibleDivision">
-                  Responsible Division {hasDivisions(formData.responsibleDepartment) && <span className="required">*</span>}
-                </label>
-                <select
-                  id="responsibleDivision"
-                  name="responsibleDivision"
-                  value={formData.responsibleDivision}
-                  onChange={handleDivisionChange}
-                  disabled={!formData.responsibleDepartment || !hasDivisions(formData.responsibleDepartment)}
-                  className={errors.responsibleDivision ? 'error' : ''}
-                >
-                  <option value="">
-                    {hasDivisions(formData.responsibleDepartment)
-                      ? 'Select Division'
-                      : 'No division level for this department'}
-                  </option>
-                  {getDepartmentDivisions(formData.responsibleDepartment).map((div) => (
-                    <option key={div.name} value={div.name}>
-                      {div.name}
-                    </option>
-                  ))}
-                </select>
-                {errors.responsibleDivision && (
-                  <span className="error-message">{errors.responsibleDivision}</span>
-                )}
-              </div>
-
-              <div className="form-group">
                 <label htmlFor="responsibleUnit">
                   Responsible Unit <span className="required">*</span>
                 </label>
@@ -1173,17 +1129,11 @@ const AuditEntry = () => {
                   className={errors.responsibleUnit ? 'error' : ''}
                 >
                   <option value="">Select Unit</option>
-                  {hasDivisions(formData.responsibleDepartment)
-                    ? getDivisionUnits(formData.responsibleDepartment, formData.responsibleDivision).map((unit) => (
-                        <option key={unit} value={unit}>
-                          {unit}
-                        </option>
-                      ))
-                    : getDepartmentUnits(formData.responsibleDepartment).map((unit) => (
-                        <option key={unit} value={unit}>
-                          {unit}
-                        </option>
-                      ))}
+                  {getSelectableUnits(formData.responsibleDepartment).map((unit) => (
+                    <option key={unit} value={unit}>
+                      {unit}
+                    </option>
+                  ))}
                 </select>
                 {errors.responsibleUnit && (
                   <span className="error-message">{errors.responsibleUnit}</span>

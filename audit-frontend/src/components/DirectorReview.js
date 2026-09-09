@@ -5,7 +5,7 @@ import EvidenceUpload from './EvidenceUpload';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
 import { isManagementRole, getDirectorTitle, getUserRole, trackForRole } from '../utils/roleUtils';
-import { ALL_DEPARTMENTS, getSubUnitsForDepartment } from '../utils/departments';
+import { ALL_DEPARTMENTS, getSubUnitsForDepartment, getSelectableUnits, RECOMMENDATION_DEPARTMENTS } from '../utils/departments';
 import Navbar from './Navbar';
 import './DirectorReview.css';
 
@@ -14,6 +14,7 @@ import './DirectorReview.css';
 // director's verdict is final).
 const DIRECTOR_QUEUE_STATUSES = new Set([
   'PENDING_DISPATCH',
+  'FORWARDED_TO_INTERNAL_AUDIT',
   'SUBMITTED_FOR_VALIDATION',
   'AUDITOR_VALIDATED',
   'PROPOSED_TO_DIRECTOR',
@@ -42,6 +43,10 @@ const DirectorReview = () => {
   const [filterStatus, setFilterStatus] = useState(arrivedForDispatch ? 'DISPATCH' : 'ALL');
   const [filterDepartment, setFilterDepartment] = useState('ALL');
   const [dispatchDepartment, setDispatchDepartment] = useState('');
+  const [iaTargetDepartment, setIaTargetDepartment] = useState('');
+  const [iaTargetDivision, setIaTargetDivision] = useState('');
+  const [iaTargetUnit, setIaTargetUnit] = useState('');
+  const [iaComment, setIaComment] = useState('');
   const [returnReason, setReturnReason] = useState('');
   const [showReturnForm, setShowReturnForm] = useState(false);
   const [showReassignForm, setShowReassignForm] = useState(false);
@@ -115,6 +120,10 @@ const DirectorReview = () => {
     setSelectedStatus(rec.validationStatus || '');
     setComment('');
     setDispatchDepartment(rec.responsibleDepartment || '');
+    setIaTargetDepartment(rec.responsibleDepartment || rec.targetDepartment || '');
+    setIaTargetDivision(rec.responsibleDivision || rec.targetDivision || '');
+    setIaTargetUnit(rec.responsibleUnit || rec.targetUnit || '');
+    setIaComment('');
     setReturnReason('');
     setShowReturnForm(false);
     setShowReassignForm(false);
@@ -164,6 +173,33 @@ const DirectorReview = () => {
       setSubmitting(true);
       await auditRecommendationService.dispatchToDepartment(rec.id);
       showToast({ type: 'success', message: 'Dispatched to department', subMessage: `${rec.recommendationNumber} is now with ${rec.responsibleDepartment}.` });
+      setSelectedRec(null);
+      fetchRecommendations();
+    } catch (err) {
+      showToast({ type: 'error', message: 'Dispatch failed', subMessage: err.message || 'Please try again.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleIAReviewDispatch = async (rec) => {
+    if (!iaTargetDepartment) {
+      showToast({ type: 'warning', message: 'No department set', subMessage: 'Select the target department before dispatching.' });
+      return;
+    }
+    if (!iaTargetUnit) {
+      showToast({ type: 'warning', message: 'No unit set', subMessage: 'Select the target unit before dispatching.' });
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await auditRecommendationService.dispatchIaReview(rec.id, {
+        targetDepartment: iaTargetDepartment,
+        targetDivision: iaTargetDivision,
+        targetUnit: iaTargetUnit,
+        comment: iaComment.trim(),
+      });
+      showToast({ type: 'success', message: 'Dispatched to department director', subMessage: `${rec.recommendationNumber} now awaits assignment by ${iaTargetDepartment}.` });
       setSelectedRec(null);
       fetchRecommendations();
     } catch (err) {
@@ -488,6 +524,78 @@ const DirectorReview = () => {
               }}
             />
           </section>
+
+          {selectedRec.workflowStatus === 'FORWARDED_TO_INTERNAL_AUDIT' ? (
+            <section className="director-section status-selection">
+              <h2>Internal Audit Review & Dispatch</h2>
+              <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.25rem' }}>
+                Verify the target routing and dispatch the recommendation. It lands with the
+                department director, who then assigns it to auditee(s).
+              </p>
+
+              {/* Department */}
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+                  Target Department <span style={{ color: 'var(--danger)' }}>*</span>
+                </label>
+                <select
+                  value={iaTargetDepartment}
+                  onChange={(e) => { setIaTargetDepartment(e.target.value); setIaTargetDivision(''); setIaTargetUnit(''); }}
+                  style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box' }}
+                >
+                  <option value="">Select department…</option>
+                  {RECOMMENDATION_DEPARTMENTS.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Unit */}
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+                  Target Unit <span style={{ color: 'var(--danger)' }}>*</span>
+                </label>
+                <select
+                  value={iaTargetUnit}
+                  onChange={(e) => setIaTargetUnit(e.target.value)}
+                  disabled={!iaTargetDepartment}
+                  style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box' }}
+                >
+                  <option value="">Select unit…</option>
+                  {getSelectableUnits(iaTargetDepartment).map((u) => (
+                    <option key={u} value={u}>{u}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Comment */}
+              <div style={{ marginBottom: '1.25rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+                  Comment (optional)
+                </label>
+                <textarea
+                  value={iaComment}
+                  onChange={(e) => setIaComment(e.target.value)}
+                  rows={3}
+                  placeholder="Notes for the department director…"
+                  style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', resize: 'vertical', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                <button className="btn-submit" onClick={() => handleIAReviewDispatch(selectedRec)} disabled={submitting || !iaTargetDepartment || !iaTargetUnit}>
+                  {submitting ? 'Dispatching...' : 'Dispatch to Department Director'}
+                </button>
+                <button
+                  onClick={() => setShowReturnForm((v) => !v)}
+                  disabled={submitting}
+                  style={{ padding: '0.65rem 1.4rem', borderRadius: '8px', border: '2px solid var(--warning)', background: showReturnForm ? 'var(--warning)' : 'transparent', color: showReturnForm ? '#fff' : 'var(--warning)', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem', transition: 'all 0.2s' }}
+                >
+                  ↩ Return to Auditor
+                </button>
+              </div>
+            </section>
+          ) : null}
 
           {selectedRec.workflowStatus === 'PENDING_DISPATCH' ? (
             <section className="director-section status-selection">
@@ -897,7 +1005,7 @@ const DirectorReview = () => {
                       {reassignDepartment && getSubUnitsForDepartment(reassignDepartment).length > 0 && (
                         <>
                           <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', marginTop: '1rem', color: 'var(--color-text)' }}>
-                            Target Sub-Unit
+                            Target Unit
                           </label>
                           <select
                             value={reassignSubUnit}
@@ -908,7 +1016,7 @@ const DirectorReview = () => {
                               color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box',
                             }}
                           >
-                            <option value="">— Select sub-unit —</option>
+                            <option value="">— Select unit —</option>
                             {getSubUnitsForDepartment(reassignDepartment).map((s) => (
                               <option key={s} value={s}>{s}</option>
                             ))}
@@ -1218,7 +1326,9 @@ const DirectorReview = () => {
                             )}
                           </td>
                           <td>
-                            {rec.workflowStatus === 'PENDING_DISPATCH' ? (
+                            {rec.workflowStatus === 'FORWARDED_TO_INTERNAL_AUDIT' ? (
+                              <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ background: 'var(--color-primary)', color: '#fff', borderColor: 'var(--color-primary)' }}>Dispatch (IA)</button>
+                            ) : rec.workflowStatus === 'PENDING_DISPATCH' ? (
                               <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ background: 'var(--color-primary)', color: '#fff', borderColor: 'var(--color-primary)' }}>Dispatch</button>
                             ) : rec.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || rec.workflowStatus === 'AUDITOR_VALIDATED' ? (
                               <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ background: 'var(--brand-400)', color: '#fff', borderColor: 'var(--brand-400)' }}>Validate</button>
