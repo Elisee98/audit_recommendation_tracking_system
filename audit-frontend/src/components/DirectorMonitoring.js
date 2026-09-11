@@ -3,45 +3,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { auditRecommendationService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import { getUserRole, getUserEmail, trackForRole, getDirectorTitle, isManagementRole } from '../utils/roleUtils';
+import { STATUS_META, LEGEND, resolveStatus, STAGE_LABELS_AUDITOR as STAGE_LABELS } from '../utils/monitoring';
 import Navbar from './Navbar';
 import '../styles/statusBadges.css';
 import './AuditorMonitoring.css';
 
 const SUBMISSION_WORKFLOW = new Set(['DRAFT', 'PENDING_DISPATCH']);
-
-const STATUS_META = {
-  FULLY_IMPLEMENTED: { label: 'Fully implemented', className: 'am-badge-green' },
-  PARTIALLY_IMPLEMENTED: { label: 'Partially implemented', className: 'am-badge-yellow' },
-  IN_PROGRESS: { label: 'In progress', className: 'am-badge-yellow' },
-  NOT_IMPLEMENTED: { label: 'Not implemented', className: 'am-badge-red' },
-  BEYOND_RRA_MANAGEMENT_CONTROL: { label: 'Beyond RRA control', className: 'am-badge-purple' },
-  NOT_APPLICABLE: { label: 'Not applicable', className: 'am-badge-blue' },
-  PENDING: { label: 'Pending review', className: 'am-badge-grey' },
-};
-
-const STAGE_LABELS = {
-  DRAFT: 'New — being authored',
-  PENDING_DISPATCH: 'Pending — not yet dispatched',
-  ASSIGNED_TO_FOCAL_PERSON: 'Open — awaiting evidence',
-  RETURNED_BY_AUDITOR: 'Returned — awaiting resubmit',
-  RETURNED_TO_FOCAL_PERSON: 'Returned — awaiting resubmit',
-  SUBMITTED_FOR_VALIDATION: 'In validation',
-  RETURNED_TO_AUDITOR: 'Back at auditor',
-  PROPOSED_TO_DIRECTOR: 'At director',
-  VALIDATED_BY_DIRECTOR: 'Closed (final)',
-  ASSIGNED_TO_STAFF: 'With implementing staff',
-};
-
-const LEGEND = [
-  { key: 'FULLY_IMPLEMENTED', label: 'Fully implemented', className: 'am-badge-green' },
-  { key: 'PARTIALLY_IMPLEMENTED', label: 'Partially implemented', className: 'am-badge-yellow' },
-  { key: 'NOT_IMPLEMENTED', label: 'Not implemented', className: 'am-badge-red' },
-  { key: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA control', className: 'am-badge-purple' },
-  { key: 'NOT_APPLICABLE', label: 'Not applicable', className: 'am-badge-blue' },
-  { key: 'PENDING', label: 'Pending review', className: 'am-badge-grey' },
-];
-
-const resolveStatus = (r) => r.validationStatus || r.implementationStatus || 'PENDING';
 
 const isQmsRec = (rec) => (rec.recommendationType || '').toUpperCase().startsWith('QMS');
 

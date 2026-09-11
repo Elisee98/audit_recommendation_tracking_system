@@ -2,18 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { auditRecommendationService, evidenceService } from '../services/api';
 import { statusColor } from '../styles/statusTokens';
+import { fmtDate } from '../utils/dates';
+import { formatResponsibleStaff } from '../utils/format';
 import './RecommendationDetailModal.css';
 
 // Helper: format enum strings like FULLY_IMPLEMENTED → Fully Implemented
 const fmt = (str) =>
   str ? str.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '—';
-
-// Helper: format ISO dates
-const fmtDate = (d) => {
-  if (!d) return '—';
-  const date = new Date(d);
-  return isNaN(date) ? d : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-};
 
 // Section wrapper
 const Section = ({ title, icon, children }) => (
@@ -177,7 +172,7 @@ const RecommendationDetailModal = ({ recommendationId, onClose }) => {
               {/* ─── Responsibility ─── */}
               <Section title="Responsibility & Timeline" icon="🏢">
                 <Field label="Responsible Department"  value={rec.responsibleDepartment} />
-                <Field label="Responsible Staff"       value={rec.responsibleStaff} />
+                <Field label="Responsible Staff"       value={formatResponsibleStaff(rec.responsibleStaff)} />
                 <Field label="Implementation Timeline" value={rec.implementationTimeline} wide />
               </Section>
 
@@ -216,7 +211,7 @@ const RecommendationDetailModal = ({ recommendationId, onClose }) => {
                         </div>
                         <button
                           className="rdm-att-open-btn"
-                          onClick={() => evidenceService.openFile(att.id)}
+                          onClick={() => evidenceService.openFile(att.id, att.fileName)}
                           title="Open in new tab"
                         >
                           🔍 Open

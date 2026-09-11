@@ -74,10 +74,12 @@ const DepartmentDirectorAssign = () => {
   }, [isDirector, fetchQueue]);
 
   // Load the department's auditee candidates (DEPARTMENTAL_STAFF) on demand.
+  // The backend scopes the list to the requester's own department, so DIRECTOR can
+  // fetch it (the generic /users endpoint is restricted to admin roles).
   const loadStaff = useCallback(async () => {
     if (!department) return;
     try {
-      const users = await userManagementService.getAllUsers();
+      const users = await userManagementService.getDepartmentAuditees();
       const candidates = (users || []).filter(
         (u) =>
           u.role === ROLES.DEPARTMENTAL_STAFF &&
@@ -132,7 +134,16 @@ const DepartmentDirectorAssign = () => {
       closeAssign();
       await fetchQueue();
     } catch (e) {
-      setModalError(e.message || 'Failed to assign auditees.');
+      const msg = e.message || 'Failed to assign auditees.';
+      if (msg.includes('current status')) {
+        // The recommendation was already dispatched/assigned (stale queue entry).
+        // Notify the director and drop it from the list instead of blocking the modal.
+        showToast({ type: 'info', message: msg });
+        closeAssign();
+        await fetchQueue();
+      } else {
+        setModalError(msg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -149,7 +160,7 @@ const DepartmentDirectorAssign = () => {
 
   return (
     <Navbar activePage="department-director-assign">
-      <Toast toasts={toasts} onClose={removeToast} />
+      <Toast toasts={toasts} remove={removeToast} />
 
       <div className="dda-page">
         <div className="dda-header">

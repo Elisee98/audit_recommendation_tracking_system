@@ -329,7 +329,49 @@ export const evidenceService = {
 
   getDownloadUrl: (id) => `${API_BASE_URL}/evidence/${id}/download`,
 
-  async openFile(evidenceId) {
+  /** Best-effort MIME type for a file name — lets browsers preview it inline in a tab. */
+  mimeForFile(fileName) {
+    if (!fileName) return 'application/octet-stream';
+    const ext = fileName.split('.').pop().toLowerCase();
+    const map = {
+      pdf: 'application/pdf',
+      png: 'image/png',
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      gif: 'image/gif',
+      svg: 'image/svg+xml',
+      webp: 'image/webp',
+      bmp: 'image/bmp',
+      ico: 'image/x-icon',
+      txt: 'text/plain',
+      log: 'text/plain',
+      md: 'text/plain',
+      csv: 'text/csv',
+      html: 'text/html',
+      htm: 'text/html',
+      xml: 'text/xml',
+      doc: 'application/msword',
+      dot: 'application/msword',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      xls: 'application/vnd.ms-excel',
+      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ppt: 'application/vnd.ms-powerpoint',
+      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      rtf: 'application/rtf',
+      zip: 'application/zip',
+      '7z': 'application/x-7z-compressed',
+      gz: 'application/gzip',
+    };
+    return map[ext] || 'application/octet-stream';
+  },
+
+  /**
+   * Open an evidence file for viewing. The blob is re-typed from the file name so
+   * the browser can render it inline (PDFs, images, plain text) in a new tab
+   * instead of always treating it as a download. Non-viewable types still
+   * fall back to the browser's native download behaviour.
+   */
+  async openFile(evidenceId, fileName) {
     try {
       const response = await fetch(`${API_BASE_URL}/evidence/${evidenceId}/download`, {
         method: 'GET',
@@ -337,11 +379,15 @@ export const evidenceService = {
       });
       if (!response.ok) throw new Error('Failed to fetch file');
       const blob = await response.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      window.open(blobUrl, '_blank', 'noopener,noreferrer');
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      const mime = blob.type || this.mimeForFile(fileName);
+      const viewable = new Blob([blob], { type: mime });
+      const blobUrl = URL.createObjectURL(viewable);
+      window.open(blobUrl, '_blank');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 120000);
     } catch {
-      // Silently fail — UI already shows a fallback
+      if (fileName) {
+        await this.downloadFile(evidenceId, fileName);
+      }
     }
   },
 
@@ -485,6 +531,9 @@ export const meetingRequestService = {
 
 export const userManagementService = {
   getAllUsers: () => apiRequest('/users', { fallbackMsg: 'Failed to fetch users' }),
+  /** DEPARTMENTAL_STAFF of the requester's own department (department director auditee picker). */
+  getDepartmentAuditees: () =>
+    apiRequest('/users/auditees', { fallbackMsg: 'Failed to load auditees for your department' }),
   getUserById: (id) => apiRequest(`/users/${id}`, { fallbackMsg: 'Failed to fetch user' }),
   getUserByEmail: (email) =>
     apiRequest(`/users/email/${encodeURIComponent(email)}`, { fallbackMsg: 'Failed to fetch user' }),

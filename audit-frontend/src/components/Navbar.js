@@ -455,7 +455,7 @@ const Navbar = ({ children, activePage, onReportsFilterClick }) => {
 
         {/* User card / logout */}
         <div className="sidebar-footer">
-          <div className="sidebar-user-card" onClick={handleLogout} title="Click to logout">
+          <div className="sidebar-user-card" onClick={() => navigate('/profile')} title="View profile">
             <div className="sidebar-user-avatar">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
@@ -463,12 +463,21 @@ const Navbar = ({ children, activePage, onReportsFilterClick }) => {
               </svg>
             </div>
             <div className="sidebar-user-info">
-              <span className="sidebar-user-name">{(userEmail || '').split('@')[0] || 'User'}</span>
+              <span className="sidebar-user-name" title={userEmail || ''}>{userEmail || 'User'}</span>
               <span className="sidebar-user-role">{(userRole || '').replace(/_/g, ' ')}</span>
             </div>
-            <svg className="sidebar-user-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="9 18 15 12 9 6" />
-            </svg>
+            <button
+              className="sidebar-user-logout"
+              title="Logout"
+              aria-label="Logout"
+              onClick={(e) => { e.stopPropagation(); handleLogout(); }}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+            </button>
           </div>
         </div>
       </aside>

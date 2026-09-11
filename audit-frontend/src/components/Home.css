@@ -3722,3 +3722,109 @@
   color: #fff;
 }
 
+/* ── Assigned to My Department (departmental leaders) ── */
+.h-assigned-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.h-assigned-sub {
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+  margin-top: 0.25rem;
+}
+.h-assigned-btn {
+  padding: 0.55rem 1.05rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition: background 0.2s ease;
+  align-self: center;
+  white-space: nowrap;
+}
+.h-assigned-btn:hover {
+  background: var(--color-primary-hover);
+}
+.h-assigned-empty {
+  margin-top: 1rem;
+  padding: 1.25rem;
+  border: 1.5px dashed var(--color-border);
+  border-radius: 12px;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+.h-assigned-table-wrap {
+  margin-top: 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+.h-assigned-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 560px;
+}
+.h-assigned-table th,
+.h-assigned-table td {
+  padding: 0.65rem 0.85rem;
+  text-align: left;
+  font-size: 0.86rem;
+  border-bottom: 1px solid var(--color-border);
+}
+.h-assigned-table th {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--color-text-muted);
+  background: var(--color-surface-alt);
+}
+.h-assigned-table tr:last-child td {
+  border-bottom: none;
+}
+.h-assigned-table td:last-child {
+  text-align: right;
+}
+.h-assigned-status {
+  text-transform: capitalize;
+  color: var(--color-primary);
+  font-weight: 600;
+}
+.h-assigned-link {
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+.h-assigned-link:hover {
+  text-decoration: underline;
+}
+
+/* ── Sidebar user card: email + role on click → profile, explicit logout button ── */
+.sidebar-user-logout {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.75);
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease;
+}
+.sidebar-user-logout:hover {
+  background: rgba(239, 68, 68, 0.25);
+  color: #ffffff;
+}
+

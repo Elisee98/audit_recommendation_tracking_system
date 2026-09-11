@@ -3,49 +3,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { evidenceService, auditRecommendationService, departmentResponseService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import { getUserDepartment, getUserRole } from '../utils/roleUtils';
-import { canDepartmentSubmitEvidence, recommendationOutcome } from '../utils/recommendationWorkflow';
+import { canDepartmentSubmitEvidence } from '../utils/recommendationWorkflow';
+import { STATUS_META, LEGEND, resolveStatus, STAGE_LABELS_DEPARTMENT as STAGE_LABELS } from '../utils/monitoring';
 import Navbar from './Navbar';
 import '../styles/statusBadges.css';
 import './DepartmentEvidencePage.css';
-
-// ── Audit monitoring buckets / colour matrix (Green/Yellow/Red/Purple/Blue/Grey) ──
-const STATUS_META = {
-  FULLY_IMPLEMENTED: { label: 'Fully implemented', className: 'am-badge-green' },
-  PARTIALLY_IMPLEMENTED: { label: 'Partially implemented', className: 'am-badge-yellow' },
-  IN_PROGRESS: { label: 'In progress', className: 'am-badge-yellow' },
-  NOT_IMPLEMENTED: { label: 'Not implemented', className: 'am-badge-red' },
-  BEYOND_RRA_MANAGEMENT_CONTROL: { label: 'Beyond RRA control', className: 'am-badge-purple' },
-  NOT_APPLICABLE: { label: 'Not applicable', className: 'am-badge-blue' },
-  PENDING: { label: 'Pending review', className: 'am-badge-grey' },
-};
-
-const STAGE_LABELS = {
-  DRAFT: 'Draft',
-  PENDING_DISPATCH: 'Awaiting dispatch',
-  ASSIGNED_TO_FOCAL_PERSON: 'Open — awaiting evidence',
-  RETURNED_BY_AUDITOR: 'Returned — awaiting resubmit',
-  RETURNED_TO_FOCAL_PERSON: 'Returned — awaiting resubmit',
-  RETURNED_BY_DIRECTOR: 'Returned — awaiting resubmit',
-  SUBMITTED_FOR_VALIDATION: 'In validation',
-  AUDITOR_VALIDATED: 'In validation',
-  RETURNED_TO_AUDITOR: 'Back at auditor',
-  PROPOSED_TO_DIRECTOR: 'At director',
-  VALIDATED_BY_DIRECTOR: 'Closed (final)',
-  ASSIGNED_TO_STAFF: 'With implementing staff',
-};
-
-const LEGEND = [
-  { key: 'FULLY_IMPLEMENTED', label: 'Fully implemented', className: 'am-badge-green' },
-  { key: 'PARTIALLY_IMPLEMENTED', label: 'Partially implemented', className: 'am-badge-yellow' },
-  { key: 'NOT_IMPLEMENTED', label: 'Not implemented', className: 'am-badge-red' },
-  { key: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA control', className: 'am-badge-purple' },
-  { key: 'NOT_APPLICABLE', label: 'Not applicable', className: 'am-badge-blue' },
-  { key: 'PENDING', label: 'Pending review', className: 'am-badge-grey' },
-];
-
-// Status shown in the matrix: the validation verdict when one exists, otherwise the
-// implementation status recorded on the recommendation, otherwise "pending".
-const resolveStatus = recommendationOutcome;
 
 // Whether the department has already submitted a response at least once (drives the
 // "Resubmit evidence" vs "Submit evidence" label).

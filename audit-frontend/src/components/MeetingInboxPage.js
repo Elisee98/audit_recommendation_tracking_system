@@ -4,6 +4,7 @@ import Navbar from './Navbar';
 import Toast, { useToast } from './Toast';
 import NotificationBell from './NotificationBell';
 import { getUserEmail } from '../utils/roleUtils';
+import { fmtDate, fmtDateTime } from '../utils/dates';
 import { useNavigate } from 'react-router-dom';
 import './MeetingInboxPage.css';
 
@@ -26,21 +27,6 @@ const avatarColor = (str = '') => {
 const initials = (name = '', email = '') => {
   if (name) return name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
   return (email[0] || '?').toUpperCase();
-};
-
-const fmtDt = (dt) => {
-  if (!dt) return '—';
-  return new Date(dt).toLocaleString('en-GB', {
-    day: '2-digit', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  });
-};
-
-const fmtDate = (dt) => {
-  if (!dt) return '—';
-  return new Date(dt).toLocaleDateString('en-GB', {
-    day: '2-digit', month: 'short', year: 'numeric',
-  });
 };
 
 const CalIcon = ({ size = 13 }) => (
@@ -327,7 +313,7 @@ const MeetingInboxPage = () => {
                     {m.status === 'RESCHEDULED' && m.counterProposedDateTime && (
                       <div className="mib-waiting-notice">
                         <ClockIcon size={14} />
-                        <span>You proposed <strong>{fmtDt(m.counterProposedDateTime)}</strong> — waiting for the requester to confirm.</span>
+                        <span>You proposed <strong>{fmtDateTime(m.counterProposedDateTime)}</strong> — waiting for the requester to confirm.</span>
                       </div>
                     )}
 

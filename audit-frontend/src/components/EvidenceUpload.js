@@ -107,7 +107,7 @@ const EvidenceUpload = ({ recommendationId, onUploadSuccess, readOnly = false })
       </div>
       <div className="evidence-actions">
         <button
-          onClick={() => evidenceService.openFile(evidence.id)}
+          onClick={() => evidenceService.openFile(evidence.id, evidence.fileName)}
           className="btn-view"
         >
           View

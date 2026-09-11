@@ -4,14 +4,10 @@ import { evidenceService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import { getUserRole, canUploadRecommendations, canSubmitDepartmentEvidence, getUserEmail } from '../utils/roleUtils';
 import { ALL_DEPARTMENTS } from '../utils/departments';
+import { fmtDateTime } from '../utils/dates';
 import Navbar from './Navbar';
 
 const STATUS_PENDING = 'Pending — awaiting recommendation';
-
-const fmtDate = (s) => {
-  if (!s) return '—';
-  return new Date(s).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-};
 
 const AuditorSentEvidencePage = () => {
   const navigate = useNavigate();
@@ -204,7 +200,7 @@ const EvidenceTable = ({ title, accentColor, accentBg, items, expandedId, setExp
                       {ev.uploadedBy || '—'}
                     </td>
                     <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
-                      {fmtDate(ev.uploadedAt)}
+                      {fmtDateTime(ev.uploadedAt)}
                     </td>
                     <td style={{ padding: '0.75rem 1rem' }}>
                       {ev.auditRecommendationId
@@ -217,7 +213,7 @@ const EvidenceTable = ({ title, accentColor, accentBg, items, expandedId, setExp
                     </td>
                     <td style={{ padding: '0.6rem 1rem', whiteSpace: 'nowrap' }}>
                       <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-                        {ev.fileName && <ActionBtn onClick={() => evidenceService.openFile(ev.id)} title="Open file">Open</ActionBtn>}
+                        {ev.fileName && <ActionBtn onClick={() => evidenceService.openFile(ev.id, ev.fileName)} title="Open file">Open</ActionBtn>}
                         {ev.fileName && <ActionBtn onClick={() => evidenceService.downloadFile(ev.id, ev.fileName)} title="Download file">↓</ActionBtn>}
                         <ActionBtn onClick={() => setExpandedId(isOpen ? null : ev.id)} title="Show/hide details">
                           {isOpen ? '▲' : '▼'}
@@ -241,7 +237,7 @@ const EvidenceTable = ({ title, accentColor, accentBg, items, expandedId, setExp
                       <td colSpan={6} style={{ padding: '1rem 1.25rem', borderBottom: '1px solid var(--color-border)' }}>
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '0.75rem 2rem' }}>
                           <DetailField label="Submitted by" value={ev.uploadedBy} />
-                          <DetailField label="Date" value={fmtDate(ev.uploadedAt)} />
+                          <DetailField label="Date" value={fmtDateTime(ev.uploadedAt)} />
                           <DetailField label="Department" value={ev.submitterDepartment} />
                           <DetailField label="File" value={ev.fileName || 'Text only (no attachment)'} />
                           <DetailField label="Status" value={ev.auditRecommendationId ? `Linked (${ev.linkedRecommendationNumber || `#${ev.auditRecommendationId}`})` : 'Pending'} />

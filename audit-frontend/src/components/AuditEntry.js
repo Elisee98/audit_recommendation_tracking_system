@@ -581,10 +581,10 @@ const AuditEntry = () => {
         targetDepartment: baseFormData.responsibleDepartment,
         targetDivision: baseFormData.responsibleDivision,
         targetUnit: baseFormData.responsibleUnit,
-        responsibleStaff: [
-          ...findings.map((f) => (f.responsibleStaff || '').trim()).filter(Boolean),
-          ...responsibleStaffList.filter((s) => s.value.trim() !== '').map((s) => s.value.trim()),
-        ].join('; '),
+        responsibleStaff: findings
+          .map((f) => (f.responsibleStaff || '').trim())
+          .filter(Boolean)
+          .join('; '),
         auditTeam: auditTeams.filter((t) => t.value.trim() !== '').map((t) => t.value.trim()).join('; '),
         auditorFollowUp: auditorFollowUpList.filter((a) => a.value.trim() !== '').map((a) => a.value.trim()).join('; '),
         activities: activities.filter((a) => a.activity.trim() !== '').map((a) => a.activity),

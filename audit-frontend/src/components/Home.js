@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { dashboardService } from '../services/api';
+import { dashboardService, auditRecommendationService } from '../services/api';
 import NotificationBell from './NotificationBell';
-import { isManagementRole, getDirectorTitle, getUserRole, getUserDepartment, canAccessAdminFeatures, canManageExistingUsers, canSubmitDepartmentEvidence, canUploadRecommendations, isAuditor, logout } from '../utils/roleUtils';
+import { isManagementRole, isDepartmentalLeader, getDirectorTitle, getUserRole, getUserDepartment, canAccessAdminFeatures, canManageExistingUsers, canSubmitDepartmentEvidence, canUploadRecommendations, isAuditor, logout, ROLES } from '../utils/roleUtils';
 import { renderIcon, ChevronIcon } from '../utils/icons';
 import Navbar from './Navbar';
 import './Home.css';
@@ -25,6 +25,8 @@ const mapDepartmentName = (name) => {
   return isLegacy ? DEPARTMENT_DISPLAY_NAME : trimmed;
 };
 
+const fmtWorkflow = (status) => (status || '').replace(/_/g, ' ');
+
 const Home = () => {
   const navigate = useNavigate();
   const [selectedDepartment, setSelectedDepartment] = useState('');
@@ -37,6 +39,9 @@ const Home = () => {
   const [userEmail, setUserEmail]       = useState('');
   const [userRole, setUserRole]         = useState(null);
   const [userDepartment, setUserDepartment] = useState('');
+
+  const [assignedRecs, setAssignedRecs] = useState([]);
+  const [assignedLoading, setAssignedLoading] = useState(false);
 
   useEffect(() => {
     const email      = localStorage.getItem('userEmail');
@@ -52,6 +57,35 @@ const Home = () => {
     fetchDashboardStats();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDepartment]);
+
+  // Department leaders see only the recommendations officially dispatched to their
+  // department by the Internal Audit Director — never pre-dispatch records.
+  const isDeptLeader = userRole && isDepartmentalLeader(userRole);
+
+  useEffect(() => {
+    const dept = getUserDepartment();
+    if (!isDeptLeader || !dept) return;
+    let alive = true;
+    (async () => {
+      setAssignedLoading(true);
+      try {
+        const all = await auditRecommendationService.getAllRecommendations();
+        if (!alive) return;
+        const mine = (all || []).filter(
+          (r) =>
+            r &&
+            r.dispatchedAt &&
+            (r.responsibleDepartment || '').trim().toLowerCase() === dept.trim().toLowerCase()
+        );
+        setAssignedRecs(mine);
+      } catch (_) {
+        if (alive) setAssignedRecs([]);
+      } finally {
+        if (alive) setAssignedLoading(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, [isDeptLeader]);
 
   const fetchDashboardStats = async () => {
     try {
@@ -329,6 +363,80 @@ const Home = () => {
                   <button className="h-stats-btn" onClick={() => navigate('/reports')}>View Full Report →</button>
                 </div>
               </div>
+
+              {/* ── Assigned to my department — departmental leaders only ── */}
+              {isDeptLeader && (
+                <section className="h-section h-assigned-section">
+                  <div className="h-eyebrow"><ChevronIcon /> MY DEPARTMENT</div>
+                  <div className="h-assigned-head">
+                    <div>
+                      <h2 className="h-section-title">
+                        Assigned to {mapDepartmentName(userDepartment) || 'My Department'}
+                      </h2>
+                      <p className="h-assigned-sub">
+                        Recommendations officially dispatched to your department by the Internal
+                        Audit Director.
+                      </p>
+                    </div>
+                    {userRole === ROLES.DIRECTOR && assignedRecs.length > 0 && (
+                      <button
+                        className="h-assigned-btn"
+                        onClick={() => navigate('/department/director-assign')}
+                      >
+                        Assign to Auditees →
+                      </button>
+                    )}
+                  </div>
+
+                  {assignedLoading ? (
+                    <div className="loading-message">Loading recommendations…</div>
+                  ) : assignedRecs.length === 0 ? (
+                    <div className="h-assigned-empty">
+                      No recommendations have been dispatched to your department yet.
+                    </div>
+                  ) : (
+                    <div className="h-assigned-table-wrap">
+                      <table className="h-assigned-table">
+                        <thead>
+                          <tr>
+                            <th>No.</th>
+                            <th>Finding Title</th>
+                            <th>Division / Unit</th>
+                            <th>Status</th>
+                            <th></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {assignedRecs.map((rec) => (
+                            <tr key={rec.id}>
+                              <td>{rec.recommendationNumber || '—'}</td>
+                              <td title={rec.findingTitle}>{rec.findingTitle || '—'}</td>
+                              <td>
+                                {[rec.responsibleDivision, rec.responsibleUnit]
+                                  .filter(Boolean)
+                                  .join(' / ') || '—'}
+                              </td>
+                              <td>
+                                <span className="h-assigned-status">
+                                  {fmtWorkflow(rec.workflowStatus)}
+                                </span>
+                              </td>
+                              <td className="h-assigned-actions">
+                                <button
+                                  className="h-assigned-link"
+                                  onClick={() => navigate(`/recommendations/${rec.id}`)}
+                                >
+                                  View
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              )}
 
               {/* ── About ARTS ── */}
               <section className="h-section h-about-section">

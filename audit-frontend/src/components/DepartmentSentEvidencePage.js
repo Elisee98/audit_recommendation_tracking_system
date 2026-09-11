@@ -3,15 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { evidenceService, auditRecommendationService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import { getUserDepartment, getUserRole, getUserEmail } from '../utils/roleUtils';
+import { fmtDateTime } from '../utils/dates';
 import Navbar from './Navbar';
-
-const fmtDate = (s) => {
-  if (!s) return '—';
-  return new Date(s).toLocaleString('en-GB', {
-    day: '2-digit', month: 'short', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-  });
-};
 
 const DepartmentSentEvidencePage = () => {
   const navigate   = useNavigate();
@@ -206,12 +199,12 @@ const DeptEvidenceTable = ({ title, accentColor, accentBg, items, recStatusMap, 
                         : <span style={{ color: 'var(--color-text-muted)', fontStyle: 'italic' }}>Text only (no attachment)</span>}
                     </td>
                     <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
-                      {fmtDate(ev.uploadedAt)}
+                      {fmtDateTime(ev.uploadedAt)}
                     </td>
                     <td style={{ padding: '0.75rem 1rem' }}>{statusBadge}</td>
                     <td style={{ padding: '0.6rem 1rem', whiteSpace: 'nowrap' }}>
                       <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-                        {ev.fileName && <Btn onClick={() => evidenceService.openFile(ev.id)} title="Open file">Open</Btn>}
+                        {ev.fileName && <Btn onClick={() => evidenceService.openFile(ev.id, ev.fileName)} title="Open file">Open</Btn>}
                         {ev.fileName && <Btn onClick={() => evidenceService.downloadFile(ev.id, ev.fileName)} title="Download">↓</Btn>}
                         <Btn onClick={() => setExpandedId(isOpen ? null : ev.id)} title="Show/hide details">{isOpen ? '▲' : '▼'}</Btn>
                         <Btn primary onClick={() => navigate(`/department/evidence?edit=${ev.id}`)} title="Edit this submission">Edit</Btn>
@@ -233,7 +226,7 @@ const DeptEvidenceTable = ({ title, accentColor, accentBg, items, recStatusMap, 
                         )}
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.75rem 2rem' }}>
                           <DetailField label="File" value={ev.fileName || 'Text only'} />
-                          <DetailField label="Submitted" value={fmtDate(ev.uploadedAt)} />
+                          <DetailField label="Submitted" value={fmtDateTime(ev.uploadedAt)} />
                           <DetailField label="Status" value={ev.auditRecommendationId ? `Linked (${ev.linkedRecommendationNumber || `#${ev.auditRecommendationId}`})` : 'Pending'} />
                         </div>
                         {ev.implementationActivities && <DetailField label="Implementation Activities" value={ev.implementationActivities} block />}
