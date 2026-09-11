@@ -4,6 +4,8 @@ import { auditRecommendationService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import { getUserDepartment, getUserRole } from '../utils/roleUtils';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 import '../styles/statusBadges.css';
 import './DepartmentEvidencePage.css';
 
@@ -338,9 +340,12 @@ const DepartmentMonitoring = () => {
                           {r.initialDeadline ? new Date(r.initialDeadline).toLocaleDateString() : '—'}
                         </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <button className="am-btn am-btn-view" onClick={() => navigate(`/recommendations/${r.id}`)}>
-                            View
-                          </button>
+                          <ActionMenu actions={[{
+                            key: 'view',
+                            label: 'View',
+                            icon: actionIcons.view,
+                            onClick: () => navigate(`/recommendations/${r.id}`),
+                          }]} />
                         </td>
                       </tr>
                     );

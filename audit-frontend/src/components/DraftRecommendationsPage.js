@@ -9,6 +9,8 @@ import {
   canSubmitDepartmentEvidence,
 } from '../utils/roleUtils';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 import './DepartmentEvidencePage.css';
 import './Reports.css';
 
@@ -144,13 +146,12 @@ const DraftRecommendationsPage = () => {
                             : '—'}
                       </td>
                       <td>
-                        <button
-                          type="button"
-                          className="dep-evidence-btn-primary"
-                          onClick={() => navigate(`/audit-entry/${rec.id}`)}
-                        >
-                          Continue editing
-                        </button>
+                        <ActionMenu actions={[{
+                          key: 'continue',
+                          label: 'Continue editing',
+                          icon: actionIcons.edit,
+                          onClick: () => navigate(`/audit-entry/${rec.id}`),
+                        }]} />
                       </td>
                     </tr>
                   ))}

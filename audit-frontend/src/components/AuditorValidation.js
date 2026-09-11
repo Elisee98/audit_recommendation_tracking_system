@@ -10,6 +10,8 @@ import Toast, { useToast } from './Toast';
 import ReassignModal from './ReassignModal';
 import { isAuditor, getUserRole, trackForRole, ROLES } from '../utils/roleUtils';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 import './DirectorReview.css';
 
 const isQmsRec = (rec) => {
@@ -770,12 +772,15 @@ const QueueTable = ({ rows, page, pageSize, setPage, sortField, sortDir, onSort,
   const pageRows = rows.slice((page - 1) * pageSize, page * pageSize);
 
   const thStyle = (field) => ({
-    padding: '0.7rem 1rem',
+    padding: '0.625rem 1rem',
     textAlign: 'left',
     fontWeight: 600,
-    color: 'var(--color-text-muted)',
+    fontSize: '0.6875rem',
+    textTransform: 'uppercase',
+    letterSpacing: '0.06em',
+    color: 'var(--color-text-secondary)',
     whiteSpace: 'nowrap',
-    borderBottom: '1.5px solid var(--color-border)',
+    borderBottom: '1px solid var(--color-border-strong, #cbd5e1)',
     cursor: 'pointer',
     userSelect: 'none',
   });
@@ -790,7 +795,7 @@ const QueueTable = ({ rows, page, pageSize, setPage, sortField, sortDir, onSort,
 
   return (
       <>
-        <div className="recommendations-table table-scrollbar-safe" style={{ overflowX: 'auto', borderRadius: '12px', border: '2px solid var(--color-border)' }}>
+        <div className="recommendations-table table-scrollbar-safe" style={{ overflowX: 'auto', borderRadius: '14px', border: '1px solid var(--color-border)' }}>
           <table>
             <thead>
             <tr>
@@ -814,7 +819,7 @@ const QueueTable = ({ rows, page, pageSize, setPage, sortField, sortDir, onSort,
                     Status <SortIcon field="workflowStatus" current={sortField} dir={sortDir} />
                   </th>
               )}
-              <th style={{ padding: '0.7rem 1rem', textAlign: 'left', fontWeight: 600, color: 'var(--color-text-muted)', borderBottom: '1.5px solid var(--color-border)' }}>
+              <th style={{ padding: '0.625rem 1rem', textAlign: 'left', fontWeight: 600, fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-text-secondary)', borderBottom: '1px solid var(--color-border-strong, #cbd5e1)' }}>
                 Action
               </th>
             </tr>
@@ -837,20 +842,41 @@ const QueueTable = ({ rows, page, pageSize, setPage, sortField, sortDir, onSort,
                         </td>
                     )}
                     <td>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', alignItems: 'flex-start' }}>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', alignItems: 'center' }}>
                         {rec.workflowStatus === 'RETURNED_TO_AUDITOR' && (
                             <span style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--warning-ink)', background: 'var(--warning-bg)', border: '1px solid var(--warning-border)', borderRadius: '20px', padding: '2px 8px', whiteSpace: 'nowrap' }}>
                           Returned by Director
                         </span>
                         )}
-                        {onReview ? (
-                            <button className="btn-review" onClick={() => onReview(rec)}>{showStatus ? 'View' : 'Review & Validate'}</button>
-                        ) : (
-                            <button className="btn-review" style={{ background: 'var(--color-surface-alt)', color: 'var(--color-text)', border: '1px solid var(--color-border)' }} onClick={() => {}}>View</button>
-                        )}
-                        {onReassign && rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && rec.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL' && (
-                            <button className="btn-review" onClick={() => onReassign(rec)} style={{ background: 'var(--info)', color: '#fff', borderColor: 'var(--info)' }} title="Send a linked copy to another department">Reassign</button>
-                        )}
+                        <ActionMenu actions={(() => {
+                          const acts = [];
+                          if (onReview) {
+                            acts.push({
+                              key: 'review',
+                              label: showStatus ? 'View' : 'Review & Validate',
+                              icon: showStatus ? actionIcons.view : actionIcons.approve,
+                              onClick: () => onReview(rec),
+                            });
+                          } else {
+                            acts.push({
+                              key: 'view',
+                              label: 'View',
+                              icon: actionIcons.view,
+                              onClick: () => {},
+                            });
+                          }
+                          if (onReassign && rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && rec.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL') {
+                            acts.push({
+                              key: 'reassign',
+                              label: 'Reassign',
+                              icon: actionIcons.reassign,
+                              divider: true,
+                              danger: true,
+                              onClick: () => onReassign(rec),
+                            });
+                          }
+                          return acts;
+                        })()} />
                       </div>
                     </td>
                   </tr>
