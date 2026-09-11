@@ -5,6 +5,8 @@ import NotificationBell from './NotificationBell';
 import { getUserRole, getUserEmail, trackForRole, getDirectorTitle, isManagementRole } from '../utils/roleUtils';
 import { STATUS_META, LEGEND, resolveStatus, STAGE_LABELS_AUDITOR as STAGE_LABELS } from '../utils/monitoring';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 import '../styles/statusBadges.css';
 import './AuditorMonitoring.css';
 
@@ -231,6 +233,18 @@ const DirectorMonitoring = () => {
                     const statusKey = resolveStatus(r);
                     const meta = STATUS_META[statusKey] || STATUS_META.PENDING;
                     const isReturned = r.workflowStatus === 'RETURNED_BY_AUDITOR' || r.workflowStatus === 'RETURNED_TO_FOCAL_PERSON';
+                    const acts = [
+                      { key: 'view', label: 'View', icon: actionIcons.view, onClick: () => navigate(`/recommendations/${r.id}`) },
+                    ];
+                    if (r.workflowStatus === 'PENDING_DISPATCH') {
+                      acts.push({ key: 'dispatch', label: 'Dispatch', icon: actionIcons.send, onClick: () => navigate('/director-review') });
+                    }
+                    if (r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || r.workflowStatus === 'AUDITOR_VALIDATED' || r.workflowStatus === 'PROPOSED_TO_DIRECTOR') {
+                      acts.push({ key: 'validate', label: 'Validate', icon: actionIcons.approve, onClick: () => navigate('/director-review') });
+                    }
+                    if (r.workflowStatus === 'VALIDATED_BY_DIRECTOR' && r.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL') {
+                      acts.push({ key: 'reassign', label: 'Reassign', icon: actionIcons.reassign, divider: true, danger: true, onClick: () => navigate('/director-review') });
+                    }
                     return (
                       <tr key={r.id}>
                         <td>
@@ -259,24 +273,7 @@ const DirectorMonitoring = () => {
                           {r.initialDeadline ? new Date(r.initialDeadline).toLocaleDateString() : '—'}
                         </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <button className="am-btn am-btn-view" onClick={() => navigate(`/recommendations/${r.id}`)}>
-                            View
-                          </button>
-                          {r.workflowStatus === 'PENDING_DISPATCH' && (
-                            <button className="am-btn am-btn-primary" onClick={() => navigate('/director-review')}>
-                              Dispatch
-                            </button>
-                          )}
-                          {(r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || r.workflowStatus === 'AUDITOR_VALIDATED' || r.workflowStatus === 'PROPOSED_TO_DIRECTOR') && (
-                            <button className="am-btn am-btn-primary" onClick={() => navigate('/director-review')}>
-                              Validate
-                            </button>
-                          )}
-                          {r.workflowStatus === 'VALIDATED_BY_DIRECTOR' && r.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL' && (
-                            <button className="am-btn" style={{ background: 'var(--info)', color: '#fff' }} onClick={() => navigate('/director-review')}>
-                              Reassign
-                            </button>
-                          )}
+                          <ActionMenu actions={acts} />
                         </td>
                       </tr>
                     );

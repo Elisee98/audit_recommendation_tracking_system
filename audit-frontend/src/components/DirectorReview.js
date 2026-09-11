@@ -7,6 +7,8 @@ import Toast, { useToast } from './Toast';
 import { isManagementRole, getDirectorTitle, getUserRole, trackForRole } from '../utils/roleUtils';
 import { ALL_DEPARTMENTS, getSubUnitsForDepartment, getSelectableUnits, RECOMMENDATION_DEPARTMENTS } from '../utils/departments';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 import './DirectorReview.css';
 
 // Statuses the director should see/act on in the queue. Includes the parallel
@@ -1267,7 +1269,7 @@ const DirectorReview = () => {
               </div>
             ) : (
               <>
-                <div className="recommendations-table table-scrollbar-safe" style={{ overflowX: 'auto', borderRadius: '12px', border: '2px solid var(--color-border)' }}>
+                <div className="recommendations-table table-scrollbar-safe" style={{ overflowX: 'auto', borderRadius: '14px', border: '1px solid var(--color-border)' }}>
                   <table>
                     <thead>
                       <tr>
@@ -1326,19 +1328,23 @@ const DirectorReview = () => {
                             )}
                           </td>
                           <td>
-                            {rec.workflowStatus === 'FORWARDED_TO_INTERNAL_AUDIT' ? (
-                              <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ background: 'var(--color-primary)', color: '#fff', borderColor: 'var(--color-primary)' }}>Dispatch (IA)</button>
-                            ) : rec.workflowStatus === 'PENDING_DISPATCH' ? (
-                              <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ background: 'var(--color-primary)', color: '#fff', borderColor: 'var(--color-primary)' }}>Dispatch</button>
-                            ) : rec.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || rec.workflowStatus === 'AUDITOR_VALIDATED' ? (
-                              <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ background: 'var(--brand-400)', color: '#fff', borderColor: 'var(--brand-400)' }}>Validate</button>
-                            ) : rec.workflowStatus === 'PROPOSED_TO_DIRECTOR' ? (
-                              <button className="btn-review" onClick={() => handleReviewClick(rec)}>Validate</button>
-                            ) : rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && rec.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL' ? (
-                              <button className="btn-review" onClick={() => openReassignDialog(rec)} style={{ background: 'var(--info)', color: '#fff', borderColor: 'var(--info)' }} title="Send a linked copy to another department">Reassign</button>
-                            ) : (
-                              <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ opacity: 0.75 }}>View</button>
-                            )}
+                            <div style={{ display: 'flex', justifyContent: 'center' }}>
+                              <ActionMenu actions={(() => {
+                                const acts = [];
+                                if (rec.workflowStatus === 'PENDING_DISPATCH') {
+                                  acts.push({ key: 'dispatch', label: 'Dispatch', icon: actionIcons.send, onClick: () => handleReviewClick(rec) });
+                                } else if (rec.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || rec.workflowStatus === 'AUDITOR_VALIDATED' || rec.workflowStatus === 'PROPOSED_TO_DIRECTOR') {
+                                  acts.push({ key: 'validate', label: 'Validate', icon: actionIcons.approve, onClick: () => handleReviewClick(rec) });
+                                }
+                                if (rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && rec.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL') {
+                                  acts.push({ key: 'reassign', label: 'Reassign', icon: actionIcons.reassign, divider: true, danger: true, onClick: () => openReassignDialog(rec) });
+                                }
+                                if (!acts.length) {
+                                  acts.push({ key: 'view', label: 'View', icon: actionIcons.view, onClick: () => handleReviewClick(rec) });
+                                }
+                                return acts;
+                              })()} />
+                            </div>
                           </td>
                         </tr>
                       ))}

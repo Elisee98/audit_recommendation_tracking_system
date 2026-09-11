@@ -3,8 +3,17 @@ import { useNavigate } from 'react-router-dom';
 import { evidenceService, auditRecommendationService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import { getUserDepartment, getUserRole, getUserEmail } from '../utils/roleUtils';
-import { fmtDateTime } from '../utils/dates';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
+
+const fmtDate = (s) => {
+  if (!s) return '—';
+  return new Date(s).toLocaleString('en-GB', {
+    day: '2-digit', month: 'short', year: 'numeric',
+    hour: '2-digit', minute: '2-digit',
+  });
+};
 
 const DepartmentSentEvidencePage = () => {
   const navigate   = useNavigate();
@@ -159,13 +168,13 @@ const DeptEvidenceTable = ({ title, accentColor, accentBg, items, recStatusMap, 
       <span style={{ display: 'inline-block', width: 4, height: 20, borderRadius: 2, background: accentColor }} />
       <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--color-heading)' }}>{title}</h2>
     </div>
-    <div style={{ borderRadius: 12, border: '1.5px solid var(--color-border)', overflow: 'hidden', background: 'var(--color-surface)' }}>
+    <div style={{ borderRadius: 14, border: '1px solid var(--color-border)', overflow: 'hidden', background: 'var(--color-surface)' }}>
       <div className="table-scrollbar-safe" style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
           <thead>
             <tr style={{ background: 'var(--color-surface-alt)' }}>
               {['File / Attachment', 'Date Submitted', 'Status', 'Actions'].map((h) => (
-                <th key={h} style={{ padding: '0.7rem 1rem', textAlign: 'left', fontWeight: 600, color: 'var(--color-text-muted)', whiteSpace: 'nowrap', borderBottom: '1.5px solid var(--color-border)' }}>
+                <th key={h} style={{ padding: '0.625rem 1rem', textAlign: 'left', fontWeight: 600, fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap', borderBottom: '1px solid var(--color-border-strong, #cbd5e1)' }}>
                   {h}
                 </th>
               ))}
@@ -189,8 +198,8 @@ const DeptEvidenceTable = ({ title, accentColor, accentBg, items, recStatusMap, 
 
               return (
                 <React.Fragment key={ev.id}>
-                  <tr style={{ borderBottom: '1px solid var(--color-border)', background: idx % 2 === 0 ? 'transparent' : 'var(--color-surface-alt)' }}>
-                    <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text)' }}>
+                  <tr style={{ borderBottom: '1px solid var(--color-border)' }}>
+                    <td style={{ padding: '0.625rem 1rem', color: 'var(--color-text)', fontSize: '0.8125rem' }}>
                       {ev.fileName
                         ? <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                             <FileIcon />
@@ -198,19 +207,25 @@ const DeptEvidenceTable = ({ title, accentColor, accentBg, items, recStatusMap, 
                           </span>
                         : <span style={{ color: 'var(--color-text-muted)', fontStyle: 'italic' }}>Text only (no attachment)</span>}
                     </td>
-                    <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
-                      {fmtDateTime(ev.uploadedAt)}
+                    <td style={{ padding: '0.625rem 1rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap', fontSize: '0.8125rem' }}>
+                      {fmtDate(ev.uploadedAt)}
                     </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>{statusBadge}</td>
-                    <td style={{ padding: '0.6rem 1rem', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-                        {ev.fileName && <Btn onClick={() => evidenceService.openFile(ev.id, ev.fileName)} title="Open file">Open</Btn>}
-                        {ev.fileName && <Btn onClick={() => evidenceService.downloadFile(ev.id, ev.fileName)} title="Download">↓</Btn>}
-                        <Btn onClick={() => setExpandedId(isOpen ? null : ev.id)} title="Show/hide details">{isOpen ? '▲' : '▼'}</Btn>
-                        <Btn primary onClick={() => navigate(`/department/evidence?edit=${ev.id}`)} title="Edit this submission">Edit</Btn>
-                        {ev.auditRecommendationId && (
-                          <Btn onClick={() => navigate(`/reports?highlight=${ev.auditRecommendationId}`)} title="View in Reports">→ Rec</Btn>
-                        )}
+                    <td style={{ padding: '0.625rem 1rem', fontSize: '0.8125rem' }}>{statusBadge}</td>
+                    <td style={{ padding: '0.625rem 1rem', whiteSpace: 'nowrap', fontSize: '0.8125rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'center' }}>
+                        <ActionMenu actions={(() => {
+                          const acts = [];
+                          if (ev.fileName) {
+                            acts.push({ key: 'open', label: 'Open file', icon: actionIcons.openFile, onClick: () => evidenceService.openFile(ev.id) });
+                            acts.push({ key: 'download', label: 'Download', icon: actionIcons.download, onClick: () => evidenceService.downloadFile(ev.id, ev.fileName) });
+                          }
+                          acts.push({ key: 'details', label: isOpen ? 'Hide details' : 'Show details', icon: isOpen ? actionIcons.hideDetails : actionIcons.showDetails, onClick: () => setExpandedId(isOpen ? null : ev.id) });
+                          acts.push({ key: 'edit', label: 'Edit', icon: actionIcons.edit, divider: true, onClick: () => navigate(`/department/evidence?edit=${ev.id}`) });
+                          if (ev.auditRecommendationId) {
+                            acts.push({ key: 'linked', label: 'View in Reports', icon: actionIcons.openRec, onClick: () => navigate(`/reports?highlight=${ev.auditRecommendationId}`) });
+                          }
+                          return acts;
+                        })()} />
                       </div>
                     </td>
                   </tr>
@@ -226,7 +241,7 @@ const DeptEvidenceTable = ({ title, accentColor, accentBg, items, recStatusMap, 
                         )}
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '0.75rem 2rem' }}>
                           <DetailField label="File" value={ev.fileName || 'Text only'} />
-                          <DetailField label="Submitted" value={fmtDateTime(ev.uploadedAt)} />
+                          <DetailField label="Submitted" value={fmtDate(ev.uploadedAt)} />
                           <DetailField label="Status" value={ev.auditRecommendationId ? `Linked (${ev.linkedRecommendationNumber || `#${ev.auditRecommendationId}`})` : 'Pending'} />
                         </div>
                         {ev.implementationActivities && <DetailField label="Implementation Activities" value={ev.implementationActivities} block />}

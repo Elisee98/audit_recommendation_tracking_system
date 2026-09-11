@@ -26,7 +26,6 @@ import MeetingInboxPage from './components/MeetingInboxPage';
 import DraftRecommendationsPage from './components/DraftRecommendationsPage';
 import AuditorValidation from './components/AuditorValidation';
 import AuditorMonitoring from './components/AuditorMonitoring';
-import Profile from './components/Profile';
 
 import './App.css';
 
@@ -73,7 +72,6 @@ const App = () => {
         <Route path="/login" element={<Login />} />
         {/* Core navigation */}
         <Route path="/home" element={<Protected><Home /></Protected>} />
-        <Route path="/profile" element={<Protected><Profile /></Protected>} />
         <Route path="/dashboard" element={<Protected><Dashboard /></Protected>} />
         <Route path="/settings" element={<Protected><Settings /></Protected>} />
         <Route path="/help" element={<Protected><HelpSupport /></Protected>} />

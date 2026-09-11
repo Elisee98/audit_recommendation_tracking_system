@@ -939,35 +939,36 @@
 .am-table-wrap {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 12px;
+  border-radius: 14px;
   overflow-x: auto;
-  box-shadow: 0 2px 8px rgba(15, 52, 96, 0.06);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
 .am-table {
   width: max-content;
   min-width: 100%;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
 }
 
 .am-table th {
   text-align: left;
-  padding: 0.7rem 1rem;
+  padding: 0.625rem 1rem;
   background: var(--color-surface-alt);
   color: var(--color-text-secondary);
-  font-size: 0.72rem;
+  font-size: 0.6875rem;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-weight: 700;
-  border-bottom: 1px solid var(--color-border);
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  border-bottom: 1px solid var(--color-border-strong, #cbd5e1);
   white-space: nowrap;
 }
 
 .am-table td {
-  padding: 0.8rem 1rem;
+  padding: 0.625rem 1rem;
   border-bottom: 1px solid var(--color-border);
   vertical-align: middle;
+  font-size: 0.8125rem;
   white-space: nowrap;
 }
 
@@ -975,15 +976,19 @@
   border-bottom: none;
 }
 
+.am-table tbody tr {
+  transition: background-color 0.12s ease;
+}
+
 .am-table tbody tr:hover {
-  background: var(--color-surface-alt);
+  background: var(--gray-50, #f8fafc);
 }
 
 .am-table-empty {
   padding: 1.5rem;
   text-align: center;
   color: var(--color-text-muted);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
 }
 
 .am-btn {
