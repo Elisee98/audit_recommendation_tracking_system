@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import './Toast.css';
 
 /**
@@ -59,23 +59,66 @@ const ToastItem = ({ toast, onClose }) => {
   const { message, subMessage, type = 'info' } = toast;
   const autoDismiss = AUTO_DISMISS_MS[type] || 0;
 
+  const [paused, setPaused] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+
+  const remainingRef = useRef(autoDismiss);
+  const startRef = useRef(0);
+  const timerRef = useRef(null);
+
+  /* New toast (fresh id) → reset the remaining budget. */
   useEffect(() => {
-    if (autoDismiss > 0) {
-      const timer = setTimeout(onClose, autoDismiss);
-      return () => clearTimeout(timer);
+    remainingRef.current = autoDismiss;
+    startRef.current = 0;
+  }, [toast.id, autoDismiss]);
+
+  const stopTimer = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    if (startRef.current) {
+      remainingRef.current = Math.max(0, remainingRef.current - (performance.now() - startRef.current));
+      startRef.current = 0;
     }
-  }, [autoDismiss, onClose]);
+  }, []);
+
+  /* Always animate out before asking the parent to unmount. */
+  const handleDismiss = useCallback(() => {
+    stopTimer();
+    setLeaving(true);
+    timerRef.current = setTimeout(onClose, 220);
+  }, [onClose, stopTimer]);
+
+  useEffect(() => {
+    if (autoDismiss <= 0) return undefined;
+
+    if (paused) {
+      stopTimer();
+      return undefined;
+    }
+
+    startRef.current = performance.now();
+    timerRef.current = setTimeout(handleDismiss, remainingRef.current);
+    return stopTimer;
+  }, [paused, autoDismiss, handleDismiss, stopTimer]);
 
   return (
-    <div className={`toast-item toast-${type}`} role="alert">
+    <div
+      className={`toast-item toast-${type}${leaving ? ' toast-leaving' : ''}`}
+      role="alert"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+    >
       <div className="toast-body">
-        {ICONS[type]}
+        <span className={`toast-icon-badge toast-icon-badge--${type}`}>
+          {ICONS[type]}
+          {type === 'success' && <span className="toast-burst" aria-hidden="true" />}
+        </span>
         <div className="toast-text">
           <p className="toast-message">{message}</p>
           {subMessage && <p className="toast-sub">{subMessage}</p>}
         </div>
       </div>
-      <button className="toast-close" onClick={onClose} aria-label="Close">
+      <button className="toast-close" onClick={handleDismiss} aria-label="Close">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
           <line x1="18" y1="6" x2="6" y2="18" />
           <line x1="6" y1="6" x2="18" y2="18" />
@@ -115,4 +158,3 @@ export const useToast = () => {
 
   return { toasts, showToast, removeToast };
 };
-

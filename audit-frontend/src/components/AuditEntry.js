@@ -6,12 +6,137 @@ import { ALL_DEPARTMENTS, getSubUnitsForDepartment } from '../utils/departments'
 import Toast, { useToast } from './Toast';
 import Navbar from './Navbar';
 import SupportingFilesUpload, { uploadSupportingFiles } from './SupportingFilesUpload';
+import FormWizard from './FormWizard';
 import './AuditEntry.css';
 
 // Standard "Type of Audit Carried Out" options. Any legacy value found on an
 // existing record is appended to the list dynamically so it is never lost.
 const AUDIT_TYPES = ['IT Audit', 'Performance Audit', 'Compliance Audit'];
 const OTHER_AUDIT_TYPE = '__other_audit_type__';
+
+// The four logical steps of the entry wizard. Labels mirror the section headers
+// already used by the form (Basic Information, Findings & Recommendations,
+// Common Implementation Details, Follow-up).
+const WIZARD_STEPS = [
+  { id: 'basic', label: 'Basic Information' },
+  { id: 'findings', label: 'Findings & Recommendations' },
+  { id: 'implementation', label: 'Implementation Details' },
+  { id: 'followup', label: 'Follow-up & Submission' },
+];
+
+const formatFileSize = (bytes) => {
+  if (!bytes) return '';
+  const k = 1024;
+  const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+  const i = Math.min(Math.floor(Math.log(bytes) / Math.log(k)), sizes.length - 1);
+  return `${Math.round((bytes / Math.pow(k, i)) * 100) / 100} ${sizes[i]}`;
+};
+
+const ReportUploadIcon = () => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none"
+    stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242" />
+    <path d="M12 12v9" />
+    <path d="m16 16-4-4-4 4" />
+  </svg>
+);
+
+const CloseIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <line x1="18" y1="6" x2="6" y2="18" />
+    <line x1="6" y1="6" x2="18" y2="18" />
+  </svg>
+);
+
+/**
+ * Presentation-only single-file uploader for the Final Audit Report field.
+ * Mirrors the modern drag-and-drop style used by SupportingFilesUpload while
+ * preserving the original behavior exactly: one file, 50 MB limit, same error
+ * message, and the same shared input ref used to reset after a save.
+ */
+const FinalReportUploader = ({ value, onChange, error, isEdit, inputRef, disabled }) => {
+  const [dragOver, setDragOver] = useState(false);
+
+  return (
+    <div className="final-report-upload">
+      <div
+        className={`final-report-dropzone${dragOver ? ' dragover' : ''}${disabled ? ' disabled' : ''}`}
+        onDragEnter={(e) => { if (!disabled) e.preventDefault(); }}
+        onDragOver={(e) => { e.preventDefault(); if (!disabled) setDragOver(true); }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragOver(false);
+          if (!disabled) onChange(e.dataTransfer.files && e.dataTransfer.files[0]);
+        }}
+        onClick={() => { if (!disabled) inputRef.current && inputRef.current.click(); }}
+        role="button"
+        aria-label="Drag and drop the final audit report here, or browse"
+        tabIndex={disabled ? -1 : 0}
+        onKeyDown={(e) => {
+          if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault();
+            inputRef.current && inputRef.current.click();
+          }
+        }}
+      >
+        <span className="final-report-dropzone-icon"><ReportUploadIcon /></span>
+        <span className="final-report-dropzone-texts">
+          <p className="final-report-dropzone-text">
+            {value
+              ? 'Replace the final audit report'
+              : <>Drag and drop the final audit report here, or <span className="final-report-browse">browse</span></>}
+          </p>
+          <p className="final-report-dropzone-sub">Single file up to 50 MB — all document types supported</p>
+        </span>
+        <input
+          ref={inputRef}
+          type="file"
+          id="attachment"
+          name="attachment"
+          className="final-report-dropzone-input"
+          onChange={(e) => { onChange(e.target.files && e.target.files[0]); e.target.value = ''; }}
+          disabled={disabled}
+          tabIndex={-1}
+        />
+      </div>
+
+      {error && <span className="error-message">{error}</span>}
+
+      {value && (
+        <div className="final-report-filecard">
+          <span className="final-report-file-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+              <polyline points="14 2 14 8 20 8" />
+            </svg>
+          </span>
+          <span className="final-report-file-info">
+            <span className="final-report-file-name" title={value.name}>{value.name}</span>
+            <span className="final-report-file-size">{formatFileSize(value.size)}</span>
+          </span>
+          <button
+            type="button"
+            className="final-report-file-remove"
+            onClick={() => { if (inputRef.current) inputRef.current.value = ''; onChange(null); }}
+            disabled={disabled}
+            aria-label="Remove selected report"
+            title="Remove file"
+          >
+            <CloseIcon />
+          </button>
+        </div>
+      )}
+
+      {isEdit && !value && (
+        <span className="field-hint">
+          Leave blank to keep the existing report. Select a file only to replace it.
+        </span>
+      )}
+    </div>
+  );
+};
 
 const AuditEntry = () => {
   const navigate = useNavigate();
@@ -85,12 +210,29 @@ const AuditEntry = () => {
   const [linkedEvidenceIds, setLinkedEvidenceIds] = useState([]);
   const [pendingStandaloneEvidence, setPendingStandaloneEvidence] = useState([]);
   const [loadingStandaloneEvidence, setLoadingStandaloneEvidence] = useState(false);
+  const [step, setStep] = useState(0);
+  const [maxReached, setMaxReached] = useState(0);
+  const [removingIds, setRemovingIds] = useState({});
 
   // Helpers for multi-entry list fields
   const addListItem = (setter) => setter((prev) => [...prev, { id: Date.now(), value: '' }]);
   const removeListItem = (setter, itemId) => setter((prev) => prev.filter((item) => item.id !== itemId));
   const updateListItem = (setter, itemId, value) =>
     setter((prev) => prev.map((item) => (item.id === itemId ? { ...item, value } : item)));
+
+  // Presentation-only exit animation: mark the row as leaving, then remove it
+  // from state after the CSS slide-out completes. Data logic is untouched.
+  const requestRemoveListItem = (setter, itemId) => {
+    setRemovingIds((prev) => ({ ...prev, [itemId]: true }));
+    window.setTimeout(() => {
+      setRemovingIds((prev) => {
+        const next = { ...prev };
+        delete next[itemId];
+        return next;
+      });
+      removeListItem(setter, itemId);
+    }, 170);
+  };
 
   const recommendationTypes = useMemo(() => {
     if (userRole === ROLES.TEAM_LEADER_QMS || userRole === ROLES.QMS_AUDITOR) {
@@ -113,6 +255,105 @@ const AuditEntry = () => {
     if (current && !list.includes(current)) list.push(current);
     return list;
   }, [formData.auditType]);
+
+  // ── Wizard navigation ────────────────────────────────────────────────
+  // Per-step validation mirrors the exact rules and messages used by
+  // validateRequiredFields at submit time, scoped to each wizard step. It is
+  // pure — it reads a data object, so the same rules can re-check a restored
+  // draft. Submit-time validation (validateRequiredFields) is untouched.
+  const computeStepErrors = (stepIndex, data = {}) => {
+    const {
+      auditTeams: teams,
+      formData: fd,
+      findings: fnds,
+      auditorFollowUpList: audits,
+      isEditMode: edit,
+    } = data;
+    const errs = {};
+
+    if (stepIndex === 0) {
+      if (!teams || !teams.some((t) => t.value.trim() !== '')) errs.auditTeam = 'At least one audit team is required';
+      if (!fd.auditType?.trim()) errs.auditType = 'Required';
+      if (!fd.reportTitle?.trim()) errs.reportTitle = 'Required';
+      return errs;
+    }
+
+    if (stepIndex === 1) {
+      (fnds || []).forEach((finding, index) => {
+        if (!finding.findingTitle?.trim()) errs[`finding_${index}_title`] = 'Required';
+        if (!finding.description?.trim()) errs[`finding_${index}_description`] = 'Required';
+        if (!finding.recommendation?.trim()) errs[`finding_${index}_recommendation`] = 'Required';
+        if (finding.deadline && finding.deadline < today) {
+          errs[`finding_${index}_deadline`] = 'Deadline cannot be in the past';
+        }
+      });
+      if (!fd.recommendationType?.trim()) errs.recommendationType = 'Required';
+      return errs;
+    }
+
+    if (stepIndex === 2) {
+      const hasAnyDeadline = Boolean(fd.deadline) || (fnds || []).some((f) => f.deadline);
+      if (!hasAnyDeadline) {
+        errs.deadline = 'Set an implementation deadline (overall, or on a finding)';
+      } else if (fd.deadline && fd.deadline < today) {
+        errs.deadline = 'Deadline cannot be in the past';
+      }
+      if (!edit && !fd.attachment) errs.attachment = 'Final Audit Report is required';
+      return errs;
+    }
+
+    if (stepIndex === 3) {
+      if (!fd.responsibleDepartment?.trim()) errs.responsibleDepartment = 'Required';
+      if (!audits || !audits.some((a) => a.value.trim() !== '')) {
+        errs.auditorFollowUp = 'At least one auditor responsible for follow-up is required';
+      }
+      return errs;
+    }
+
+    return errs;
+  };
+
+  const stepDataValue = () => ({ auditTeams, formData, findings, auditorFollowUpList, isEditMode });
+
+  // "Ready for next step" cue — the Next button enables only when every
+  // required field on the current step is filled in correctly.
+  const isStepValid = Object.keys(computeStepErrors(step, stepDataValue())).length === 0;
+
+  // Advance only when the current step is complete; otherwise surface the same
+  // inline messages shown at submit time and stay on the step.
+  const handleNext = () => {
+    const errs = computeStepErrors(step, stepDataValue());
+    if (Object.keys(errs).length > 0) {
+      setErrors((prev) => ({ ...prev, ...errs }));
+      return;
+    }
+    const next = step + 1;
+    setStep(next);
+    setMaxReached((prev) => Math.max(prev, next));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleBack = () => {
+    if (step === 0) return;
+    setStep(step - 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Stepper clicks: backward to any reached step jumps immediately; forward
+  // clicks validate the current step first (same rules as Next).
+  const handleStepClick = (target) => {
+    if (target === step) return;
+    if (target > step) {
+      const errs = computeStepErrors(step, stepDataValue());
+      if (Object.keys(errs).length > 0) {
+        setErrors((prev) => ({ ...prev, ...errs }));
+        return;
+      }
+      setMaxReached((prev) => Math.max(prev, target));
+    }
+    setStep(target);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   useEffect(() => {
     const role = getUserRole();
@@ -301,6 +542,29 @@ const AuditEntry = () => {
         if (Array.isArray(s.auditTeams) && s.auditTeams.length) setAuditTeams(s.auditTeams);
         if (Array.isArray(s.responsibleStaffList) && s.responsibleStaffList.length) setResponsibleStaffList(s.responsibleStaffList);
         if (Array.isArray(s.auditorFollowUpList) && s.auditorFollowUpList.length) setAuditorFollowUpList(s.auditorFollowUpList);
+
+        // Resume where the user left off: prefer the stored step, otherwise land
+        // on the first step whose required fields are still incomplete.
+        const savedStep = parseInt(s.wizardStep, 10);
+        if (Number.isInteger(savedStep) && savedStep >= 0 && savedStep < WIZARD_STEPS.length) {
+          setStep(savedStep);
+          setMaxReached((prev) => Math.max(prev, savedStep));
+        } else {
+          for (let i = 0; i < WIZARD_STEPS.length; i += 1) {
+            const errs = computeStepErrors(i, {
+              auditTeams: Array.isArray(s.auditTeams) ? s.auditTeams : [],
+              formData: s.formData || {},
+              findings: Array.isArray(s.findings) ? s.findings : [],
+              auditorFollowUpList: Array.isArray(s.auditorFollowUpList) ? s.auditorFollowUpList : [],
+              isEditMode: false,
+            });
+            if (Object.keys(errs).length > 0) {
+              setStep(i);
+              setMaxReached(i);
+              break;
+            }
+          }
+        }
       }
     } catch { /* ignore */ }
     restoredRef.current = true;
@@ -317,10 +581,10 @@ const AuditEntry = () => {
       const serializableFindings = findings.map(({ supportingFiles, ...finding }) => finding);
       sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({
         formData: fd, findings: serializableFindings, activities, auditTeams, responsibleStaffList, auditorFollowUpList,
-        auditTypeSelect, customAuditType,
+        auditTypeSelect, customAuditType, wizardStep: step,
       }));
     } catch { /* ignore (e.g. storage full) */ }
-  }, [isEditMode, formData, findings, activities, auditTeams, responsibleStaffList, auditorFollowUpList, auditTypeSelect, customAuditType]);
+  }, [isEditMode, formData, findings, activities, auditTeams, responsibleStaffList, auditorFollowUpList, auditTypeSelect, customAuditType, step]);
 
   const implementationStatuses = [
     'Pending',
@@ -354,6 +618,75 @@ const AuditEntry = () => {
     } else if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: '' }));
     }
+  };
+
+  // Presentation-only inline validation on blur: surfaces the same required
+  // messages used at submit time, directly under the field. Submit-time
+  // validation in validateRequiredFields is untouched.
+  const handleFieldBlur = (name, value) => {
+    if (name === 'deadline') {
+      setErrors((prev) => ({
+        ...prev,
+        deadline: value && value < today ? 'Deadline cannot be in the past' : '',
+      }));
+      return;
+    }
+    const requiredMap = {
+      auditType: 'Required',
+      reportTitle: 'Required',
+      recommendationType: 'Required',
+      responsibleDepartment: 'Required',
+    };
+    if (requiredMap[name]) {
+      setErrors((prev) => ({
+        ...prev,
+        [name]: value && value.trim() ? '' : requiredMap[name],
+      }));
+    }
+  };
+
+  // Blur check for the dynamic (team / auditor) lists — at least one row must
+  // have a value, matching the submit-time rules.
+  const handleListFieldBlur = (list, key) => {
+    const hasValue = list.some((item) => item.value.trim() !== '');
+    setErrors((prev) => ({
+      ...prev,
+      [key]: hasValue
+        ? ''
+        : key === 'auditTeam'
+          ? 'At least one audit team is required'
+          : 'At least one auditor responsible for follow-up is required',
+    }));
+  };
+
+  // Blur check for per-finding required fields / deadlines.
+  const handleFindingBlur = (finding, index, field, value) => {
+    if (field === 'deadline') {
+      setErrors((prev) => ({
+        ...prev,
+        [`finding_${index}_deadline`]: value && value < today ? 'Deadline cannot be in the past' : '',
+      }));
+      return;
+    }
+    const keyMap = { findingTitle: 'title', description: 'description', recommendation: 'recommendation' };
+    const key = keyMap[field];
+    if (!key) return;
+    setErrors((prev) => ({
+      ...prev,
+      [`finding_${index}_${key}`]: value && value.trim() ? '' : 'Required',
+    }));
+  };
+
+  // Single-file handler for the styled Final Audit Report uploader. Behavior is
+  // identical to the old raw input (one file, 50 MB limit, same message).
+  const handleReportFileSelect = (file) => {
+    if (file && file.size > 50 * 1024 * 1024) {
+      setErrors((prev) => ({ ...prev, attachment: 'File exceeds the 50 MB limit. Please compress or split the report.' }));
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    setErrors((prev) => ({ ...prev, attachment: '' }));
+    setFormData((prev) => ({ ...prev, attachment: file }));
   };
 
   const handleAuditTypeChange = (e) => {
@@ -408,6 +741,19 @@ const AuditEntry = () => {
     if (findings.length > 1) {
       setFindings((prev) => prev.filter((finding) => finding.id !== id));
     }
+  };
+
+  // Presentation-only exit animation for finding cards (see requestRemoveListItem).
+  const requestRemoveFinding = (findingId) => {
+    setRemovingIds((prev) => ({ ...prev, [findingId]: true }));
+    window.setTimeout(() => {
+      setRemovingIds((prev) => {
+        const next = { ...prev };
+        delete next[findingId];
+        return next;
+      });
+      removeFinding(findingId);
+    }, 180);
   };
 
   const handleActivityChange = (id, value) => {
@@ -715,8 +1061,14 @@ const AuditEntry = () => {
       </header>
 
       <main className="audit-entry-main">
+        <FormWizard
+          steps={WIZARD_STEPS}
+          activeStep={step}
+          maxReached={maxReached}
+          onStepClick={handleStepClick}
+        >
         <form onSubmit={handleSubmit} className="audit-entry-form">
-          {/* Basic Information Section */}
+          {step === 0 && (
           <section className="form-section">
             <h2 className="section-title">Basic Information</h2>
 
@@ -731,22 +1083,33 @@ const AuditEntry = () => {
                   </button>
                 </div>
                 {auditTeams.map((team, index) => (
-                  <div key={team.id} className="activity-item" style={{ marginBottom: '0.5rem' }}>
+                  <div key={team.id} className={`activity-item${removingIds[team.id] ? ' is-removing' : ''}`} style={{ marginBottom: '0.5rem' }}>
+                    <span className="activity-grip" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                        <circle cx="8" cy="6" r="1.7" /><circle cx="16" cy="6" r="1.7" />
+                        <circle cx="8" cy="12" r="1.7" /><circle cx="16" cy="12" r="1.7" />
+                        <circle cx="8" cy="18" r="1.7" /><circle cx="16" cy="18" r="1.7" />
+                      </svg>
+                    </span>
                     <div className="activity-number">{index + 1}</div>
                     <input
                       type="text"
                       value={team.value}
                       onChange={(e) => updateListItem(setAuditTeams, team.id, e.target.value)}
+                      onBlur={() => handleListFieldBlur(auditTeams, 'auditTeam')}
                       placeholder="Enter audit team name"
                       className={`activity-input ${errors.auditTeam && index === 0 ? 'error' : ''}`}
                     />
                     {auditTeams.length > 1 && (
                       <button
                         type="button"
-                        className="btn-remove"
-                        onClick={() => removeListItem(setAuditTeams, team.id)}
+                        className="btn-row-remove"
+                        onClick={() => requestRemoveListItem(setAuditTeams, team.id)}
+                        disabled={!!removingIds[team.id]}
+                        aria-label={`Remove team ${index + 1}`}
+                        title="Remove"
                       >
-                        Remove
+                        <CloseIcon />
                       </button>
                     )}
                   </div>
@@ -763,6 +1126,7 @@ const AuditEntry = () => {
                   name="auditType"
                   value={auditTypeSelect}
                   onChange={handleAuditTypeChange}
+                  onBlur={() => handleFieldBlur('auditType', formData.auditType)}
                   className={errors.auditType ? 'error' : ''}
                 >
                   <option value="">Select audit type</option>
@@ -811,6 +1175,7 @@ const AuditEntry = () => {
                   name="reportTitle"
                   value={formData.reportTitle}
                   onChange={handleChange}
+                  onBlur={() => handleFieldBlur('reportTitle', formData.reportTitle)}
                   className={errors.reportTitle ? 'error' : ''}
                   placeholder="Enter audit report title"
                 />
@@ -830,8 +1195,9 @@ const AuditEntry = () => {
               </div>
             </div>
           </section>
+          )}
 
-          {/* Finding and Recommendation Section */}
+          {step === 1 && (
           <section className="form-section">
             <div className="section-header" style={{ marginBottom: '1rem' }}>
               <h2 className="section-title">Findings & Recommendations</h2>
@@ -843,10 +1209,16 @@ const AuditEntry = () => {
             </div>
 
             {findings.map((finding, index) => (
-              <div key={finding.id} className="finding-card" style={{ marginBottom: '1.5rem', padding: '1rem', border: '1px solid var(--color-border)', borderRadius: '8px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+              <div key={finding.id} className={`finding-card${removingIds[finding.id] ? ' is-removing' : ''}`}>
+                <div className="finding-card-header">
+                  <span className="finding-card-label">Finding {index + 1}</span>
                   {!isEditMode && findings.length > 1 && (
-                    <button type="button" className="btn-remove" onClick={() => removeFinding(finding.id)}>
+                    <button
+                      type="button"
+                      className="btn-remove"
+                      onClick={() => requestRemoveFinding(finding.id)}
+                      disabled={!!removingIds[finding.id]}
+                    >
                       Remove Finding
                     </button>
                   )}
@@ -862,6 +1234,7 @@ const AuditEntry = () => {
                       id={`findingTitle_${finding.id}`}
                       value={finding.findingTitle}
                       onChange={(e) => handleFindingChange(finding.id, 'findingTitle', e.target.value)}
+                      onBlur={() => handleFindingBlur(finding, index, 'findingTitle', finding.findingTitle)}
                       className={errors[`finding_${index}_title`] ? 'error' : ''}
                       placeholder="Enter finding title"
                     />
@@ -876,6 +1249,7 @@ const AuditEntry = () => {
                       id={`description_${finding.id}`}
                       value={finding.description}
                       onChange={(e) => handleFindingChange(finding.id, 'description', e.target.value)}
+                      onBlur={() => handleFindingBlur(finding, index, 'description', finding.description)}
                       rows="4"
                       className={errors[`finding_${index}_description`] ? 'error' : ''}
                       placeholder="Enter detailed description of the finding"
@@ -891,6 +1265,7 @@ const AuditEntry = () => {
                       id={`recommendation_${finding.id}`}
                       value={finding.recommendation}
                       onChange={(e) => handleFindingChange(finding.id, 'recommendation', e.target.value)}
+                      onBlur={() => handleFindingBlur(finding, index, 'recommendation', finding.recommendation)}
                       rows="4"
                       className={errors[`finding_${index}_recommendation`] ? 'error' : ''}
                       placeholder="Enter recommendation details"
@@ -930,6 +1305,7 @@ const AuditEntry = () => {
                       value={finding.deadline}
                       min={today}
                       onChange={(e) => handleFindingChange(finding.id, 'deadline', e.target.value)}
+                      onBlur={() => handleFindingBlur(finding, index, 'deadline', finding.deadline)}
                       className={errors[`finding_${index}_deadline`] ? 'error' : ''}
                     />
                     {errors[`finding_${index}_deadline`] && (
@@ -975,6 +1351,7 @@ const AuditEntry = () => {
                   name="recommendationType"
                   value={formData.recommendationType}
                   onChange={handleChange}
+                  onBlur={() => handleFieldBlur('recommendationType', formData.recommendationType)}
                   className={errors.recommendationType ? 'error' : ''}
                 >
                   {recommendationTypes.map((type) => (
@@ -989,8 +1366,9 @@ const AuditEntry = () => {
               </div>
             </div>
           </section>
+          )}
 
-          {/* Implementation Details Section */}
+          {step === 2 && (
           <section className="form-section">
             <h2 className="section-title">Common Implementation Details</h2>
 
@@ -1016,6 +1394,7 @@ const AuditEntry = () => {
                   value={formData.deadline}
                   min={today}
                   onChange={handleChange}
+                  onBlur={() => handleFieldBlur('deadline', formData.deadline)}
                   className={errors.deadline ? 'error' : ''}
                 />
                 {errors.deadline && <span className="error-message">{errors.deadline}</span>}
@@ -1029,29 +1408,14 @@ const AuditEntry = () => {
                 <label htmlFor="attachment">
                   Final Audit Report {!isEditMode && <span className="required">*</span>}
                 </label>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  id="attachment"
-                  name="attachment"
-                  onChange={(e) => {
-                    const f = e.target.files[0];
-                    if (f && f.size > 50 * 1024 * 1024) {
-                      setErrors((prev) => ({ ...prev, attachment: 'File exceeds the 50 MB limit. Please compress or split the report.' }));
-                      e.target.value = '';
-                      return;
-                    }
-                    setErrors((prev) => ({ ...prev, attachment: '' }));
-                    setFormData((prev) => ({ ...prev, attachment: f }));
-                  }}
-                  className={`file-input ${errors.attachment ? 'error' : ''}`}
+                <FinalReportUploader
+                  value={formData.attachment}
+                  onChange={handleReportFileSelect}
+                  error={errors.attachment}
+                  isEdit={isEditMode}
+                  inputRef={fileInputRef}
+                  disabled={loading}
                 />
-                {isEditMode && (
-                  <span className="field-hint" style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                    Leave blank to keep the existing report. Select a file only to replace it.
-                  </span>
-                )}
-                {errors.attachment && <span className="error-message">{errors.attachment}</span>}
               </div>
 
               <div className="form-group full-width">
@@ -1065,7 +1429,15 @@ const AuditEntry = () => {
                   placeholder="Explain what was done or provide additional context"
                 />
               </div>
+            </div>
+          </section>
+          )}
 
+          {step === 3 && (
+          <section className="form-section">
+            <h2 className="section-title">Follow-up</h2>
+
+            <div className="form-grid">
               <div className="form-group">
                 <label htmlFor="responsibleDepartment">
                   Responsible Department <span className="required">*</span>
@@ -1075,6 +1447,7 @@ const AuditEntry = () => {
                   name="responsibleDepartment"
                   value={formData.responsibleDepartment}
                   onChange={handleChange}
+                  onBlur={() => handleFieldBlur('responsibleDepartment', formData.responsibleDepartment)}
                   className={errors.responsibleDepartment ? 'error' : ''}
                 >
                   <option value="">Select Department</option>
@@ -1155,22 +1528,33 @@ const AuditEntry = () => {
                   </button>
                 </div>
                 {auditorFollowUpList.map((auditor, index) => (
-                  <div key={auditor.id} className="activity-item" style={{ marginBottom: '0.5rem' }}>
+                  <div key={auditor.id} className={`activity-item${removingIds[auditor.id] ? ' is-removing' : ''}`} style={{ marginBottom: '0.5rem' }}>
+                    <span className="activity-grip" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
+                        <circle cx="8" cy="6" r="1.7" /><circle cx="16" cy="6" r="1.7" />
+                        <circle cx="8" cy="12" r="1.7" /><circle cx="16" cy="12" r="1.7" />
+                        <circle cx="8" cy="18" r="1.7" /><circle cx="16" cy="18" r="1.7" />
+                      </svg>
+                    </span>
                     <div className="activity-number">{index + 1}</div>
                     <input
                       type="text"
                       value={auditor.value}
                       onChange={(e) => updateListItem(setAuditorFollowUpList, auditor.id, e.target.value)}
+                      onBlur={() => handleListFieldBlur(auditorFollowUpList, 'auditorFollowUp')}
                       placeholder="Enter auditor name"
-                      className="activity-input"
+                      className={`activity-input ${errors.auditorFollowUp && index === 0 ? 'error' : ''}`}
                     />
                     {auditorFollowUpList.length > 1 && (
                       <button
                         type="button"
-                        className="btn-remove"
-                        onClick={() => removeListItem(setAuditorFollowUpList, auditor.id)}
+                        className="btn-row-remove"
+                        onClick={() => requestRemoveListItem(setAuditorFollowUpList, auditor.id)}
+                        disabled={!!removingIds[auditor.id]}
+                        aria-label={`Remove auditor ${index + 1}`}
+                        title="Remove"
                       >
-                        Remove
+                        <CloseIcon />
                       </button>
                     )}
                   </div>
@@ -1180,13 +1564,82 @@ const AuditEntry = () => {
                 )}
               </div>
             </div>
-          </section>
 
-          {/* Form Actions */}
-          <div className="form-actions">
-            <button type="button" className="btn-cancel" onClick={() => navigate('/home')}>
-              Cancel
-            </button>
+            {/* Read-only recap of the key values collected across the steps */}
+            <div className="review-summary">
+              <h3 className="review-summary-title">Final Review Summary</h3>
+              <div className="review-summary-grid">
+                <div className="review-summary-item">
+                  <span>Audit Team</span>
+                  <strong>{auditTeams.filter((t) => t.value.trim()).map((t) => t.value.trim()).join(', ') || '—'}</strong>
+                </div>
+                <div className="review-summary-item">
+                  <span>Audit Type</span>
+                  <strong>{formData.auditType || '—'}</strong>
+                </div>
+                <div className="review-summary-item">
+                  <span>Engagement Title</span>
+                  <strong>{formData.auditEngagementTitle || '—'}</strong>
+                </div>
+                <div className="review-summary-item">
+                  <span>Report Title</span>
+                  <strong>{formData.reportTitle || '—'}</strong>
+                </div>
+                <div className="review-summary-item">
+                  <span>Findings</span>
+                  <strong>{findings.length}</strong>
+                </div>
+                <div className="review-summary-item">
+                  <span>Recommendation Type</span>
+                  <strong>{formData.recommendationType || '—'}</strong>
+                </div>
+                <div className="review-summary-item">
+                  <span>Responsible Department</span>
+                  <strong>{formData.responsibleDepartment
+                    ? `${formData.responsibleDepartment}${formData.responsibleSubUnit ? ` — ${formData.responsibleSubUnit}` : ''}`
+                    : '—'}</strong>
+                </div>
+                <div className="review-summary-item">
+                  <span>Implementation Status</span>
+                  <strong>{formData.implementationStatus || '—'}</strong>
+                </div>
+                <div className="review-summary-item">
+                  <span>Overall Deadline</span>
+                  <strong>{formData.deadline
+                    ? new Date(formData.deadline).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+                    : '—'}</strong>
+                </div>
+                <div className="review-summary-item">
+                  <span>Responsible Auditors</span>
+                  <strong>{auditorFollowUpList.filter((a) => a.value.trim()).map((a) => a.value.trim()).join(', ') || '—'}</strong>
+                </div>
+              </div>
+              <p className="review-summary-note">
+                Review your entries above. Click Back to edit an earlier step, or press{' '}
+                {isEditMode ? 'Submit for Validation' : 'Submit'} to send the recommendation.
+              </p>
+            </div>
+          </section>
+          )}
+        </form>
+        </FormWizard>
+
+        {/* Sticky action bar — always visible, acts as the wizard's step nav */}
+        <div className="form-actions">
+          <button type="button" className="btn-cancel" onClick={() => navigate('/home')}>
+            Cancel
+          </button>
+          <div className="form-actions-buttons">
+            {step > 0 && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleBack}
+                disabled={loading}
+              >
+                Back
+              </button>
+            )}
             <button
               type="button"
               className="btn-secondary"
@@ -1195,28 +1648,43 @@ const AuditEntry = () => {
             >
               {loading ? 'Saving...' : 'Save Draft'}
             </button>
-            {!isEditMode && (
+            {step < WIZARD_STEPS.length - 1 ? (
               <button
                 type="button"
-                className="btn-submit"
-                onClick={(e) => handleSubmit(e, 'submit')}
-                disabled={loading}
+                className={`btn-submit form-wizard-next${isStepValid ? ' is-ready' : ''}`}
+                onClick={handleNext}
+                disabled={loading || !isStepValid}
               >
-                {loading ? 'Submitting...' : 'Submit'}
+                {isStepValid && (
+                  <svg
+                    className="ready-check"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                )}
+                {isStepValid ? 'Ready — Next' : 'Next'}
               </button>
-            )}
-            {isEditMode && (
+            ) : (
               <button
                 type="button"
                 className="btn-submit"
                 onClick={(e) => handleSubmit(e, 'submit')}
                 disabled={loading}
               >
-                {loading ? 'Submitting...' : 'Submit for Validation'}
+                {loading ? 'Submitting...' : isEditMode ? 'Submit for Validation' : 'Submit'}
               </button>
             )}
           </div>
-        </form>
+        </div>
       </main>
 
       <footer className="audit-entry-footer">

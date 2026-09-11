@@ -5,6 +5,8 @@ import NotificationBell from './NotificationBell';
 import { getUserDepartment, getUserRole } from '../utils/roleUtils';
 import { canDepartmentSubmitEvidence, recommendationOutcome } from '../utils/recommendationWorkflow';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 import '../styles/statusBadges.css';
 import './DepartmentEvidencePage.css';
 
@@ -539,18 +541,23 @@ const DepartmentEvidencePage = () => {
                               {r.initialDeadline ? new Date(r.initialDeadline).toLocaleDateString() : '—'}
                             </td>
                             <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                              <button className="am-btn am-btn-view" onClick={() => navigate(`/recommendations/${r.id}`)}>
-                                View
-                              </button>
-                              {canSubmit && (
-                                <button
-                                  className={`am-btn ${isReturned ? 'am-btn-resubmit' : 'am-btn-submit'}`}
-                                  onClick={() => openResponse(r)}
-                                  title={hasBeenSubmitted(r) ? 'Resubmit implementation evidence' : 'Submit implementation evidence'}
-                                >
-                                  {hasBeenSubmitted(r) ? 'Resubmit evidence' : 'Submit evidence'}
-                                </button>
-                              )}
+                              <ActionMenu actions={(() => {
+                                const acts = [{
+                                  key: 'view',
+                                  label: 'View',
+                                  icon: actionIcons.view,
+                                  onClick: () => navigate(`/recommendations/${r.id}`),
+                                }];
+                                if (canSubmit) {
+                                  acts.push({
+                                    key: 'submit',
+                                    label: hasBeenSubmitted(r) ? 'Resubmit evidence' : 'Submit evidence',
+                                    icon: actionIcons.send,
+                                    onClick: () => openResponse(r),
+                                  });
+                                }
+                                return acts;
+                              })()} />
                             </td>
                           </tr>
                         );

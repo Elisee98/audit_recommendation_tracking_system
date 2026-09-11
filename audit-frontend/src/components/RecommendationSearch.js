@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ALL_DEPARTMENTS } from '../utils/departments';
 import SearchBar from './SearchBar';
+import { actionIcons } from './actionIcons';
 import './RecommendationSearch.css';
 
 const RecommendationSearch = ({ recommendations, onFilteredResults }) => {
@@ -68,7 +69,29 @@ const RecommendationSearch = ({ recommendations, onFilteredResults }) => {
     onFilteredResults(recommendations);
   };
 
-  const hasActiveFilters = searchTerm || selectedDepartment || selectedStatus;
+  const activeChips = [];
+  if (selectedDepartment) {
+    activeChips.push({
+      key: 'department',
+      name: 'Department',
+      value: selectedDepartment,
+      onClear: () => {
+        setSelectedDepartment('');
+        applyFilters(searchTerm, '', selectedStatus);
+      },
+    });
+  }
+  if (selectedStatus) {
+    activeChips.push({
+      key: 'status',
+      name: 'Status',
+      value: selectedStatus.replace(/_/g, ' '),
+      onClear: () => {
+        setSelectedStatus('');
+        applyFilters(searchTerm, selectedDepartment, '');
+      },
+    });
+  }
 
   return (
     <div className="recommendation-search">
@@ -82,47 +105,69 @@ const RecommendationSearch = ({ recommendations, onFilteredResults }) => {
       <div className="filters-section">
         <div className="filter-group">
           <label htmlFor="department-filter">Department</label>
-          <select
-            id="department-filter"
-            className="filter-select"
-            value={selectedDepartment}
-            onChange={handleDepartmentChange}
-          >
-            <option value="">All Departments</option>
-            {ALL_DEPARTMENTS.map((dept) => (
-              <option key={dept} value={dept}>
-                {dept}
-              </option>
-            ))}
-          </select>
+          <div className="filter-select-wrap">
+            <span className="filter-select-icon">{actionIcons.building}</span>
+            <select
+              id="department-filter"
+              className="filter-select"
+              value={selectedDepartment}
+              onChange={handleDepartmentChange}
+            >
+              <option value="">All Departments</option>
+              {ALL_DEPARTMENTS.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="filter-group">
           <label htmlFor="status-filter">Status</label>
-          <select
-            id="status-filter"
-            className="filter-select"
-            value={selectedStatus}
-            onChange={handleStatusChange}
-          >
-            <option value="">All Statuses</option>
-            {statuses.map((status) => (
-              <option key={status} value={status}>
-                {status.replace(/_/g, ' ')}
-              </option>
-            ))}
-          </select>
+          <div className="filter-select-wrap">
+            <span className="filter-select-icon">{actionIcons.statusDot}</span>
+            <select
+              id="status-filter"
+              className="filter-select"
+              value={selectedStatus}
+              onChange={handleStatusChange}
+            >
+              <option value="">All Statuses</option>
+              {statuses.map((status) => (
+                <option key={status} value={status}>
+                  {status.replace(/_/g, ' ')}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-
-        {hasActiveFilters && (
-          <button className="clear-filters-btn" onClick={handleClearFilters}>
-            Clear Filters
-          </button>
-        )}
       </div>
+
+      {(activeChips.length > 0 || searchTerm) && (
+        <div className="filter-chips" role="group" aria-label="Active filters">
+          {activeChips.map((chip) => (
+            <span key={chip.key} className="filter-chip">
+              <span className="filter-chip-name">{chip.name}:</span> {chip.value}
+              <button
+                type="button"
+                className="filter-chip-remove"
+                aria-label={`Remove ${chip.name} filter`}
+                onClick={chip.onClear}
+              >
+                ✕
+              </button>
+            </span>
+          ))}
+          {searchTerm && (
+            <button className="clear-filters-btn" onClick={handleClearFilters}>
+              Clear all
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };
 
 export default RecommendationSearch;
-

@@ -13,6 +13,8 @@ import { useNavigate, Link } from 'react-router-dom';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 import {
   ALL_DEPARTMENTS,
   defaultRoleForDepartment,
@@ -330,119 +332,6 @@ function ConfirmModal({ message, onConfirm, onCancel, danger }) {
             Confirm
           </button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-function UserActionsMenu({
-  onEdit,
-  onReset,
-  onDelete,
-  delegateVisible,
-  isDelegated,
-  onDelegate,
-  onRevoke,
-  delegateDisabled,
-  delegateTitle,
-}) {
-  const [open, setOpen] = useState(false);
-  const [closing, setClosing] = useState(false);
-  const menuRef = useRef(null);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const handleClickOutside = (event) => {
-      if (menuRef.current && !menuRef.current.contains(event.target)) closeMenu();
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [open]);
-
-  const closeMenu = () => {
-    if (!open) return;
-    setClosing(true);
-    setTimeout(() => { setClosing(false); setOpen(false); }, 130);
-  };
-
-  const run = (fn) => { setOpen(false); setClosing(false); fn(); };
-  const toggle = () => (open ? closeMenu() : setOpen(true));
-
-  return (
-    <div className="um-actions" ref={menuRef}>
-      {/* Single actions entry point — kebab reveals all row actions */}
-      <div className="um-more">
-        <button
-          type="button"
-          className={`um-action-btn um-more-btn${open ? ' um-more-btn--open' : ''}`}
-          title="Row actions"
-          aria-label="Row actions"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          onClick={toggle}
-        >
-          <svg viewBox="0 0 24 24" fill="currentColor">
-            <circle cx="12" cy="5" r="1.5" />
-            <circle cx="12" cy="12" r="1.5" />
-            <circle cx="12" cy="19" r="1.5" />
-          </svg>
-        </button>
-
-        {open && (
-          <div className={`um-more-menu${closing ? ' um-more-menu--closing' : ''}`} role="menu">
-            <button type="button" role="menuitem" className="um-more-item" onClick={() => run(onEdit)}>
-              <span className="um-more-item-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-                </svg>
-              </span>
-              <span className="um-more-item-label">Edit user</span>
-            </button>
-
-            <button type="button" role="menuitem" className="um-more-item" onClick={() => run(onReset)}>
-              <span className="um-more-item-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
-                </svg>
-              </span>
-              <span className="um-more-item-label">Reset password</span>
-            </button>
-
-            {delegateVisible && (
-              <button
-                type="button"
-                role="menuitem"
-                className="um-more-item"
-                disabled={!isDelegated && delegateDisabled}
-                title={delegateTitle}
-                onClick={() => run(isDelegated ? onRevoke : onDelegate)}
-              >
-                <span className="um-more-item-icon">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                    {isDelegated && <polyline points="9 12 11 14 15 10" />}
-                  </svg>
-                </span>
-                <span className="um-more-item-label">{isDelegated ? 'Revoke delegation' : 'Delegate approval'}</span>
-              </button>
-            )}
-
-            <div className="um-more-divider" />
-
-            <button type="button" role="menuitem" className="um-more-item um-more-item--danger" onClick={() => run(onDelete)}>
-              <span className="um-more-item-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 6h18" />
-                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-                  <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                  <line x1="10" y1="11" x2="10" y2="17" />
-                  <line x1="14" y1="11" x2="14" y2="17" />
-                </svg>
-              </span>
-              <span className="um-more-item-label">Delete user</span>
-            </button>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -1298,8 +1187,10 @@ const handleUSort = (field) => {
     { key: 'date', label: 'Submitted', className: 'um-col-date', render: r => <>{formatDate(r.createdAt)}</> },
     { key: 'actions', label: 'Actions', className: 'um-col-actions', render: r => (
         <div className="um-actions">
-          <button className="um-btn-icon um-btn-approve" onClick={() => handleApprove(r.id)}>✓ Approve</button>
-          <button className="um-btn-icon um-btn-del" onClick={() => { setRejectTarget(r); setRejectReason(''); }}>✕ Reject</button>
+          <ActionMenu actions={[
+            { key: 'approve', label: 'Approve request', icon: actionIcons.approve, onClick: () => handleApprove(r.id) },
+            { key: 'reject', label: 'Reject request', icon: actionIcons.reject, onClick: () => { setRejectTarget(r); setRejectReason(''); } },
+          ]} />
         </div>
       ) },
   ];
@@ -1310,7 +1201,12 @@ const handleUSort = (field) => {
         <div className="um-actions">
           <span className="um-row-note">Deactivated</span>
           {userRole === 'ADMIN' || user.role !== 'ADMIN' ? (
-            <button className="um-btn-icon um-btn-edit" title="Re-enable user" onClick={() => handleReenable(user)}>Re-enable</button>
+            <ActionMenu actions={[{
+              key: 'reenable',
+              label: 'Re-enable user',
+              icon: actionIcons.reenable,
+              onClick: () => handleReenable(user),
+            }]} />
           ) : null}
         </div>
       );
@@ -1318,20 +1214,31 @@ const handleUSort = (field) => {
     if (user.role === 'ADMIN' && userRole !== 'ADMIN') {
       return <span className="um-row-note">Protected</span>;
     }
+    const acts = [
+      { key: 'edit', label: 'Edit user', icon: actionIcons.edit, onClick: () => setEditUser({ ...user }) },
+      { key: 'reset', label: 'Reset password', icon: actionIcons.reset, onClick: () => setResetUser(user) },
+    ];
+    if (canManageSignupApprovalDelegation(userRole) && isEligibleForSignupApprovalDelegation(user.role)) {
+      acts.push({
+        key: user.signupApprovalDelegated === true ? 'revoke' : 'delegate',
+        label: user.signupApprovalDelegated === true ? 'Revoke delegation' : 'Delegate approval',
+        icon: actionIcons.shield,
+        disabled: user.signupApprovalDelegated !== true && delegatedCountFor(user.role) >= MAX_DELEGATED_APPROVERS_PER_TRACK,
+        onClick: () => (user.signupApprovalDelegated === true ? handleRemoveDelegation(user) : handleAssignDelegation(user)),
+      });
+    }
+    acts.push({
+      key: 'delete',
+      label: 'Delete user',
+      icon: actionIcons.trash,
+      divider: true,
+      danger: true,
+      onClick: () => setDeleteTarget(user),
+    });
     return (
-      <UserActionsMenu
-        onEdit={() => setEditUser({ ...user })}
-        onReset={() => setResetUser(user)}
-        onDelete={() => setDeleteTarget(user)}
-        delegateVisible={canManageSignupApprovalDelegation(userRole) && isEligibleForSignupApprovalDelegation(user.role)}
-        isDelegated={user.signupApprovalDelegated === true}
-        onDelegate={() => handleAssignDelegation(user)}
-        onRevoke={() => handleRemoveDelegation(user)}
-        delegateDisabled={delegatedCountFor(user.role) >= MAX_DELEGATED_APPROVERS_PER_TRACK}
-        delegateTitle={delegatedCountFor(user.role) >= MAX_DELEGATED_APPROVERS_PER_TRACK
-          ? `Maximum of ${MAX_DELEGATED_APPROVERS_PER_TRACK} backup approvers reached for the ${delegationTrackForRole(user.role)} track`
-          : `Grant backup signup approval (${delegationTrackForRole(user.role)} track)`}
-      />
+      <div className="um-actions">
+        <ActionMenu actions={acts} />
+      </div>
     );
   };
 
