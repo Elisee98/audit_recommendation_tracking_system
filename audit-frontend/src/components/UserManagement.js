@@ -407,9 +407,9 @@ function EditModal({ user, onSave, onCancel }) {
           </div>
           {!isBootstrapAdmin && form.department && subUnits.length > 0 && (
             <div className="um-field">
-              <label>Sub-Unit</label>
+              <label>Unit</label>
               <select value={form.subUnit || ''} onChange={e => set('subUnit', e.target.value)}>
-                <option value="">— Select Sub-Unit —</option>
+                <option value="">— Select Unit —</option>
                 {subUnits.map(s => <option key={s} value={s}>{s}</option>)}
               </select>
             </div>

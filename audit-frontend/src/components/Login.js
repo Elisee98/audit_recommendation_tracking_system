@@ -489,7 +489,7 @@ function Login() {
                 disabled={loading}
                 className="form-select"
               >
-                <option value="">Select Your Sub-Unit (Optional)</option>
+                <option value="">Select Your Unit (Optional)</option>
                 {getSubUnitsForDepartment(formData.department).map((sub) => (
                   <option key={sub} value={sub}>
                     {sub}

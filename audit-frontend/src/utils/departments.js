@@ -1,4 +1,5 @@
-// Canonical list of RRA departments used for reassignment and filtering.
+// Canonical list of RRA departments used for reassignment, filtering, and the
+// recommendation "Responsible Department" picker.
 export const ALL_DEPARTMENTS = [
   'Commissioner General Office (CG Office)',
   'Domestic Taxes Department (DTD)',
@@ -25,7 +26,78 @@ export const ALL_DEPARTMENTS = [
   'Revenue Accounting Division (RAD)',
 ];
 
+// Single source of truth for the Department → Unit list.
+// Everyone (signup, recommendation form, director review, login, reassign)
+// reads from this map, keyed by the ALL_DEPARTMENTS names.
+//
+// NOTE: SPIU currently has no units, so its entry is intentionally an empty
+// list. The recommendation form falls back to a generic "Not Applicable"
+// option so a required-unit submission is never blocked. When SPIU units are
+// provided later, simply add them to the array below.
 export const DEPARTMENT_SUBUNITS = {
+  'Domestic Taxes Department (DTD)': [
+    'International Taxation Unit',
+    'Sector & Comprehensive Audits Unit',
+    'Issue, Refund and Excise Audit Unit',
+    'Northern Province',
+    'Southern Province',
+    'Eastern Province',
+    'Western Province',
+    'LGT Registration, Filing and Payment Unit',
+    'LGT Audit and Debt Management Unit',
+    'Tax Account Management Unit',
+    'Debt Recovery Unit',
+    'Taxpayer Registration Unit',
+    'Filing and Payment Unit',
+    'Motor Vehicle Services Unit',
+    'Compliance Monitoring Unit',
+    'Customer Support Unit',
+    'Performance Management and Business Analysis Unit',
+  ],
+  'Customs Services Department (CSD)': [
+    'Border Management Unit',
+    'Central Customs Operations Unit',
+    'Single Customs Unit',
+    'Legal Affairs Unit',
+    'Operational Analysis and Support Unit',
+    'PCA and Debt Management Unit',
+  ],
+  'Finance Department (FIND)': [
+    'Treasury and Non-Treasury Revenue Accounting Unit',
+    'Decentralized Tax Accounting Unit',
+    'Entity Financial Management Unit',
+    'Business Analysis and Reporting Team',
+  ],
+  'Information Technology & Digital Transformation Department (ITDTD)': [
+    'IT Infrastructure Unit',
+    'IT Application Unit',
+    'IT Support & Service Desk Unit',
+    'Digital Transformation & Cybersecurity Unit',
+  ],
+  'Legal Services and Board Affairs Department (LSBAD)': [
+    'Legal Advisory Unit',
+    'Appeal and Amicable Settlement Unit',
+    'Litigation Unit',
+    'Exchange of Information Unit',
+  ],
+  'Strategy and Risk Analysis Department (SRAD)': [
+    'Compliance Improvement Planning & Corporate Risk Unit',
+    'Compliance Risk Analysis Unit',
+    'Data Science Unit',
+    'Planning, Monitoring, and Evaluation Unit',
+    'Research, Policy Analysis and Statistics Unit',
+  ],
+  'Administration and Logistics Division (ALD)': [
+    'Asset and Logistics Management Unit',
+  ],
+  'Human Resource (HR)': [
+    'People Management Unit',
+    'People Development Unit',
+  ],
+  'Strategic Intelligence and Investigation Division (SIID)': [
+    'Intelligence Unit',
+    'Surveillance Unit',
+  ],
   'Taxpayer Service and Communication Division (TPS)': [
     'Customer Service Unit',
     'Communication and Taxpayer Education Unit',
@@ -67,6 +139,10 @@ export const DEPARTMENT_SUBUNITS = {
     'Operational Analysis and Support Unit',
     'PCA and Debt Management Unit',
   ],
+  'Internal audit and Integrity Department (IAID)': [
+    'Internal Audit Unit',
+    'Integrity and Investigation Unit',
+  ],
   'Single Project Implementation Unit (SPIU)': [],
   'Compliance Risk Analysis and Data Analytics Division (CRADAD)': [
     'Compliance Improvement Planning & Corporate Risk Unit',
@@ -88,6 +164,16 @@ export const DEPARTMENT_SUBUNITS = {
 export const getSubUnitsForDepartment = (department) => {
   if (!department) return [];
   return DEPARTMENT_SUBUNITS[department] || [];
+};
+
+/**
+ * Units offered on the recommendation form. Departments that are valid
+ * recipients but currently have no units (e.g. SPIU) still give a single
+ * generic option, so the required Responsible Unit never blocks submission.
+ */
+export const getSelectableUnits = (department) => {
+  const units = getSubUnitsForDepartment(department);
+  return units.length > 0 ? units : ['Not Applicable'];
 };
 
 export const COMMISSIONER_GENERAL_DEPARTMENT = 'Commissioner General Office (CG Office)';
@@ -121,3 +207,15 @@ export const defaultRoleForDepartment = (department) => {
   const roles = rolesForDepartment(department);
   return roles.length === 1 ? roles[0] : '';
 };
+
+// ---------------------------------------------------------------------------
+// Recommendation "Responsible Department" picker.
+// Every department may receive a recommendation, so the picker offers the full
+// ALL_DEPARTMENTS list EXCEPT the Commissioner General Office (CG Office),
+// which is the audit team / management office rather than a recipient.
+// ---------------------------------------------------------------------------
+
+/** Departments shown in the recommendation "Responsible Department" picker. */
+export const RECOMMENDATION_DEPARTMENTS = ALL_DEPARTMENTS.filter(
+  (d) => d !== COMMISSIONER_GENERAL_DEPARTMENT
+);

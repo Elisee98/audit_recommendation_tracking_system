@@ -2,7 +2,10 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { auditRecommendationService, evidenceService } from '../services/api';
 import { canCreateRecommendation, getUserRole, ROLES } from '../utils/roleUtils';
-import { ALL_DEPARTMENTS, getSubUnitsForDepartment } from '../utils/departments';
+import {
+  RECOMMENDATION_DEPARTMENTS,
+  getSelectableUnits,
+} from '../utils/departments';
 import Toast, { useToast } from './Toast';
 import Navbar from './Navbar';
 import SupportingFilesUpload, { uploadSupportingFiles } from './SupportingFilesUpload';
@@ -166,7 +169,8 @@ const AuditEntry = () => {
     initialDeadline: '',
     actualImplementationDate: '',
     responsibleDepartment: '',
-    responsibleSubUnit: '',
+    responsibleDivision: '',
+    responsibleUnit: '',
     responsibleStaff: '',
     implementationStatus: 'Pending',
     implementationStatusJustification: '',
@@ -194,7 +198,7 @@ const AuditEntry = () => {
     supportingFiles: [],
   }]);
 
-  const departments = ALL_DEPARTMENTS;
+  const departments = RECOMMENDATION_DEPARTMENTS;
 
   const [activities, setActivities] = useState([{ id: Date.now(), activity: '' }]);
   const [auditTeams, setAuditTeams] = useState([{ id: Date.now(), value: '' }]);
@@ -475,7 +479,8 @@ const AuditEntry = () => {
           initialDeadline: rec.initialDeadline || '',
           actualImplementationDate: rec.actualImplementationDate || '',
           responsibleDepartment: rec.responsibleDepartment || '',
-          responsibleSubUnit: rec.responsibleSubUnit || '',
+          responsibleDivision: rec.responsibleDivision || '',
+          responsibleUnit: rec.responsibleUnit || '',
           responsibleStaff: rec.responsibleStaff || '',
           implementationStatus: rec.implementationStatus || 'Pending',
           implementationStatusJustification: '',
@@ -607,7 +612,6 @@ const AuditEntry = () => {
     setFormData((prev) => ({
       ...prev,
       [name]: value,
-      ...(name === 'responsibleDepartment' ? { responsibleSubUnit: '' } : {}),
     }));
     // Inline past-date check for deadline field
     if (name === 'deadline') {
@@ -620,73 +624,22 @@ const AuditEntry = () => {
     }
   };
 
-  // Presentation-only inline validation on blur: surfaces the same required
-  // messages used at submit time, directly under the field. Submit-time
-  // validation in validateRequiredFields is untouched.
-  const handleFieldBlur = (name, value) => {
-    if (name === 'deadline') {
-      setErrors((prev) => ({
-        ...prev,
-        deadline: value && value < today ? 'Deadline cannot be in the past' : '',
-      }));
-      return;
-    }
-    const requiredMap = {
-      auditType: 'Required',
-      reportTitle: 'Required',
-      recommendationType: 'Required',
-      responsibleDepartment: 'Required',
-    };
-    if (requiredMap[name]) {
-      setErrors((prev) => ({
-        ...prev,
-        [name]: value && value.trim() ? '' : requiredMap[name],
-      }));
-    }
-  };
-
-  // Blur check for the dynamic (team / auditor) lists — at least one row must
-  // have a value, matching the submit-time rules.
-  const handleListFieldBlur = (list, key) => {
-    const hasValue = list.some((item) => item.value.trim() !== '');
-    setErrors((prev) => ({
+  // Department change: reset downstream unit selection.
+  const handleDepartmentChange = (e) => {
+    const value = e.target.value;
+    setFormData((prev) => ({
       ...prev,
-      [key]: hasValue
-        ? ''
-        : key === 'auditTeam'
-          ? 'At least one audit team is required'
-          : 'At least one auditor responsible for follow-up is required',
+      responsibleDepartment: value,
+      responsibleDivision: '',
+      responsibleUnit: '',
     }));
+    setErrors((prev) => ({ ...prev, responsibleDepartment: '', responsibleUnit: '' }));
   };
 
-  // Blur check for per-finding required fields / deadlines.
-  const handleFindingBlur = (finding, index, field, value) => {
-    if (field === 'deadline') {
-      setErrors((prev) => ({
-        ...prev,
-        [`finding_${index}_deadline`]: value && value < today ? 'Deadline cannot be in the past' : '',
-      }));
-      return;
-    }
-    const keyMap = { findingTitle: 'title', description: 'description', recommendation: 'recommendation' };
-    const key = keyMap[field];
-    if (!key) return;
-    setErrors((prev) => ({
-      ...prev,
-      [`finding_${index}_${key}`]: value && value.trim() ? '' : 'Required',
-    }));
-  };
-
-  // Single-file handler for the styled Final Audit Report uploader. Behavior is
-  // identical to the old raw input (one file, 50 MB limit, same message).
-  const handleReportFileSelect = (file) => {
-    if (file && file.size > 50 * 1024 * 1024) {
-      setErrors((prev) => ({ ...prev, attachment: 'File exceeds the 50 MB limit. Please compress or split the report.' }));
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      return;
-    }
-    setErrors((prev) => ({ ...prev, attachment: '' }));
-    setFormData((prev) => ({ ...prev, attachment: file }));
+  const handleUnitChange = (e) => {
+    const value = e.target.value;
+    setFormData((prev) => ({ ...prev, responsibleUnit: value }));
+    setErrors((prev) => ({ ...prev, responsibleUnit: '' }));
   };
 
   const handleAuditTypeChange = (e) => {
@@ -781,6 +734,7 @@ const AuditEntry = () => {
     if (!formData.reportTitle?.trim()) newErrors.reportTitle = 'Required';
     if (!formData.recommendationType?.trim()) newErrors.recommendationType = 'Required';
     if (!formData.responsibleDepartment?.trim()) newErrors.responsibleDepartment = 'Required';
+    if (!formData.responsibleUnit?.trim()) newErrors.responsibleUnit = 'Required';
 
     // An implementation deadline is required — either the overall one or at least one per finding.
     const hasAnyDeadline = Boolean(formData.deadline) || findings.some((f) => f.deadline);
@@ -899,7 +853,11 @@ const AuditEntry = () => {
         deadline: overallDeadline,
         initialDeadline: overallDeadline,
         responsibleDepartment: baseFormData.responsibleDepartment,
-        responsibleSubUnit: baseFormData.responsibleSubUnit || null,
+        responsibleDivision: baseFormData.responsibleDivision,
+        responsibleUnit: baseFormData.responsibleUnit,
+        targetDepartment: baseFormData.responsibleDepartment,
+        targetDivision: baseFormData.responsibleDivision,
+        targetUnit: baseFormData.responsibleUnit,
         responsibleStaff: [
           ...findings.map((f) => (f.responsibleStaff || '').trim()).filter(Boolean),
           ...responsibleStaffList.filter((s) => s.value.trim() !== '').map((s) => s.value.trim()),
@@ -1462,26 +1420,29 @@ const AuditEntry = () => {
                 )}
               </div>
 
-              {formData.responsibleDepartment && getSubUnitsForDepartment(formData.responsibleDepartment).length > 0 && (
-                <div className="form-group">
-                  <label htmlFor="responsibleSubUnit">
-                    Responsible Sub-Unit
-                  </label>
-                  <select
-                    id="responsibleSubUnit"
-                    name="responsibleSubUnit"
-                    value={formData.responsibleSubUnit}
-                    onChange={handleChange}
-                  >
-                    <option value="">Select Sub-Unit</option>
-                    {getSubUnitsForDepartment(formData.responsibleDepartment).map((sub) => (
-                      <option key={sub} value={sub}>
-                        {sub}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
+              <div className="form-group">
+                <label htmlFor="responsibleUnit">
+                  Responsible Unit <span className="required">*</span>
+                </label>
+                <select
+                  id="responsibleUnit"
+                  name="responsibleUnit"
+                  value={formData.responsibleUnit}
+                  onChange={handleUnitChange}
+                  disabled={!formData.responsibleDepartment}
+                  className={errors.responsibleUnit ? 'error' : ''}
+                >
+                  <option value="">Select Unit</option>
+                  {getSelectableUnits(formData.responsibleDepartment).map((unit) => (
+                    <option key={unit} value={unit}>
+                      {unit}
+                    </option>
+                  ))}
+                </select>
+                {errors.responsibleUnit && (
+                  <span className="error-message">{errors.responsibleUnit}</span>
+                )}
+              </div>
 
               <div className="form-group">
                 <label htmlFor="implementationStatus">Implementation Status</label>

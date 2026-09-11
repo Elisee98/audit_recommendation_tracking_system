@@ -4,6 +4,7 @@ import {
   getUserRole, getUserEmail, logout,
   canUploadRecommendations, isAuditor,
   canAccessAdminFeatures, canAccessUserManagement, canManageExistingUsers, canSubmitDepartmentEvidence,
+  canAssignAuditees,
   getSignupApprovalDelegated, isManagementRole, canRequestMeetings,
 } from '../utils/roleUtils';
 import { userManagementService } from '../services/api';
