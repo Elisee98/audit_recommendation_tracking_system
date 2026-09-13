@@ -18,6 +18,7 @@ export const ROLES = {
 export const getUserRole = () => localStorage.getItem('userRole');
 export const getUserEmail = () => localStorage.getItem('userEmail');
 export const getUserDepartment = () => localStorage.getItem('userDepartment');
+export const getUserSubUnit = () => localStorage.getItem('userSubUnit');
 
 export const getSignupApprovalDelegated = () =>
   localStorage.getItem('signupApprovalDelegated') === 'true';
@@ -27,6 +28,7 @@ export const logout = (navigateFn) => {
   localStorage.removeItem('userEmail');
   localStorage.removeItem('userRole');
   localStorage.removeItem('userDepartment');
+  localStorage.removeItem('userSubUnit');
   localStorage.removeItem('userId');
   localStorage.removeItem('signupApprovalDelegated');
   navigateFn('/login', { replace: true });

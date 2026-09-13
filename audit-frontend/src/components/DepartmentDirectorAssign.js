@@ -4,7 +4,7 @@ import { auditRecommendationService, userManagementService } from '../services/a
 import NotificationBell from './NotificationBell';
 import Navbar from './Navbar';
 import Toast, { useToast } from './Toast';
-import { getUserDepartment, getUserRole, ROLES } from '../utils/roleUtils';
+import { getUserDepartment, getUserRole, getUserSubUnit, ROLES } from '../utils/roleUtils';
 import './DepartmentDirectorAssign.css';
 
 /**
@@ -52,13 +52,20 @@ const DepartmentDirectorAssign = () => {
 
   const fetchQueue = useCallback(async () => {
     if (!department) return;
+    const subUnit = getUserSubUnit();
     setLoading(true);
     try {
       const all = await auditRecommendationService.getAllRecommendations();
+      const unitFilter = (r) => {
+        if (!subUnit) return true;
+        const unit = r.targetUnit || r.responsibleUnit || '';
+        return !unit || unit.trim().toLowerCase() === subUnit.trim().toLowerCase();
+      };
       const mine = (all || []).filter(
         (r) =>
           r.workflowStatus === 'ASSIGNED_TO_DEPARTMENT_DIRECTOR' &&
-          (r.responsibleDepartment || '') === department
+          (r.responsibleDepartment || '').trim().toLowerCase() === department.trim().toLowerCase() &&
+          unitFilter(r)
       );
       setRecs(mine);
     } catch (e) {
@@ -79,13 +86,15 @@ const DepartmentDirectorAssign = () => {
   const loadStaff = useCallback(async () => {
     if (!department) return;
     try {
+      const subUnit = getUserSubUnit();
       const users = await userManagementService.getDepartmentAuditees();
       const candidates = (users || []).filter(
         (u) =>
           u.role === ROLES.DEPARTMENTAL_STAFF &&
           u.department &&
           u.department.trim().toLowerCase() === department.trim().toLowerCase() &&
-          !u.deleted
+          !u.deleted &&
+          (!subUnit || !u.subUnit || u.subUnit.trim().toLowerCase() === subUnit.trim().toLowerCase())
       );
       setStaff(candidates);
     } catch (e) {

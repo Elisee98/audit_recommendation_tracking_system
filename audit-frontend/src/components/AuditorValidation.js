@@ -573,16 +573,14 @@ const AuditorValidation = () => {
                           placeholder={isReturnedByDirector ? 'Explain your updated assessment for the director…' : needsEvidence ? 'Explain what further evidence the department must provide…' : 'Summarise your assessment. The director will see this before giving the final validation…'}
                       />
                     </div>
-                    {isReturnedByDirector ? (
-                        <button
-                            className="btn-submit"
-                            onClick={rePropose}
-                            disabled={submitting || !implStatus || !comment.trim()}
-                            style={{ marginTop: '0.5rem' }}
-                        >
-                          {submitting ? 'Submitting…' : 'Re-submit to Director'}
-                        </button>
-                    ) : null}
+                    <button
+                        className="btn-submit"
+                        onClick={isReturnedByDirector ? rePropose : submitApprove}
+                        disabled={submitting || !implStatus || !comment.trim()}
+                        style={{ marginTop: '0.5rem' }}
+                    >
+                      {submitting ? 'Submitting…' : isReturnedByDirector ? 'Re-submit to Director' : 'Validate & Send to Director'}
+                    </button>
                   </div>
 
                   {/* ── Return to Department block ── */}

@@ -227,6 +227,11 @@ function Login() {
       if (response.department) {
         localStorage.setItem('userDepartment', response.department);
       }
+      if (response.subUnit) {
+        localStorage.setItem('userSubUnit', response.subUnit);
+      } else {
+        localStorage.removeItem('userSubUnit');
+      }
       if (response.userId) {
         localStorage.setItem('userId', response.userId);
       }

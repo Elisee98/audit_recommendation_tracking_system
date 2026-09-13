@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { dashboardService, auditRecommendationService } from '../services/api';
 import NotificationBell from './NotificationBell';
-import { isManagementRole, isDepartmentalLeader, getDirectorTitle, getUserRole, getUserDepartment, canAccessAdminFeatures, canManageExistingUsers, canSubmitDepartmentEvidence, canUploadRecommendations, isAuditor, logout, ROLES } from '../utils/roleUtils';
+import { isManagementRole, isDepartmentalLeader, getDirectorTitle, getUserRole, getUserDepartment, getUserSubUnit, canAccessAdminFeatures, canManageExistingUsers, canSubmitDepartmentEvidence, canUploadRecommendations, canAssignAuditees, isAuditor, logout, ROLES } from '../utils/roleUtils';
 import { renderIcon, ChevronIcon } from '../utils/icons';
 import Navbar from './Navbar';
 import './Home.css';
@@ -71,11 +71,15 @@ const Home = () => {
       try {
         const all = await auditRecommendationService.getAllRecommendations();
         if (!alive) return;
+        const subUnit = getUserSubUnit();
         const mine = (all || []).filter(
-          (r) =>
-            r &&
-            r.dispatchedAt &&
-            (r.responsibleDepartment || '').trim().toLowerCase() === dept.trim().toLowerCase()
+          (r) => {
+            if (!r || !r.dispatchedAt) return false;
+            if ((r.responsibleDepartment || '').trim().toLowerCase() !== dept.trim().toLowerCase()) return false;
+            if (!subUnit) return true;
+            const unit = r.targetUnit || r.responsibleUnit || '';
+            return !unit || unit.trim().toLowerCase() === subUnit.trim().toLowerCase();
+          }
         );
         setAssignedRecs(mine);
       } catch (_) {
@@ -137,6 +141,9 @@ const Home = () => {
     }
     if (userRole && isAuditor(userRole)) {
       cards.push({ label: 'Validate Evidence', sub: 'Review submissions',   iconType: 'validate', onClick: () => navigate('/audit/validation') });
+    }
+    if (userRole && canAssignAuditees(userRole)) {
+      cards.push({ label: 'Assign to Auditees', sub: 'Recommendations awaiting assignment', iconType: 'users', onClick: () => navigate('/department/director-assign') });
     }
     if (isDeptStaff) {
       cards.push({ label: 'Submit Evidence',  sub: 'Upload files',          iconType: 'upload',   onClick: () => navigate('/department/evidence') });

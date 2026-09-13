@@ -106,6 +106,30 @@ const ActionMenu = ({ actions = [], triggerLabel = 'More actions' }) => {
     };
   }, [open, close]);
 
+  /* The popup is position:fixed, so it must track the trigger row while the
+     surrounding table/viewport scrolls or resizes — otherwise it drifts away from
+     the kebab button (the "menu moves between rows" symptom). Re-anchor it to the
+     button's LIVE viewport rect on any scroll/resize. */
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const reanchor = (ev) => {
+      if (busyRef.current) return;
+      if (ev.type === 'scroll'
+          && wrapRef.current
+          && wrapRef.current.contains(ev.target)) return;
+      const trigger = wrapRef.current && wrapRef.current.querySelector('.btn-action');
+      if (trigger) openMenuAt(trigger.getBoundingClientRect());
+    };
+    window.addEventListener('scroll', reanchor, true);
+    window.addEventListener('resize', reanchor, true);
+    return () => {
+      window.removeEventListener('scroll', reanchor, true);
+      window.removeEventListener('resize', reanchor, true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
   /* give the list keyboard focus so arrow keys work immediately */
   useEffect(() => {
     if (open && popRef.current) popRef.current.focus();
