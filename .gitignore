@@ -4,6 +4,7 @@ audit-frontend/build/
 .env
 .env.*
 !.env.example
+!.env.development
 !.deployment/*.env.example
 audit-frontend/.env
 audit-frontend/.env.local
