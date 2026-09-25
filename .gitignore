@@ -1,0 +1,45 @@
+# ==============================
+# Java / Maven
+# ==============================
+**/target/
+*.class
+*.jar
+*.war
+*.nar
+*.ear
+
+# Generated logs / runtime files
+**/*.log
+**/logs/
+**/cp.txt
+
+# ==============================
+# Node / React
+# ==============================
+**/node_modules/
+audit-frontend/build/
+audit-frontend/coverage/
+
+# ==============================
+# Environment / secrets
+# ==============================
+.env
+.env.*
+!.env.example
+
+# ==============================
+# IDE / OS
+# ==============================
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# ==============================
+# Temporary files
+# ==============================
+*.tmp
+*.temp

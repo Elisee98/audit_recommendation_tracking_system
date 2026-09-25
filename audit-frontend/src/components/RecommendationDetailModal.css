@@ -1,0 +1,475 @@
+/* ── Backdrop ── */
+.rdm-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(4px);
+  z-index: 9000;
+  display: flex;
+  align-items: flex-start;      /* flex-start avoids the known overflow-y:auto+center scroll bug */
+  justify-content: center;
+  padding: 2rem 1rem;
+  overflow-y: auto;
+  animation: rdm-fade-in 0.2s ease;
+}
+
+@keyframes rdm-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* ── Panel ── */
+.rdm-panel {
+  background: #ffffff;
+  border-radius: 16px;
+  width: 100%;
+  max-width: 1400px;
+  max-height: 95vh;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22);
+  display: flex;
+  flex-direction: column;
+  animation: rdm-slide-up 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+  overflow: hidden;
+}
+
+@keyframes rdm-slide-up {
+  from { transform: translateY(30px); opacity: 0; }
+  to   { transform: translateY(0);    opacity: 1; }
+}
+
+/* ── Header — pinned, never shrinks ── */
+.rdm-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 1.5rem 2rem 1.25rem;
+  border-bottom: 2px solid var(--color-border);
+  background: var(--brand-50);
+  flex-shrink: 0;
+}
+
+.rdm-header-left {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+}
+
+.rdm-chip {
+  display: inline-block;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-size: 1.1rem;
+  font-weight: 700;
+  padding: 0.5rem 1.2rem;
+  border-radius: 25px;
+  white-space: nowrap;
+  margin-top: 2px;
+  letter-spacing: 0.5px;
+}
+
+.rdm-title {
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: #1e293b !important;
+  margin: 0 0 5px;
+  line-height: 1.4;
+}
+
+.rdm-subtitle {
+  font-size: 1.15rem;
+  color: var(--color-text-muted);
+  margin: 0;
+}
+
+.rdm-close-btn {
+  background: none;
+  border: none;
+  font-size: 1.1rem;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  transition: all 0.15s;
+  line-height: 1;
+  flex-shrink: 0;
+}
+.rdm-close-btn:hover {
+  background: var(--color-surface-alt);
+  color: var(--color-text);
+}
+
+/* ── Body — scrollable, takes all remaining height ── */
+.rdm-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 2rem 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  max-height: calc(95vh - 220px);
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) var(--color-surface-alt);
+}
+.rdm-body::-webkit-scrollbar       { width: 10px; }
+.rdm-body::-webkit-scrollbar-track { background: var(--color-surface-alt); border-radius: 4px; }
+.rdm-body::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 4px; }
+.rdm-body::-webkit-scrollbar-thumb:hover { background: var(--color-text-muted); }
+
+.rdm-loading,
+.rdm-error {
+  text-align: center;
+  padding: 3rem;
+  color: var(--color-text-muted);
+  font-size: 0.95rem;
+}
+.rdm-error { color: var(--danger); }
+
+/* ── Director's Decision Card ── */
+.rdm-director-decision {
+  border-radius: 12px;
+  border: 2px solid var(--neutral-status-border);
+  background: var(--neutral-status-bg);
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.rdm-director-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  color: var(--color-on-primary);
+  font-size: 0.95rem;
+  font-weight: 700;
+  padding: 0.4rem 1.1rem;
+  border-radius: 20px;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.rdm-director-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  font-size: 0.95rem;
+  color: var(--color-text-muted);
+}
+
+.rdm-director-label {
+  font-weight: 700;
+  color: var(--neutral-status-ink);
+  font-size: 0.9rem;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+
+.rdm-director-by,
+.rdm-director-date {
+  color: var(--color-text-muted);
+}
+
+.rdm-director-comment-wrapper {
+  margin-top: 1rem;
+  width: 100%;
+}
+
+.rdm-director-comment {
+  margin: 0.5rem 0 0 0;
+  padding: 0.9rem 1.1rem;
+  background: #ffffff;
+  border-left: 4px solid var(--neutral-status);
+  border-radius: 0 8px 8px 0;
+  font-size: 1.05rem;
+  color: #1e293b !important;
+  line-height: 1.7;
+  font-style: italic;
+  position: relative;
+  display: block;
+  font-weight: 500;
+}
+
+.rdm-quote-icon {
+  font-size: 2rem;
+  color: var(--color-text-muted);
+  line-height: 0;
+  vertical-align: -0.5rem;
+  margin-right: 0.2rem;
+  font-style: normal;
+}
+
+.rdm-no-comment {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+
+/* ── Sections ── */
+.rdm-section {
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #ffffff;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.05);
+}
+
+.rdm-section-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  padding: 0.6rem 1.25rem;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.rdm-section-icon {
+  font-size: 1rem;
+}
+
+/* 2-column grid for non-wide fields, full-width for wide ones */
+.rdm-section-body {
+  padding: 1.25rem 1.5rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.9rem 2.5rem;
+  background: #ffffff;
+  align-items: start;
+}
+
+/* ── Fields ── */
+.rdm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: transparent;
+}
+
+/* Wide fields span both columns */
+.rdm-field--wide {
+  grid-column: 1 / -1;
+}
+
+.rdm-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  display: block;
+}
+
+.rdm-value {
+  font-size: 0.97rem;
+  /* Hardcoded to avoid CSS-variable cascade from parent pages (Reports sidebar etc.) */
+  color: #1e293b !important;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-weight: 500;
+  display: block;
+  min-height: 1.2rem;
+  background: transparent;
+  padding: 0;
+}
+
+/* ── Activity list ── */
+.rdm-activity-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.5rem;
+  font-size: 1.05rem;
+  color: #1e293b !important;
+  line-height: 1.8;
+  font-weight: 500;
+  display: block;
+  background: transparent;
+}
+
+.rdm-activity-list li {
+  margin-bottom: 0.3rem;
+  display: list-item;
+}
+
+/* ── Implementation Status badges ── */
+.rdm-impl-badge {
+  display: inline-block;
+  padding: 0.35rem 0.9rem;
+  border-radius: 20px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  background: var(--neutral-status-bg);
+  color: var(--neutral-status-ink);
+}
+.rdm-impl-badge.rdm-impl-pending               { background: var(--warning-bg); color: var(--warning-ink); }
+.rdm-impl-badge.rdm-impl-in_progress           { background: var(--info-bg); color: var(--info-ink); }
+.rdm-impl-badge.rdm-impl-fully_implemented     { background: var(--success-bg); color: var(--success-ink); }
+.rdm-impl-badge.rdm-impl-partially_implemented { background: var(--warning-bg); color: var(--warning-ink); }
+.rdm-impl-badge.rdm-impl-not_applicable        { background: var(--neutral-status-bg); color: var(--neutral-status-ink); }
+.rdm-impl-badge.rdm-impl-beyond_rra_management_control { background: var(--neutral-status-bg); color: var(--neutral-status-ink); }
+
+/* ── Attachments ── */
+.rdm-attachments {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  width: 100%;
+}
+
+.rdm-attachment-item {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  background: var(--color-surface-alt);
+  border: 2px solid var(--color-border);
+  border-radius: 10px;
+  padding: 1rem 1.2rem;
+  flex-wrap: wrap;
+}
+
+.rdm-attachment-item > div:last-child {
+  display: flex;
+  gap: 0.6rem;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.rdm-att-icon {
+  font-size: 1.8rem;
+  flex-shrink: 0;
+}
+
+.rdm-att-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 200px;
+}
+
+.rdm-att-name {
+  font-size: 1rem;
+  font-weight: 600;
+  color: #1e293b !important;
+  display: block;
+}
+
+.rdm-att-desc {
+  font-size: 0.9rem;
+  color: var(--color-text-muted);
+  display: block;
+  margin-top: 3px;
+}
+
+.rdm-att-open-btn,
+.rdm-att-dl-btn {
+  border: none;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.rdm-att-open-btn {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+.rdm-att-open-btn:hover {
+  background: var(--color-primary-hover);
+}
+
+.rdm-att-dl-btn {
+  background: var(--brand-50);
+  color: var(--color-primary);
+  border: 2px solid var(--info-border);
+}
+.rdm-att-dl-btn:hover {
+  background: var(--brand-100);
+}
+
+/* ── Footer — pinned, never shrinks ── */
+.rdm-footer {
+  padding: 1rem 1.75rem;
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  justify-content: flex-end;
+  background: var(--color-surface-alt);
+  flex-shrink: 0;
+}
+
+.rdm-footer-close {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  border: none;
+  padding: 0.6rem 1.75rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.rdm-footer-close:hover {
+  background: var(--color-primary-hover);
+}
+
+/* ── Attachment error state ── */
+.rdm-att-error {
+  font-size: 0.95rem;
+  color: var(--danger);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger-border);
+  border-radius: 8px;
+  padding: 0.7rem 1.1rem;
+}
+
+/* ── Responsive ── */
+@media (max-width: 720px) {
+  .rdm-backdrop {
+    padding: 0.5rem;
+    align-items: flex-start;
+  }
+  .rdm-panel {
+    border-radius: 12px;
+    max-height: 95vh;
+  }
+  .rdm-section-body {
+    grid-template-columns: 1fr;
+  }
+  .rdm-field--wide {
+    grid-column: 1;
+  }
+  .rdm-body {
+    padding: 1rem;
+  }
+  .rdm-header {
+    padding: 1rem;
+  }
+}
+
+/* ── Dark mode overrides (hardcoded #fff / #1e293b → tokens) ── */
+[data-theme="dark"] .rdm-panel {
+  background: var(--color-surface);
+}
+[data-theme="dark"] .rdm-section,
+[data-theme="dark"] .rdm-section-body {
+  background: var(--color-surface);
+}
+[data-theme="dark"] .rdm-director-comment {
+  background: var(--color-surface-alt);
+  color: var(--color-text) !important;
+}
+[data-theme="dark"] .rdm-title,
+[data-theme="dark"] .rdm-activity-list,
+[data-theme="dark"] .rdm-att-name {
+  color: var(--color-text) !important;
+}
