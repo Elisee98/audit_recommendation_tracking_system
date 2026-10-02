@@ -45,4 +45,38 @@ export const statusStyle = (status) => STATUS_PALETTE[statusRole(status)];
 /** Solid hex for a status — safe for chart fills and `+ '20'` alpha concatenation. */
 export const statusColor = (status) => STATUS_PALETTE[statusRole(status)].solid;
 
+// Human label per status value (enum form or chart key).
+export const STATUS_LABELS = {
+  FULLY_IMPLEMENTED: 'Fully implemented',
+  PARTIALLY_IMPLEMENTED: 'Partially implemented',
+  IN_PROGRESS: 'In progress',
+  NOT_IMPLEMENTED: 'Not implemented',
+  BEYOND_RRA_MANAGEMENT_CONTROL: 'Beyond RRA control',
+  NOT_APPLICABLE: 'Not applicable',
+  PENDING: 'Pending review',
+};
+
+const BADGE_CLASS = {
+  success: 'am-badge-green',
+  warning: 'am-badge-yellow',
+  danger: 'am-badge-red',
+  info: 'am-badge-blue',
+  neutral: 'am-badge-grey',
+};
+
+// Statuses that intentionally use a distinct badge colour (kept from the monitoring views).
+const SPECIAL_BADGE_CLASS = { BEYOND_RRA_MANAGEMENT_CONTROL: 'am-badge-purple' };
+
+// Single source of truth for status badges -> { label, className, role, solid, bg, border, ink }.
+// Use it instead of hand-building status-<ENUM> class names: those rendered unstyled
+// whenever the matching CSS rule was missing or used a different separator.
+export const statusBadgeMeta = (status) => {
+  const key = String(status || 'PENDING').toUpperCase();
+  const role = statusRole(key);
+  const label = STATUS_LABELS[key]
+    || key.replace(/_/g, ' ').toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase());
+  const className = SPECIAL_BADGE_CLASS[key] || BADGE_CLASS[role] || BADGE_CLASS.neutral;
+  return { label, className, role, ...STATUS_PALETTE[role] };
+};
+
 export default STATUS_PALETTE;

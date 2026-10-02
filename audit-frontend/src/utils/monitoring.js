@@ -1,21 +1,25 @@
-export const STATUS_META = {
-  FULLY_IMPLEMENTED:            { label: 'Fully implemented',      className: 'am-badge-green' },
-  PARTIALLY_IMPLEMENTED:        { label: 'Partially implemented',  className: 'am-badge-yellow' },
-  IN_PROGRESS:                  { label: 'In progress',            className: 'am-badge-yellow' },
-  NOT_IMPLEMENTED:              { label: 'Not implemented',        className: 'am-badge-red' },
-  BEYOND_RRA_MANAGEMENT_CONTROL:{ label: 'Beyond RRA control',     className: 'am-badge-purple' },
-  NOT_APPLICABLE:               { label: 'Not applicable',         className: 'am-badge-blue' },
-  PENDING:                      { label: 'Pending review',         className: 'am-badge-grey' },
-};
+import { statusBadgeMeta } from '../styles/statusTokens';
 
-export const LEGEND = [
-  { key: 'FULLY_IMPLEMENTED', label: 'Fully implemented', className: 'am-badge-green' },
-  { key: 'PARTIALLY_IMPLEMENTED', label: 'Partially implemented', className: 'am-badge-yellow' },
-  { key: 'NOT_IMPLEMENTED', label: 'Not implemented', className: 'am-badge-red' },
-  { key: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA control', className: 'am-badge-purple' },
-  { key: 'NOT_APPLICABLE', label: 'Not applicable', className: 'am-badge-blue' },
-  { key: 'PENDING', label: 'Pending review', className: 'am-badge-grey' },
+// Labels + badge colours come from styles/statusTokens.js (single source of truth),
+// so a status can never render unstyled or with a drifting colour.
+const STATUS_KEYS = [
+  'FULLY_IMPLEMENTED',
+  'PARTIALLY_IMPLEMENTED',
+  'IN_PROGRESS',
+  'NOT_IMPLEMENTED',
+  'BEYOND_RRA_MANAGEMENT_CONTROL',
+  'NOT_APPLICABLE',
+  'PENDING',
 ];
+
+export const STATUS_META = STATUS_KEYS.reduce(
+  (acc, key) => ({ ...acc, [key]: statusBadgeMeta(key) }),
+  {}
+);
+
+export const LEGEND = STATUS_KEYS
+  .filter((key) => key !== 'IN_PROGRESS')
+  .map((key) => ({ key, ...statusBadgeMeta(key) }));
 
 // Auditor / director monitoring view stage labels.
 export const STAGE_LABELS_AUDITOR = {

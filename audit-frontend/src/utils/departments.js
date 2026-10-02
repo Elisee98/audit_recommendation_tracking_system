@@ -219,3 +219,121 @@ export const defaultRoleForDepartment = (department) => {
 export const RECOMMENDATION_DEPARTMENTS = ALL_DEPARTMENTS.filter(
   (d) => d !== COMMISSIONER_GENERAL_DEPARTMENT
 );
+
+// ═══════════════════════════════════════════════════════════════════
+//  Department -> Division -> Unit hierarchy
+// ═══════════════════════════════════════════════════════════════════
+// Authoritative RRA structure for the departments that are split into
+// divisions. Departments NOT listed here keep the flat
+// DEPARTMENT_SUBUNITS list above (units only, no division level).
+//
+// Level 3 is the unit. A few PDRD units additionally expose level 4
+// (province -> district team, or LGT unit -> section) via UNIT_SUB_OPTIONS.
+// -------------------------------------------------------------------
+
+export const DEPARTMENT_DIVISIONS = {
+  'Finance Department (FIND)': {
+    'Revenue Accounting Division (RAD)': [
+      'Treasury and Non-Treasury Revenue Accounting Unit',
+      'Decentralized Tax Accounting Unit',
+    ],
+    'Business Analysis and Reporting Team': [
+      'Entity Financial Management Unit',
+    ],
+  },
+  'Strategy and Risk Analysis Department (SRAD)': {
+    'Planning, Research and Statistics Division (PRSD)': [
+      'Planning, Monitoring and Evaluation Unit',
+      'Research, Policy Analysis and Statistics Unit',
+    ],
+    'Compliance Risk Analysis and Data Analytics Division (CRADAD)': [
+      'Compliance Improvement Planning & Corporate Risk Unit',
+      'Compliance Risk Analysis Unit',
+      'Data Science Unit',
+    ],
+  },
+  'Customs Services Department (CSD)': {
+    'Customs Operations Division (COD)': [
+      'Border Management Unit',
+      'Central Customs Operations Unit',
+      'Single Customs Unit',
+    ],
+    'Customs Support Division (COSD)': [
+      'Legal Affairs Unit',
+      'Operational Analysis and Support Unit',
+      'PCA and Debt Management Unit',
+    ],
+  },
+  'Domestic Taxes Department (DTD)': {
+    'Taxpayer Audit Division (TAD)': [
+      'International Taxation Unit',
+      'Sector & Comprehensive Audits Unit',
+      'Issue, Refund and Excise Audit Unit',
+    ],
+    'Registration, filing and Payment Division (RFPD)': [
+      'Taxpayer Registration Unit',
+      'Filing and Payment Unit',
+      'Motor Vehicle Services Unit',
+    ],
+    'Debt Management Division (DMD)': [
+      'Tax Account Management Unit',
+      'Debt Recovery Unit',
+    ],
+    'Provincial and Decentralized Revenue Division (PDRD)': [
+      'Northern Province Coordination Unit',
+      'Southern Province Coordination Unit',
+      'Eastern Province Coordination Unit',
+      'Western Province Coordination Unit',
+      'LGT Registration, Filing and Payment Unit',
+      'LGT Audit and Debt Management Unit',
+    ],
+    'Tax Control and Operational Support Division (TCOSD)': [
+      'Compliance Monitoring Unit',
+      'Customer Support Unit',
+      'Performance Management and Business Analysis Unit',
+    ],
+  },
+};
+
+// Optional level 4: province coordination units expand into district
+// teams, the two LGT units into sections.
+export const UNIT_SUB_OPTIONS = {
+  'Northern Province Coordination Unit': ['Burera Team', 'Gakenke Team', 'Gicumbi Team', 'Musanze Team', 'Rulindo Team'],
+  'Southern Province Coordination Unit': ['Gisagara Team', 'Huye Team', 'Kamonyi Team', 'Muhanga Team', 'Nyamagabe Team', 'Nyanza Team', 'Nyaruguru Team', 'Ruhango Team'],
+  'Eastern Province Coordination Unit': ['Bugesera Team', 'Gatsibo Team', 'Kayonza Team', 'Kirehe Team', 'Ngoma Team', 'Nyagatare Team', 'Rwamagana Team'],
+  'Western Province Coordination Unit': ['Karongi Team', 'Ngororero Team', 'Nyabihu Team', 'Nyamasheke Team', 'Rubavu Team', 'Rusizi Team', 'Rutsiro Team'],
+  'LGT Registration, Filing and Payment Unit': ['Taxpayer Registration Section', 'Filing and Payment Section'],
+  'LGT Audit and Debt Management Unit': ['Tax Audit Section', 'Debt Management Section'],
+};
+
+/** Divisions of a department ([] when the department has units only). */
+export const getDivisionsForDepartment = (department) =>
+  Object.keys(DEPARTMENT_DIVISIONS[department] || {});
+
+/** True when the department is split into divisions. */
+export const departmentHasDivisions = (department) =>
+  getDivisionsForDepartment(department).length > 0;
+
+/** Units of one division ([] when the pair is unknown). */
+export const getUnitsForDivision = (department, division) =>
+  (DEPARTMENT_DIVISIONS[department] || {})[division] || [];
+
+/**
+ * Level-3 options of the cascade.
+ * - department with divisions  -> units of the selected division ([] until one is chosen)
+ * - department with units only -> its flat DEPARTMENT_SUBUNITS list
+ * Unit-less departments still get a single "Not Applicable" option so a
+ * required unit never blocks submission (same rule as getSelectableUnits).
+ */
+export const getUnitOptionsFor = (department, division) => {
+  if (!department) return [];
+  if (departmentHasDivisions(department)) {
+    if (!division) return [];
+    const units = getUnitsForDivision(department, division);
+    return units.length > 0 ? units : ['Not Applicable'];
+  }
+  return getSelectableUnits(department);
+};
+
+/** Optional level-4 options (province -> team, LGT unit -> section). */
+export const getSubOptionsForUnit = (unit) => UNIT_SUB_OPTIONS[unit] || [];

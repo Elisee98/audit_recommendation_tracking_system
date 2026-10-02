@@ -1,10 +1,14 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { auditRecommendationService, evidenceService } from '../services/api';
+import { auditRecommendationService, evidenceService, userManagementService } from '../services/api';
 import { canCreateRecommendation, getUserRole, ROLES } from '../utils/roleUtils';
 import {
   RECOMMENDATION_DEPARTMENTS,
   getSelectableUnits,
+  departmentHasDivisions,
+  getDivisionsForDepartment,
+  getUnitOptionsFor,
+  getSubOptionsForUnit,
 } from '../utils/departments';
 import Toast, { useToast } from './Toast';
 import Navbar from './Navbar';
@@ -14,7 +18,7 @@ import './AuditEntry.css';
 
 // Standard "Type of Audit Carried Out" options. Any legacy value found on an
 // existing record is appended to the list dynamically so it is never lost.
-const AUDIT_TYPES = ['IT Audit', 'Performance Audit', 'Compliance Audit'];
+const AUDIT_TYPES = ['IT Audit', 'Performance Audit', 'Compliance Audit', 'Financial Audit', 'Operational Audit'];
 const OTHER_AUDIT_TYPE = '__other_audit_type__';
 
 // The four logical steps of the entry wizard. Labels mirror the section headers
@@ -156,7 +160,6 @@ const AuditEntry = () => {
   const [formData, setFormData] = useState({
     auditTeam: '',
     auditType: '',
-    auditEngagementTitle: '',
     reportTitle: '',
     reportScope: '',
     findingTitle: '',
@@ -171,6 +174,7 @@ const AuditEntry = () => {
     responsibleDepartment: '',
     responsibleDivision: '',
     responsibleUnit: '',
+    responsibleSubUnit: '',
     responsibleStaff: '',
     implementationStatus: 'Pending',
     implementationStatusJustification: '',
@@ -202,6 +206,7 @@ const AuditEntry = () => {
 
   const [activities, setActivities] = useState([{ id: Date.now(), activity: '' }]);
   const [auditTeams, setAuditTeams] = useState([{ id: Date.now(), value: '' }]);
+  const [auditorOptions, setAuditorOptions] = useState([]);
   const [responsibleStaffList, setResponsibleStaffList] = useState([{ id: Date.now(), value: '' }]);
   const [auditorFollowUpList, setAuditorFollowUpList] = useState([{ id: Date.now(), value: '' }]);
   const { toasts, showToast, removeToast } = useToast();
@@ -248,6 +253,7 @@ const AuditEntry = () => {
     return [
       { value: 'IA', label: 'Internal Audit (IA)' },
       { value: 'EA', label: 'External Audit (EA)' },
+      { value: 'OAG', label: 'OAG (Office of the Auditor General)' },
     ];
   }, [userRole]);
 
@@ -298,7 +304,7 @@ const AuditEntry = () => {
     if (stepIndex === 2) {
       const hasAnyDeadline = Boolean(fd.deadline) || (fnds || []).some((f) => f.deadline);
       if (!hasAnyDeadline) {
-        errs.deadline = 'Set an implementation deadline (overall, or on a finding)';
+        errs.deadline = 'Set an implementation deadline on a finding';
       } else if (fd.deadline && fd.deadline < today) {
         errs.deadline = 'Deadline cannot be in the past';
       }
@@ -368,7 +374,7 @@ const AuditEntry = () => {
       setFormData((prev) => ({
         ...prev,
         recommendationType:
-          prev.recommendationType === 'IA' || prev.recommendationType === 'EA' ? 'QMS/IA' : prev.recommendationType,
+      ['IA', 'EA', 'OAG'].includes(prev.recommendationType) ? 'QMS/IA' : prev.recommendationType,
       }));
     }
     if (!isEditMode && role && !canCreateRecommendation(role)) {
@@ -454,6 +460,24 @@ const AuditEntry = () => {
     };
   }, [formData.responsibleDepartment, isEditMode]);
 
+  // Load the audit-team picker options (people who can carry out an audit).
+  useEffect(() => {
+    const role = getUserRole();
+    if (!role || (!canCreateRecommendation(role) && !isEditMode)) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const list = await userManagementService.getAuditors();
+        if (!cancelled) setAuditorOptions(Array.isArray(list) ? list : []);
+      } catch {
+        if (!cancelled) setAuditorOptions([]);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isEditMode]);
+
   // Load existing recommendation when in edit mode
   useEffect(() => {
     if (!isEditMode) return;
@@ -466,7 +490,6 @@ const AuditEntry = () => {
         setFormData({
           auditTeam: rec.auditTeam || '',
           auditType: rec.auditType || '',
-          auditEngagementTitle: rec.auditEngagementTitle || '',
           reportTitle: rec.reportTitle || '',
           reportScope: rec.reportScope || '',
           findingTitle: rec.findingTitle || '',
@@ -480,7 +503,8 @@ const AuditEntry = () => {
           actualImplementationDate: rec.actualImplementationDate || '',
           responsibleDepartment: rec.responsibleDepartment || '',
           responsibleDivision: rec.responsibleDivision || '',
-          responsibleUnit: rec.responsibleUnit || '',
+          responsibleUnit: (rec.responsibleUnit || '').split(' - ')[0],
+          responsibleSubUnit: (rec.responsibleUnit || '').includes(' - ') ? (rec.responsibleUnit || '').split(' - ').slice(1).join(' - ') : '',
           responsibleStaff: rec.responsibleStaff || '',
           implementationStatus: rec.implementationStatus || 'Pending',
           implementationStatusJustification: '',
@@ -624,7 +648,7 @@ const AuditEntry = () => {
     }
   };
 
-  // Department change: reset downstream unit selection.
+  // Department change: reset the downstream division / unit / sub-unit selection.
   const handleDepartmentChange = (e) => {
     const value = e.target.value;
     setFormData((prev) => ({
@@ -632,14 +656,33 @@ const AuditEntry = () => {
       responsibleDepartment: value,
       responsibleDivision: '',
       responsibleUnit: '',
+      responsibleSubUnit: '',
     }));
-    setErrors((prev) => ({ ...prev, responsibleDepartment: '', responsibleUnit: '' }));
+    setErrors((prev) => ({ ...prev, responsibleDepartment: '', responsibleDivision: '', responsibleUnit: '' }));
+  };
+
+  // Division change: reset the downstream unit / sub-unit selection.
+  const handleDivisionChange = (e) => {
+    const value = e.target.value;
+    setFormData((prev) => ({
+      ...prev,
+      responsibleDivision: value,
+      responsibleUnit: '',
+      responsibleSubUnit: '',
+    }));
+    setErrors((prev) => ({ ...prev, responsibleDivision: '', responsibleUnit: '' }));
   };
 
   const handleUnitChange = (e) => {
     const value = e.target.value;
-    setFormData((prev) => ({ ...prev, responsibleUnit: value }));
+    setFormData((prev) => ({ ...prev, responsibleUnit: value, responsibleSubUnit: '' }));
     setErrors((prev) => ({ ...prev, responsibleUnit: '' }));
+  };
+
+  // Optional fourth level (province -> district team, LGT unit -> section).
+  const handleSubUnitChange = (e) => {
+    const value = e.target.value;
+    setFormData((prev) => ({ ...prev, responsibleSubUnit: value }));
   };
 
   const handleAuditTypeChange = (e) => {
@@ -686,7 +729,7 @@ const AuditEntry = () => {
     else if (field === 'responsibleDepartment' && !value?.trim()) message = 'Required';
     else if (field === 'deadline') {
       const hasAnyDeadline = Boolean(value) || findings.some((f) => f.deadline);
-      if (!hasAnyDeadline) message = 'Set an implementation deadline (overall, or on a finding)';
+      if (!hasAnyDeadline) message = 'Set an implementation deadline on a finding';
       else if (value && value < today) message = 'Deadline cannot be in the past';
     }
     setErrors((prev) => ({ ...prev, [field]: message }));
@@ -769,18 +812,21 @@ const AuditEntry = () => {
       return {};
     }
     const newErrors = {};
-    const teamsValid = auditTeams.some((t) => t.value.trim() !== '');
+    const teamsJoined = auditTeams.filter((t) => t.value.trim() !== '').map((t) => t.value.trim()).join('; ');
+    const teamsValid = teamsJoined !== '';
     if (!teamsValid) newErrors.auditTeam = 'At least one audit team is required';
+    else if (teamsJoined.length > 255) newErrors.auditTeam = 'Audit team selection is too long (max 255 characters) - please select fewer people';
     if (!formData.auditType?.trim()) newErrors.auditType = 'Required';
     if (!formData.reportTitle?.trim()) newErrors.reportTitle = 'Required';
     if (!formData.recommendationType?.trim()) newErrors.recommendationType = 'Required';
     if (!formData.responsibleDepartment?.trim()) newErrors.responsibleDepartment = 'Required';
     if (!formData.responsibleUnit?.trim()) newErrors.responsibleUnit = 'Required';
+    if (departmentHasDivisions(formData.responsibleDepartment) && !formData.responsibleDivision?.trim()) newErrors.responsibleDivision = 'Required';
 
-    // An implementation deadline is required — either the overall one or at least one per finding.
+    // An implementation deadline is required on at least one finding (the overall deadline is derived from it).
     const hasAnyDeadline = Boolean(formData.deadline) || findings.some((f) => f.deadline);
     if (!hasAnyDeadline) {
-      newErrors.deadline = 'Set an implementation deadline (overall, or on a finding)';
+      newErrors.deadline = 'Set an implementation deadline on a finding';
     } else if (formData.deadline && formData.deadline < today) {
       newErrors.deadline = 'Deadline cannot be in the past';
     }
@@ -895,10 +941,10 @@ const AuditEntry = () => {
         initialDeadline: overallDeadline,
         responsibleDepartment: baseFormData.responsibleDepartment,
         responsibleDivision: baseFormData.responsibleDivision,
-        responsibleUnit: baseFormData.responsibleUnit,
+        responsibleUnit: baseFormData.responsibleSubUnit ? `${baseFormData.responsibleUnit} - ${baseFormData.responsibleSubUnit}` : baseFormData.responsibleUnit,
         targetDepartment: baseFormData.responsibleDepartment,
         targetDivision: baseFormData.responsibleDivision,
-        targetUnit: baseFormData.responsibleUnit,
+        targetUnit: baseFormData.responsibleSubUnit ? `${baseFormData.responsibleUnit} - ${baseFormData.responsibleSubUnit}` : baseFormData.responsibleUnit,
         responsibleStaff: findings
           .map((f) => (f.responsibleStaff || '').trim())
           .filter(Boolean)
@@ -1091,14 +1137,22 @@ const AuditEntry = () => {
                       </svg>
                     </span>
                     <div className="activity-number">{index + 1}</div>
-                    <input
-                      type="text"
+                    <select
                       value={team.value}
                       onChange={(e) => updateListItem(setAuditTeams, team.id, e.target.value)}
                       onBlur={() => handleListFieldBlur(auditTeams, 'auditTeam')}
-                      placeholder="Enter audit team name"
                       className={`activity-input ${errors.auditTeam && index === 0 ? 'error' : ''}`}
-                    />
+                    >
+                      <option value="">Select a person or team</option>
+                      {auditorOptions.map((a) => (
+                        <option key={a.id} value={a.email}>
+                          {(a.fullName || a.email)}{a.department ? ` - ${a.department}` : ''}
+                        </option>
+                      ))}
+                      {team.value && !auditorOptions.some((a) => a.email === team.value) && (
+                        <option value={team.value}>{team.value}</option>
+                      )}
+                    </select>
                     {auditTeams.length > 1 && (
                       <button
                         type="button"
@@ -1150,19 +1204,6 @@ const AuditEntry = () => {
                 {errors.auditType && <span className="error-message">{errors.auditType}</span>}
               </div>
 
-              <div className="form-group full-width">
-                <label htmlFor="auditEngagementTitle">
-                  Audit Engagement Title
-                </label>
-                <input
-                  type="text"
-                  id="auditEngagementTitle"
-                  name="auditEngagementTitle"
-                  value={formData.auditEngagementTitle}
-                  onChange={handleChange}
-                  placeholder="Enter audit engagement title"
-                />
-              </div>
 
               <div className="form-group full-width">
                 <label htmlFor="reportTitle">
@@ -1313,13 +1354,13 @@ const AuditEntry = () => {
                   </div>
 
                   <div className="form-group full-width">
-                    <label htmlFor={`responsibleStaff_${finding.id}`}>Responsible Staff</label>
+                    <label htmlFor={`responsibleStaff_${finding.id}`}>Responsible Auditor</label>
                     <input
                       type="text"
                       id={`responsibleStaff_${finding.id}`}
                       value={finding.responsibleStaff}
                       onChange={(e) => handleFindingChange(finding.id, 'responsibleStaff', e.target.value)}
-                      placeholder="Enter responsible staff name(s)"
+                      placeholder="Enter responsible auditor name(s)"
                     />
                   </div>
                 </div>
@@ -1384,23 +1425,10 @@ const AuditEntry = () => {
                 />
               </div>
 
-              <div className="form-group">
-                <label htmlFor="deadline">Initial Implementation Deadline (overall)</label>
-                <input
-                  type="date"
-                  id="deadline"
-                  name="deadline"
-                  value={formData.deadline}
-                  min={today}
-                  onChange={handleChange}
-                  onBlur={() => handleFieldBlur('deadline', formData.deadline)}
-                  className={errors.deadline ? 'error' : ''}
-                />
-                {errors.deadline && <span className="error-message">{errors.deadline}</span>}
-                <span className="field-hint" style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                  The date by which <strong>all</strong> findings should be implemented. Saved as the recommendation's
-                  Initial Implementation Deadline. Each finding can still have its own deadline above.
-                </span>
+              <div className="form-group full-width">
+                {errors.deadline && (
+                  <span className="error-message">{errors.deadline}</span>
+                )}
               </div>
 
               <div className="form-group full-width">
@@ -1461,6 +1489,34 @@ const AuditEntry = () => {
                 )}
               </div>
 
+              {departmentHasDivisions(formData.responsibleDepartment) && (
+                <div className="form-group">
+                  <label htmlFor="responsibleDivision">
+                    Responsible Division <span className="required">*</span>
+                  </label>
+                  <select
+                    id="responsibleDivision"
+                    name="responsibleDivision"
+                    value={formData.responsibleDivision}
+                    onChange={handleDivisionChange}
+                    className={errors.responsibleDivision ? 'error' : ''}
+                  >
+                    <option value="">Select Division</option>
+                    {getDivisionsForDepartment(formData.responsibleDepartment).map((division) => (
+                      <option key={division} value={division}>
+                        {division}
+                      </option>
+                    ))}
+                    {formData.responsibleDivision && !getDivisionsForDepartment(formData.responsibleDepartment).includes(formData.responsibleDivision) && (
+                      <option value={formData.responsibleDivision}>{formData.responsibleDivision}</option>
+                    )}
+                  </select>
+                  {errors.responsibleDivision && (
+                    <span className="error-message">{errors.responsibleDivision}</span>
+                  )}
+                </div>
+              )}
+
               <div className="form-group">
                 <label htmlFor="responsibleUnit">
                   Responsible Unit <span className="required">*</span>
@@ -1470,20 +1526,44 @@ const AuditEntry = () => {
                   name="responsibleUnit"
                   value={formData.responsibleUnit}
                   onChange={handleUnitChange}
-                  disabled={!formData.responsibleDepartment}
+                  disabled={!formData.responsibleDepartment || (departmentHasDivisions(formData.responsibleDepartment) && !formData.responsibleDivision)}
                   className={errors.responsibleUnit ? 'error' : ''}
                 >
                   <option value="">Select Unit</option>
-                  {getSelectableUnits(formData.responsibleDepartment).map((unit) => (
+                  {getUnitOptionsFor(formData.responsibleDepartment, formData.responsibleDivision).map((unit) => (
                     <option key={unit} value={unit}>
                       {unit}
                     </option>
                   ))}
+                  {formData.responsibleUnit && !getUnitOptionsFor(formData.responsibleDepartment, formData.responsibleDivision).includes(formData.responsibleUnit) && (
+                    <option value={formData.responsibleUnit}>{formData.responsibleUnit}</option>
+                  )}
                 </select>
                 {errors.responsibleUnit && (
                   <span className="error-message">{errors.responsibleUnit}</span>
                 )}
               </div>
+
+              {getSubOptionsForUnit(formData.responsibleUnit).length > 0 && (
+                <div className="form-group">
+                  <label htmlFor="responsibleSubUnit">
+                    Responsible Team / Section <span className="required">*</span>
+                  </label>
+                  <select
+                    id="responsibleSubUnit"
+                    name="responsibleSubUnit"
+                    value={formData.responsibleSubUnit}
+                    onChange={handleSubUnitChange}
+                  >
+                    <option value="">Select Team / Section</option>
+                    {getSubOptionsForUnit(formData.responsibleUnit).map((sub) => (
+                      <option key={sub} value={sub}>
+                        {sub}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="form-group">
                 <label htmlFor="implementationStatus">Implementation Status</label>
@@ -1580,10 +1660,6 @@ const AuditEntry = () => {
                   <strong>{formData.auditType || '—'}</strong>
                 </div>
                 <div className="review-summary-item">
-                  <span>Engagement Title</span>
-                  <strong>{formData.auditEngagementTitle || '—'}</strong>
-                </div>
-                <div className="review-summary-item">
                   <span>Report Title</span>
                   <strong>{formData.reportTitle || '—'}</strong>
                 </div>
@@ -1597,9 +1673,7 @@ const AuditEntry = () => {
                 </div>
                 <div className="review-summary-item">
                   <span>Responsible Department</span>
-                  <strong>{formData.responsibleDepartment
-                    ? `${formData.responsibleDepartment}${formData.responsibleSubUnit ? ` — ${formData.responsibleSubUnit}` : ''}`
-                    : '—'}</strong>
+                  <strong>{[formData.responsibleDepartment, formData.responsibleDivision, formData.responsibleUnit, formData.responsibleSubUnit].filter(Boolean).join(' - ') || 'Not set'}</strong>
                 </div>
                 <div className="review-summary-item">
                   <span>Implementation Status</span>
