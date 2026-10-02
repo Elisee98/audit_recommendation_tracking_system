@@ -37,6 +37,15 @@ backend:build:
     expire_in: 1 hour
   only: [main]
 
+microservices:test:
+  stage: test
+  image: maven:3.9.9-eclipse-temurin-21
+  cache:
+    paths: [.m2/]
+  script:
+    - for service in eureka-server api-gateway auth-service audit-service evidence-service notification-service report-service ops-service; do mvn -q -f microservices/$service/pom.xml test || exit 1; done
+  only: [main, merge_requests]
+
 # ── Frontend ─────────────────────────────────────────────────────────────────
 frontend:test:
   stage: test
@@ -91,4 +100,20 @@ docker:build:
     - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
     - docker push $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA
     - docker push $CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA
+  only: [main]
+
+microservices:docker:
+  stage: docker
+  image: docker:24
+  services:
+    - docker:24-dind
+  needs: [microservices:test]
+  script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - |
+      for service in eureka-server api-gateway auth-service audit-service evidence-service notification-service report-service ops-service; do
+        echo "Building microservices/$service ..."
+        docker build -t $CI_REGISTRY_IMAGE/microservices/$service:$CI_COMMIT_SHORT_SHA microservices/$service
+        docker push $CI_REGISTRY_IMAGE/microservices/$service:$CI_COMMIT_SHORT_SHA
+      done
   only: [main]
