@@ -17,6 +17,11 @@ application-local.properties
 # Runtime data (never commit)
 uploads/
 
+# Stray local build/debug artifacts
+cp.txt
+*.out.log
+*.err.log
+
 
 # ── IDE / OS ─────────────────────────
 .idea/

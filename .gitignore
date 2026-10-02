@@ -1,35 +1,27 @@
-# ==============================
-# Java / Maven
-# ==============================
-**/target/
+# ── Node / React ──────────────────────────
+node_modules/
+audit-frontend/build/
+.env
+.env.*
+!.env.example
+!.deployment/*.env.example
+audit-frontend/.env
+audit-frontend/.env.local
+audit-frontend/.env.*.local
+
+# ── Maven / Spring Boot ───────────────────
+audit-backend/audit/target/
 *.class
 *.jar
 *.war
 *.nar
 *.ear
 
-# Generated logs / runtime files
-**/*.log
-**/logs/
-**/cp.txt
+# ── Spring Boot secrets (never commit real credentials) ──
+audit-backend/audit/src/main/resources/application.properties
+microservices/*/src/main/resources/application-local.properties
 
-# ==============================
-# Node / React
-# ==============================
-**/node_modules/
-audit-frontend/build/
-audit-frontend/coverage/
-
-# ==============================
-# Environment / secrets
-# ==============================
-.env
-.env.*
-!.env.example
-
-# ==============================
-# IDE / OS
-# ==============================
+# ── IDE / OS ──────────────────────────────
 .idea/
 *.iml
 .vscode/
@@ -38,8 +30,17 @@ Thumbs.db
 *.swp
 *.swo
 
-# ==============================
-# Temporary files
-# ==============================
-*.tmp
-*.temp
+# ── User uploads (runtime data, not source code) ──
+audit-backend/audit/uploads/
+
+# ── Backups (may contain database dumps) ──
+backups/
+
+# ── Logs ──────────────────────────────────
+*.log
+logs/
+
+# ── Test server deployment artifacts ──────
+deployment/.env
+deployment/backend-test-server.env
+deployment/frontend-test-server.env

@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import com.rra.auth.dto.AuditorOptionResponse;
 import com.rra.auth.dto.CreateUserRequest;
 import com.rra.auth.dto.PasswordResetRequest;
 import com.rra.auth.dto.RejectSignupRequestRequest;
@@ -37,6 +38,11 @@ public class UserManagerController {
     @GetMapping("/auditees")
     public ResponseEntity<List<UserResponse>> getDepartmentAuditees(@CurrentUser User actor) {
         return ResponseEntity.ok(userManagementService.getDepartmentAuditees(actor));
+    }
+
+    @GetMapping("/auditors")
+    public ResponseEntity<List<AuditorOptionResponse>> getAuditors(@CurrentUser User actor) {
+        return ResponseEntity.ok(userManagementService.getAuditorOptions(actor));
     }
 
     @GetMapping("/me")

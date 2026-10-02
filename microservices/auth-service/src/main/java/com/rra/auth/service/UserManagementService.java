@@ -6,6 +6,7 @@ import java.util.stream.Collectors;
 
 import com.rra.auth.audit.AuditLogger;
 import com.rra.auth.client.NotificationClient;
+import com.rra.auth.dto.AuditorOptionResponse;
 import com.rra.auth.dto.CreateUserRequest;
 import com.rra.auth.dto.SignupRequestResponse;
 import com.rra.auth.dto.UserResponse;
@@ -98,6 +99,27 @@ public class UserManagementService {
         }
         return userRepository.findByActiveRole(role).stream()
                 .map(this::toResponse)
+                .collect(Collectors.toList());
+    }
+
+    /** Roles that can carry out an audit (options for the audit-team picker). */
+    private static final List<User.Role> AUDIT_TEAM_ROLES = List.of(
+            User.Role.INTERNAL_AUDITOR,
+            User.Role.QMS_AUDITOR,
+            User.Role.DIRECTOR_IA,
+            User.Role.TEAM_LEADER_QMS);
+
+    /** People who can carry out an audit - feeds the "Team(s) that Carried Out the Audit" picker. */
+    @Transactional(readOnly = true)
+    public List<AuditorOptionResponse> getAuditorOptions(User requester) {
+        if (requester == null) {
+            throw new IllegalArgumentException("Not authenticated");
+        }
+        return userRepository.findActiveByRoles(AUDIT_TEAM_ROLES).stream()
+                .map(u -> new AuditorOptionResponse(
+                        u.getId(), u.getUserId(), u.getEmail(), u.getFullName(),
+                        u.getRole() != null ? u.getRole().name() : null,
+                        u.getDepartment(), u.getSubUnit()))
                 .collect(Collectors.toList());
     }
 

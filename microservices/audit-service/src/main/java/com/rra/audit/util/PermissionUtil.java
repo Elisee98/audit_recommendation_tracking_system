@@ -84,9 +84,9 @@ public final class PermissionUtil {
         }
         Role role = user.getRole();
         if (role == Role.INTERNAL_AUDITOR || role == Role.DIRECTOR_IA) {
-            if (type != RecommendationType.IA && type != RecommendationType.EA) {
+            if (type != RecommendationType.IA && type != RecommendationType.EA && type != RecommendationType.OAG) {
                 throw new RuntimeException(
-                        "Audit track users can only create Internal Audit (IA) and External Audit (EA) recommendations.");
+                        "Audit track users can only create Internal Audit (IA), External Audit (EA) and OAG recommendations.");
             }
         }
         if (role == Role.QMS_AUDITOR || role == Role.TEAM_LEADER_QMS) {

@@ -168,7 +168,7 @@ public class AuditRecommendation {
     }
 
     public enum RecommendationType {
-        IA, EA, QMS_IA, QMS_EA;
+        IA, EA, QMS_IA, QMS_EA, OAG;
 
         public static RecommendationType fromString(String value) {
             if (value == null) return IA;

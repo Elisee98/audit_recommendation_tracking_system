@@ -1,0 +1,290 @@
+# ══════════════════════════════════════════════════════════════════════════════
+# ARTS Microservices — Base compose stack
+# ══════════════════════════════════════════════════════════════════════════════
+#
+# Usage:
+#   docker compose up -d          # start the full stack
+#   docker compose logs -f        # follow all logs
+#   docker compose down -v        # stop + remove volumes
+#
+# Secrets live in the root .env file (gitignored). Required keys:
+#   DB_PASSWORD, JWT_SECRET, APP_SEED_ADMIN_PASSWORD
+#
+# Optional (have defaults in this file):
+#   CORS_ALLOWED_ORIGINS, MAIL_HOST, MAIL_PORT, MAIL_USERNAME,
+#   MAIL_PASSWORD, MAIL_FROM, MAIL_ENABLED, MAIL_SKIP_DOMAINS
+# ══════════════════════════════════════════════════════════════════════════════
+
+services:
+  # ── Databases (one per service) ──────────────────────────────────────────────
+
+  db-auth:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: arts_app
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arts_app -d auth_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - db-auth-data:/var/lib/postgresql/data
+
+  db-audit:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: audit_recommendation_db
+      POSTGRES_USER: arts_app
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arts_app -d audit_recommendation_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - db-audit-data:/var/lib/postgresql/data
+
+  db-evidence:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: evidence_db
+      POSTGRES_USER: arts_app
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arts_app -d evidence_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - db-evidence-data:/var/lib/postgresql/data
+
+  db-notification:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: notification_db
+      POSTGRES_USER: arts_app
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arts_app -d notification_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - db-notification-data:/var/lib/postgresql/data
+
+  db-report:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: report_db
+      POSTGRES_USER: arts_app
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arts_app -d report_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - db-report-data:/var/lib/postgresql/data
+
+  db-ops:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ops_db
+      POSTGRES_USER: arts_app
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U arts_app -d ops_db"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    volumes:
+      - db-ops-data:/var/lib/postgresql/data
+
+  # ── Infrastructure ───────────────────────────────────────────────────────────
+
+  eureka-server:
+    build: ./microservices/eureka-server
+    ports:
+      - "8761:8761"
+    environment:
+      - EUREKA_HOSTNAME=eureka-server
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8761/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  api-gateway:
+    build: ./microservices/api-gateway
+    ports:
+      - "8085:8085"
+    environment:
+      - SERVER_PORT=8085
+      - EUREKA_CLIENT_SERVICE_URL_DEFAULT_ZONE=http://eureka-server:8761/eureka
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+
+  # ── Services ─────────────────────────────────────────────────────────────────
+
+  auth-service:
+    build: ./microservices/auth-service
+    ports:
+      - "8082:8082"
+    environment:
+      - SERVER_PORT=8082
+      - EUREKA_CLIENT_SERVICE_URL_DEFAULT_ZONE=http://eureka-server:8761/eureka
+      - DB_URL=jdbc:postgresql://db-auth:5432/auth_db?ssl=false
+      - DB_USERNAME=arts_app
+      - DB_PASSWORD=${DB_PASSWORD}
+      - JWT_SECRET=${JWT_SECRET}
+      - JPA_DDL_AUTO=validate
+      - FLYWAY_ENABLED=true
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      - APP_SEED_ADMIN_EMAIL=${APP_SEED_ADMIN_EMAIL:-admin@rra.gov.rw}
+      - APP_SEED_ADMIN_PASSWORD=${APP_SEED_ADMIN_PASSWORD:?set APP_SEED_ADMIN_PASSWORD in .env}
+      - MAIL_ENABLED=${MAIL_ENABLED:-false}
+      - MAIL_HOST=${MAIL_HOST:-smtp-relay.brevo.com}
+      - MAIL_PORT=${MAIL_PORT:-587}
+      - MAIL_USERNAME=${MAIL_USERNAME:-}
+      - MAIL_PASSWORD=${MAIL_PASSWORD:-}
+      - MAIL_FROM=${MAIL_FROM:-notifications@arts.gov.rw}
+    depends_on:
+      db-auth:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    volumes:
+      - auth-uploads:/app/uploads
+
+  audit-service:
+    build: ./microservices/audit-service
+    ports:
+      - "8083:8083"
+    environment:
+      - SERVER_PORT=8083
+      - EUREKA_CLIENT_SERVICE_URL_DEFAULT_ZONE=http://eureka-server:8761/eureka
+      - DB_URL=jdbc:postgresql://db-audit:5432/audit_recommendation_db?ssl=false
+      - DB_USERNAME=arts_app
+      - DB_PASSWORD=${DB_PASSWORD}
+      - JWT_SECRET=${JWT_SECRET}
+      - JPA_DDL_AUTO=validate
+      - FLYWAY_ENABLED=true
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+    depends_on:
+      db-audit:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  evidence-service:
+    build: ./microservices/evidence-service
+    ports:
+      - "8084:8084"
+    environment:
+      - SERVER_PORT=8084
+      - EUREKA_CLIENT_SERVICE_URL_DEFAULT_ZONE=http://eureka-server:8761/eureka
+      - DB_URL=jdbc:postgresql://db-evidence:5432/evidence_db?ssl=false
+      - DB_USERNAME=arts_app
+      - DB_PASSWORD=${DB_PASSWORD}
+      - JWT_SECRET=${JWT_SECRET}
+      - JPA_DDL_AUTO=validate
+      - FLYWAY_ENABLED=true
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+    depends_on:
+      db-evidence:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    volumes:
+      - evidence-uploads:/app/uploads
+
+  notification-service:
+    build: ./microservices/notification-service
+    ports:
+      - "8086:8086"
+    environment:
+      - SERVER_PORT=8086
+      - EUREKA_CLIENT_SERVICE_URL_DEFAULT_ZONE=http://eureka-server:8761/eureka
+      - DB_URL=jdbc:postgresql://db-notification:5432/notification_db?ssl=false
+      - DB_USERNAME=arts_app
+      - DB_PASSWORD=${DB_PASSWORD}
+      - JWT_SECRET=${JWT_SECRET}
+      - JPA_DDL_AUTO=validate
+      - FLYWAY_ENABLED=true
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      - MAIL_ENABLED=${MAIL_ENABLED:-false}
+      - MAIL_HOST=${MAIL_HOST:-smtp-relay.brevo.com}
+      - MAIL_PORT=${MAIL_PORT:-587}
+      - MAIL_USERNAME=${MAIL_USERNAME:-}
+      - MAIL_PASSWORD=${MAIL_PASSWORD:-}
+      - MAIL_FROM=${MAIL_FROM:-notifications@arts.gov.rw}
+      - MAIL_SKIP_DOMAINS=${MAIL_SKIP_DOMAINS:-example.com,example.org,test,localhost,invalid,local}
+    depends_on:
+      db-notification:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+
+  report-service:
+    build: ./microservices/report-service
+    ports:
+      - "8087:8087"
+    environment:
+      - SERVER_PORT=8087
+      - EUREKA_CLIENT_SERVICE_URL_DEFAULT_ZONE=http://eureka-server:8761/eureka
+      - DB_URL=jdbc:postgresql://db-report:5432/report_db?ssl=false
+      - DB_USERNAME=arts_app
+      - DB_PASSWORD=${DB_PASSWORD}
+      - JWT_SECRET=${JWT_SECRET}
+      - JPA_DDL_AUTO=validate
+      - FLYWAY_ENABLED=true
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+    depends_on:
+      db-report:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    volumes:
+      - report-uploads:/app/uploads
+
+  ops-service:
+    build: ./microservices/ops-service
+    ports:
+      - "8088:8088"
+    environment:
+      - SERVER_PORT=8088
+      - EUREKA_CLIENT_SERVICE_URL_DEFAULT_ZONE=http://eureka-server:8761/eureka
+      - DB_URL=jdbc:postgresql://db-ops:5432/ops_db?ssl=false
+      - DB_USERNAME=arts_app
+      - DB_PASSWORD=${DB_PASSWORD}
+      - JWT_SECRET=${JWT_SECRET}
+      - JPA_DDL_AUTO=validate
+      - FLYWAY_ENABLED=true
+      - CORS_ALLOWED_ORIGINS=${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
+      - BACKUP_PG_BIN_PATH=/usr/bin
+      - OPS_DATABASES=ops_db
+    depends_on:
+      db-ops:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    volumes:
+      - ops-uploads:/app/uploads
+
+# ── Named volumes ─────────────────────────────────────────────────────────────
+volumes:
+  db-auth-data:
+  db-audit-data:
+  db-evidence-data:
+  db-notification-data:
+  db-report-data:
+  db-ops-data:
+  auth-uploads:
+  evidence-uploads:
+  report-uploads:
+  ops-uploads:

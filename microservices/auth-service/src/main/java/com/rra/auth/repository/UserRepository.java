@@ -38,4 +38,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Query("SELECT u FROM User u WHERE LOWER(u.department) = LOWER(:department) AND u.role = :role AND u.isDeleted = false")
     List<User> findActiveByDepartmentAndRole(@Param("department") String department,
                                              @Param("role") User.Role role);
+
+    @Query("SELECT u FROM User u WHERE u.role IN :roles AND u.isDeleted = false")
+    List<User> findActiveByRoles(@Param("roles") List<User.Role> roles);
 }

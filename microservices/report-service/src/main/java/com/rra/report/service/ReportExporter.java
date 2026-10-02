@@ -32,7 +32,7 @@ public class ReportExporter {
     private static final DateTimeFormatter DATETIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private static final String[] HEADERS = {
-            "Number", "Engagement Title", "Finding Title", "Recommendation",
+            "Number", "Finding Title", "Recommendation",
             "Department", "Implementation Status", "Workflow Status",
             "Deadline", "Uploaded By", "Uploaded At"
     };
@@ -157,9 +157,8 @@ public class ReportExporter {
         cs.beginText();
         cs.setFont(PDType1Font.HELVETICA, 8);
         cs.newLineAtOffset(40, y);
-        String line = String.format("%s  |  %s  |  %s  |  %s  |  %s  |  %s  |  %s  |  %s",
+        String line = String.format("%s  |  %s  |  %s  |  %s  |  %s  |  %s  |  %s",
                 safe(r.getRecommendationNumber()),
-                safe(r.getAuditEngagementTitle()),
                 safe(r.getFindingTitle()),
                 truncate(recommendation(r), 90),
                 safe(r.getResponsibleDepartment()),
@@ -173,7 +172,6 @@ public class ReportExporter {
     private String[] row(AuditRecommendationProjection r) {
         return new String[]{
                 safe(r.getRecommendationNumber()),
-                safe(r.getAuditEngagementTitle()),
                 safe(r.getFindingTitle()),
                 safe(recommendation(r)),
                 safe(r.getResponsibleDepartment()),

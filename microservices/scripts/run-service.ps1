@@ -43,7 +43,13 @@ if ($javaMajor -lt 17) {
 }
 Write-Host "[run-service] Using $javaExe ($javaVerLine)" -ForegroundColor Green
 
-# ---- 2. Build (unless skipped) --------------------------------------
+
+# ---- 2. Stop any already-running instance of this service -----------
+Get-CimInstance Win32_Process -Filter "Name = 'java.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.CommandLine -like "*$ServiceDir*" -or $_.CommandLine -like "*$Service\target*" } |
+    ForEach-Object { Write-Host "[run-service] Stopping existing PID $($_.ProcessId)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep -Seconds 2
+# ---- 3. Build (unless skipped) --------------------------------------
 if (-not $SkipBuild) {
     Write-Host "[run-service] Building $Service ..."
     Push-Location $ServiceDir
@@ -59,11 +65,6 @@ $jar = Get-ChildItem (Join-Path $ServiceDir "target") -Filter "*.jar" -ErrorActi
        Where-Object { $_.Name -notmatch "\.original|plain" } | Select-Object -First 1
 if (-not $jar) { throw "No jar found for $Service in $ServiceDir\target" }
 
-# ---- 3. Stop any already-running instance of this service -----------
-Get-CimInstance Win32_Process -Filter "Name = 'java.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -like "*$ServiceDir*" -or $_.CommandLine -like "*$Service\target*" } |
-    ForEach-Object { Write-Host "[run-service] Stopping existing PID $($_.ProcessId)"; Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
-Start-Sleep -Seconds 2
 
 # ---- 4. Launch detached with redirected JSON logs -------------------
 $outLog = Join-Path $ServiceDir "$Service.out.log"

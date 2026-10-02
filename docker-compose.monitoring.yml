@@ -1,0 +1,49 @@
+# Optional observability stack — runs alongside docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.monitoring.yml up -d
+#
+# Adds:
+#   - prometheus : scrapes every microservice's /actuator/prometheus endpoint
+#   - grafana    : pre-provisioned performance dashboard (http://localhost:3000)
+#
+# Default Grafana login: admin / ${GRAFANA_ADMIN_PASSWORD:-admin}
+#
+# NOTE: The event sidecar is intentionally omitted. Do not activate until
+# sidecar authentication, data-access, and database migration controls have
+# been separately approved (see deployment/EVENT_SIDECAR_DISABLED.md).
+
+services:
+  prometheus:
+    image: prom/prometheus:latest
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - eureka-server
+      - api-gateway
+      - auth-service
+      - audit-service
+      - evidence-service
+      - notification-service
+      - report-service
+      - ops-service
+    ports:
+      - "9090:9090"
+
+  grafana:
+    image: grafana/grafana:latest
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
+
+volumes:
+  grafana_data:

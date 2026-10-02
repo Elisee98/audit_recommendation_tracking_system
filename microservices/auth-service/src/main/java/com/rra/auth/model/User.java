@@ -18,6 +18,9 @@ public class User {
     @Column(unique = true, nullable = false)
     private String email;
 
+    @Column(name = "full_name")
+    private String fullName;
+
     private String phone;
 
     @Column(nullable = false)
@@ -76,6 +79,9 @@ public class User {
 
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
+
+    public String getFullName() { return fullName; }
+    public void setFullName(String fullName) { this.fullName = fullName; }
 
     public String getPhone() { return phone; }
     public void setPhone(String phone) { this.phone = phone; }

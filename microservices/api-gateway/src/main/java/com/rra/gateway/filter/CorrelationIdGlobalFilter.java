@@ -51,15 +51,15 @@ public class CorrelationIdGlobalFilter implements GlobalFilter, Ordered {
                 .header(CORRELATION_ID_HEADER, correlationId)
                 .build();
         ServerWebExchange mutatedExchange = exchange.mutate().request(mutatedRequest).build();
+        if (!mutatedExchange.getResponse().getHeaders().containsKey(CORRELATION_ID_HEADER)) {
+            mutatedExchange.getResponse().getHeaders().set(CORRELATION_ID_HEADER, correlationId);
+        }
 
         long startNanos = System.nanoTime();
         return chain.filter(mutatedExchange).doFinally(signal -> {
             long durationMs = (System.nanoTime() - startNanos) / 1_000_000;
             int status = mutatedExchange.getResponse().getStatusCode() != null
                     ? mutatedExchange.getResponse().getStatusCode().value() : 0;
-            if (!mutatedExchange.getResponse().getHeaders().containsKey(CORRELATION_ID_HEADER)) {
-                mutatedExchange.getResponse().getHeaders().set(CORRELATION_ID_HEADER, correlationId);
-            }
             org.slf4j.MDC.clear();
             log.info("gateway.request completed status={} method={} path={} correlationId={} durationMs={}",
                     status, method, path, correlationId, durationMs);
