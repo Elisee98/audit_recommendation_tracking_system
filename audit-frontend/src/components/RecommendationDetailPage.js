@@ -196,7 +196,6 @@ const RecommendationDetailPage = () => {
                 <Row label="Deadline" value={fmtDate(rec.deadline)} />
                 <Row label="Actual Implementation" value={fmtDate(rec.actualImplementationDate)} />
               </div>
-              <WideRow label="Audit Engagement Title" value={rec.auditEngagementTitle} />
               <WideRow label="Report Title" value={rec.reportTitle} />
               <WideRow label="Report Scope" value={rec.reportScope} />
               <WideRow label="Audit Team" value={rec.auditTeam} />
@@ -235,7 +234,7 @@ const RecommendationDetailPage = () => {
               <h2>Responsibility &amp; Timeline</h2>
               <div className="info-grid">
                 <Row label="Responsible Department" value={rec.responsibleDepartment} />
-                <Row label="Responsible Staff" value={formatResponsibleStaff(rec.responsibleStaff)} />
+                <Row label="Responsible Auditor" value={formatResponsibleStaff(rec.responsibleStaff)} />
               </div>
               <WideRow label="Implementation Timeline" value={rec.implementationTimeline} />
             </section>

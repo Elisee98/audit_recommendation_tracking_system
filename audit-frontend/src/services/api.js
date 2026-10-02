@@ -518,6 +518,8 @@ export const userManagementService = {
   /** DEPARTMENTAL_STAFF of the requester's own department (department director auditee picker). */
   getDepartmentAuditees: () =>
     apiRequest('/users/auditees', { fallbackMsg: 'Failed to load auditees for your department' }),
+  /** Internal/QMS auditors who can carry out an audit (audit-team picker on the recommendation form). */
+  getAuditors: () => apiRequest('/users/auditors', { fallbackMsg: 'Failed to load auditors' }),
   getUserById: (id) => apiRequest(`/users/${id}`, { fallbackMsg: 'Failed to fetch user' }),
   getUserByEmail: (email) =>
     apiRequest(`/users/email/${encodeURIComponent(email)}`, { fallbackMsg: 'Failed to fetch user' }),

@@ -24,7 +24,7 @@ import useDepartmentContext from '../utils/departmentContext';
 import { ALL_DEPARTMENTS } from '../utils/departments';
 import { collectPeople, filterMatrixDataset, exportMatrixToExcel, exportMatrixToPDF } from '../utils/matrixExport';
 import Toast, { useToast } from './Toast';
-import { statusColor } from '../styles/statusTokens';
+import { statusColor, statusBadgeMeta } from '../styles/statusTokens';
 import Navbar from './Navbar';
 import ActionMenu from './ActionMenu';
 import { actionIcons } from './actionIcons';
@@ -60,6 +60,7 @@ function recommendationTypeLabel(rec) {
   switch (rec.recommendationType) {
     case 'IA': return 'Internal Audit (IA)';
     case 'EA': return 'External Audit (EA)';
+    case 'OAG': return 'OAG (Office of the Auditor General)';
     case 'QMS_IA': return 'QMS Internal';
     case 'QMS_EA': return 'QMS External';
     default: return rec.recommendationType || '—';
@@ -454,6 +455,7 @@ const Reports = () => {
     const scopeLabel = {
       IA: 'Internal Audit (IA)',
       EA: 'External Audit (EA)',
+      OAG: 'OAG (Office of the Auditor General)',
       QMS_IA: 'QMS Internal',
       QMS_EA: 'QMS External',
     }[listAuditScope] || listAuditScope;
@@ -923,7 +925,6 @@ const Reports = () => {
                     <thead>
                       <tr>
                         <th>Finding ID</th>
-                        <th>Audit engagement title</th>
                         <th>Audit finding</th>
                         <th>Recommendation (summary)</th>
                         <th>Department</th>
@@ -1001,7 +1002,6 @@ const Reports = () => {
                             className={isHighlighted ? 'row-highlighted' : ''}
                           >
                             <td className="finding-id">{rec.recommendationNumber || 'N/A'}</td>
-                            <td className="finding-title-wide" title={rec.auditEngagementTitle || ''}>{rec.auditEngagementTitle || 'N/A'}</td>
                             <td className="finding-title" title={rec.findingTitle || ''}>{rec.findingTitle || 'N/A'}</td>
                             <td className="finding-title" title={rec.recommendation || ''}>{recShort}</td>
                             <td>{rec.responsibleDepartment || 'N/A'}</td>
@@ -1026,8 +1026,8 @@ const Reports = () => {
                                 </div>
                               )}
                               {rec.validationStatus ? (
-                                <span className={`status-badge status-${rec.validationStatus?.toLowerCase().replace('_', '-')}`}>
-                                  {rec.validationStatus?.replace(/_/g, ' ')}
+                                <span className={`status-badge ${statusBadgeMeta(rec.validationStatus).className}`}>
+                                  {statusBadgeMeta(rec.validationStatus).label}
                                 </span>
                               ) : (
                                 <span style={{color: 'var(--color-text-muted)', fontStyle: 'italic'}}>Pending Review</span>
@@ -1162,6 +1162,7 @@ const Reports = () => {
                           <>
                             <option value="IA">Internal Audit (IA)</option>
                             <option value="EA">External Audit (EA)</option>
+                            <option value="OAG">OAG (Office of the Auditor General)</option>
                           </>
                         )}
                         {trackForRole(userRole) !== 'AUDIT' && (

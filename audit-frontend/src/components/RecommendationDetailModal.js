@@ -121,7 +121,6 @@ const RecommendationDetailModal = ({ recommendationId, onClose }) => {
                 <Field label="Recommendation Type"   value={fmt(rec.recommendationType)} />
                 <Field label="Audit Type"            value={rec.auditType} />
                 <Field label="Created"               value={fmtDate(rec.createdAt)} />
-                <Field label="Audit Engagement Title" value={rec.auditEngagementTitle} wide />
                 <Field label="Report Title"          value={rec.reportTitle} wide />
                 <Field label="Report Scope"          value={rec.reportScope} wide />
                 <Field label="Audit Team"            value={rec.auditTeam} wide />
@@ -172,7 +171,7 @@ const RecommendationDetailModal = ({ recommendationId, onClose }) => {
               {/* ─── Responsibility ─── */}
               <Section title="Responsibility & Timeline" icon="🏢">
                 <Field label="Responsible Department"  value={rec.responsibleDepartment} />
-                <Field label="Responsible Staff"       value={formatResponsibleStaff(rec.responsibleStaff)} />
+                <Field label="Responsible Auditor"       value={formatResponsibleStaff(rec.responsibleStaff)} />
                 <Field label="Implementation Timeline" value={rec.implementationTimeline} wide />
               </Section>
 
