@@ -124,7 +124,6 @@ const DraftRecommendationsPage = () => {
                 <thead>
                   <tr>
                     <th>Finding ID</th>
-                    <th>Audit engagement title</th>
                     <th>Audit finding</th>
                     <th>Department</th>
                     <th>Last updated</th>
@@ -135,7 +134,6 @@ const DraftRecommendationsPage = () => {
                   {drafts.map((rec) => (
                     <tr key={rec.id}>
                       <td>{rec.recommendationNumber || '—'}</td>
-                      <td style={{ maxWidth: '220px', wordBreak: 'break-word' }}>{rec.auditEngagementTitle || '—'}</td>
                       <td style={{ maxWidth: '280px', wordBreak: 'break-word' }}>{rec.findingTitle || '—'}</td>
                       <td style={{ maxWidth: '200px', wordBreak: 'break-word' }}>{rec.responsibleDepartment || '—'}</td>
                       <td>

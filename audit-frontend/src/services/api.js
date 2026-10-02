@@ -234,22 +234,6 @@ export const reportExportService = {
     const fallback = `RRA_ARTS_${department ? sanitizeFilename(department) : 'all'}${scope}_${new Date().toISOString().slice(0, 10)}.pdf`;
     return fetchAndDownload(buildExportUrl('/reports/export/pdf', department, opts), fallback, 'Failed to export to PDF');
   },
-
-  exportProgressSummaryToExcel(department = null) {
-    const fallback = `RRA_ARTS_ProgressSummary_${department ? sanitizeFilename(department) : 'all'}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-    const params = new URLSearchParams();
-    if (department) params.append('department', department);
-    const qs = params.toString();
-    return fetchAndDownload(`${API_BASE_URL}/reports/export/progress-summary/excel${qs ? `?${qs}` : ''}`, fallback, 'Failed to export progress summary to Excel');
-  },
-
-  exportProgressSummaryToPDF(department = null) {
-    const fallback = `RRA_ARTS_ProgressSummary_${department ? sanitizeFilename(department) : 'all'}_${new Date().toISOString().slice(0, 10)}.pdf`;
-    const params = new URLSearchParams();
-    if (department) params.append('department', department);
-    const qs = params.toString();
-    return fetchAndDownload(`${API_BASE_URL}/reports/export/progress-summary/pdf${qs ? `?${qs}` : ''}`, fallback, 'Failed to export progress summary to PDF');
-  },
 };
 
 // ── Notifications ───────────────────────────────────────────────
@@ -534,6 +518,8 @@ export const userManagementService = {
   /** DEPARTMENTAL_STAFF of the requester's own department (department director auditee picker). */
   getDepartmentAuditees: () =>
     apiRequest('/users/auditees', { fallbackMsg: 'Failed to load auditees for your department' }),
+  /** Internal/QMS auditors who can carry out an audit (audit-team picker on the recommendation form). */
+  getAuditors: () => apiRequest('/users/auditors', { fallbackMsg: 'Failed to load auditors' }),
   getUserById: (id) => apiRequest(`/users/${id}`, { fallbackMsg: 'Failed to fetch user' }),
   getUserByEmail: (email) =>
     apiRequest(`/users/email/${encodeURIComponent(email)}`, { fallbackMsg: 'Failed to fetch user' }),
