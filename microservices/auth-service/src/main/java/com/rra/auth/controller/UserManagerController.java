@@ -35,11 +35,6 @@ public class UserManagerController {
         return ResponseEntity.ok(userManagementService.getAllUsers(actor));
     }
 
-    @GetMapping("/auditees")
-    public ResponseEntity<List<UserResponse>> getDepartmentAuditees(@CurrentUser User actor) {
-        return ResponseEntity.ok(userManagementService.getDepartmentAuditees(actor));
-    }
-
     @GetMapping("/auditors")
     public ResponseEntity<List<AuditorOptionResponse>> getAuditors(@CurrentUser User actor) {
         return ResponseEntity.ok(userManagementService.getAuditorOptions(actor));
@@ -72,7 +67,7 @@ public class UserManagerController {
         return ResponseEntity.ok(userManagementService.getUsersByDepartment(department, actor));
     }
 
-    @GetMapping("/{id}")
+    @GetMapping("/{id:\\d+}")
     public ResponseEntity<UserResponse> getUserById(@PathVariable Long id, @CurrentUser User actor) {
         return ResponseEntity.ok(userManagementService.getUserById(id, actor));
     }

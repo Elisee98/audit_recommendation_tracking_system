@@ -7,9 +7,11 @@ import java.util.stream.Collectors;
 
 import com.rra.audit.dto.DepartmentResponseRequest;
 import com.rra.audit.dto.DepartmentResponseResponse;
+import com.rra.audit.client.UserClient;
 import com.rra.audit.exception.BusinessRuleException;
 import com.rra.audit.exception.ResourceNotFoundException;
 import com.rra.audit.model.AuditRecommendation;
+import com.rra.audit.model.AuditRecommendationChangeLog;
 import com.rra.audit.model.DepartmentResponse;
 import com.rra.audit.model.UserInfo;
 import com.rra.audit.repository.AuditRecommendationRepository;
@@ -27,15 +29,21 @@ public class DepartmentResponseService {
     private final AuditRecommendationRepository recommendationRepository;
     private final CurrentUserContext currentUserContext;
     private final RecommendationNotificationService notificationService;
+    private final UserClient userClient;
+    private final AuditRecommendationChangeLogService changeLogService;
 
     public DepartmentResponseService(DepartmentResponseRepository responseRepository,
                                      AuditRecommendationRepository recommendationRepository,
                                      CurrentUserContext currentUserContext,
-                                     RecommendationNotificationService notificationService) {
+                                     RecommendationNotificationService notificationService,
+                                     UserClient userClient,
+                                     AuditRecommendationChangeLogService changeLogService) {
         this.responseRepository = responseRepository;
         this.recommendationRepository = recommendationRepository;
         this.currentUserContext = currentUserContext;
         this.notificationService = notificationService;
+        this.userClient = userClient;
+        this.changeLogService = changeLogService;
     }
 
     public DepartmentResponseResponse createOrUpdateResponse(Long recommendationId, DepartmentResponseRequest request,
@@ -58,7 +66,12 @@ public class DepartmentResponseService {
 
         DepartmentResponse response = responseRepository
                 .findByRecommendationIdAndStatus(recommendationId, DepartmentResponse.ResponseStatus.DRAFT)
-                .orElse(new DepartmentResponse());
+                // After a return the response is RETURNED_TO_DEPARTMENT, so a lookup
+                // restricted to DRAFT would otherwise create a second row, orphaning
+                // the returned one together with its auditor verdict. Reuse it instead.
+                .or(() -> responseRepository.findByRecommendationIdAndStatus(
+                        recommendationId, DepartmentResponse.ResponseStatus.RETURNED_TO_DEPARTMENT))
+                .orElseGet(DepartmentResponse::new);
 
         response.setRecommendation(recommendation);
         response.setImplementationActivities(request.getImplementationActivities());
@@ -69,8 +82,55 @@ public class DepartmentResponseService {
         response.setSubmittedByName(user.getUserId());
         response.setStatus(DepartmentResponse.ResponseStatus.DRAFT);
 
+        applyDepartmentAssessment(response, request, user);
+
         response = responseRepository.save(response);
         return mapToResponse(response);
+    }
+
+    /**
+     * Records the department's own implementation assessment and, when it changes,
+     * writes an entry to the existing recommendation change log so the previous
+     * value stays recoverable.
+     */
+    private void applyDepartmentAssessment(DepartmentResponse response,
+                                           DepartmentResponseRequest request,
+                                           UserInfo user) {
+        AuditRecommendation.ImplementationStatus claimed = parseClaimedStatus(request.getDepartmentClaimedStatus());
+        AuditRecommendation.ImplementationStatus previous = response.getDepartmentClaimedStatus();
+
+        response.setDepartmentClaimedStatus(claimed);
+        response.setDepartmentClaimedStatusJustification(
+                request.getDepartmentClaimedStatusJustification() == null
+                        ? null : request.getDepartmentClaimedStatusJustification().trim().isEmpty()
+                        ? null : request.getDepartmentClaimedStatusJustification().trim());
+        response.setDepartmentClaimedStatusBy(user.getEmail());
+        response.setDepartmentClaimedStatusByName(user.getFullName() != null && !user.getFullName().isBlank()
+                ? user.getFullName() : user.getUserId());
+        response.setDepartmentClaimedStatusAt(LocalDateTime.now());
+
+        if (previous == claimed) {
+            return;
+        }
+        changeLogService.logChange(response.getRecommendation(), user,
+                AuditRecommendationChangeLog.ChangeType.DEPARTMENT_ASSESSMENT_CHANGED,
+                previous != null ? previous.name() : null,
+                claimed != null ? claimed.name() : null,
+                "departmentClaimedStatus",
+                response.getDepartmentClaimedStatusJustification());
+    }
+
+    /** Lenient parser: an absent or unrecognised value means "no assessment yet". */
+    private AuditRecommendation.ImplementationStatus parseClaimedStatus(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return null;
+        }
+        try {
+            return AuditRecommendation.ImplementationStatus.valueOf(
+                    value.trim().toUpperCase().replace("/", "_").replace(" ", "_").replace("-", "_"));
+        } catch (IllegalArgumentException e) {
+            throw new BusinessRuleException("Unsupported department implementation assessment: " + value);
+        }
     }
 
     public DepartmentResponseResponse submitToAuditor(Long recommendationId, String userEmail, String authToken) {
@@ -80,6 +140,13 @@ public class DepartmentResponseService {
                 .findByRecommendationIdAndStatus(recommendationId, DepartmentResponse.ResponseStatus.DRAFT)
                 .orElseThrow(() -> new ResourceNotFoundException("No draft response found. Please create a response first."));
 
+        AuditRecommendation recommendation = response.getRecommendation();
+        if (user.getDepartment() == null
+                || !user.getDepartment().equalsIgnoreCase(recommendation.getResponsibleDepartment())
+                || !PermissionUtil.canRespondToRecommendation(user, recommendation)) {
+            throw new BusinessRuleException("Only users from the responsible department can submit this response.");
+        }
+
         if (response.getImplementationActivities() == null || response.getImplementationActivities().trim().isEmpty()) {
             throw new BusinessRuleException("Implementation activities are required");
         }
@@ -87,7 +154,22 @@ public class DepartmentResponseService {
             throw new BusinessRuleException("Person / team who carried out the finding is required");
         }
 
-        AuditRecommendation recommendation = response.getRecommendation();
+        // Required only at submit time; drafts may be saved without an assessment.
+        if (response.getDepartmentClaimedStatus() == null) {
+            throw new BusinessRuleException(
+                    "Select a Department Implementation Assessment before submitting to the auditor.");
+        }
+        if (response.getDepartmentClaimedStatus() != AuditRecommendation.ImplementationStatus.FULLY_IMPLEMENTED
+                && (response.getDepartmentClaimedStatusJustification() == null
+                    || response.getDepartmentClaimedStatusJustification().trim().isEmpty())) {
+            throw new BusinessRuleException(
+                    "Explain the work carried out: a justification is required unless the assessment is Fully Implemented.");
+        }
+
+        if (userClient.findResponsibleAuditors(recommendation.getResponsibleDepartment(), authToken).isEmpty()) {
+            throw new BusinessRuleException("No responsible auditor is assigned to this department. Contact Internal Audit before submitting evidence.");
+        }
+
         if (!RecommendationWorkflowPolicy.canDepartmentRespond(recommendation)) {
             throw new BusinessRuleException("This recommendation is not ready to be submitted to the auditor.");
         }
@@ -117,8 +199,11 @@ public class DepartmentResponseService {
 
         AuditRecommendation recommendation = response.getRecommendation();
 
-        if (!PermissionUtil.isAuditorForRec(user, recommendation)) {
-            throw new BusinessRuleException("Only the responsible auditor can validate this response.");
+        if (!isResponsibleAuditor(user, recommendation, authToken)) {
+            throw new BusinessRuleException("Only a responsible auditor for "
+                    + (recommendation.getResponsibleDepartment() == null
+                        ? "this department" : recommendation.getResponsibleDepartment())
+                    + " can validate this response. Check that your account is assigned as a responsible auditor for that department.");
         }
         AuditRecommendation.WorkflowStatus ws = recommendation.getWorkflowStatus();
         if (ws != AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION
@@ -130,6 +215,8 @@ public class DepartmentResponseService {
         response.setAuditorVerdict(impl);
         response.setAuditorComment(comment);
         response.setAuditorValidatedBy(user.getEmail());
+        response.setAuditorValidatedByName(user.getFullName() != null && !user.getFullName().isBlank()
+                ? user.getFullName() : user.getUserId());
         response.setAuditorValidatedAt(LocalDateTime.now());
 
         if (approved) {
@@ -168,10 +255,10 @@ public class DepartmentResponseService {
             throw new BusinessRuleException("Only the responsible director can give the final validation.");
         }
         AuditRecommendation.WorkflowStatus ws = recommendation.getWorkflowStatus();
-        if (ws != AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION
-                && ws != AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED
-                && ws != AuditRecommendation.WorkflowStatus.PROPOSED_TO_DIRECTOR) {
-            throw new BusinessRuleException("This response is not awaiting director validation.");
+        if (ws != AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED
+                || response.getAuditorValidatedBy() == null
+                || response.getAuditorValidatedAt() == null) {
+            throw new BusinessRuleException("The responsible auditor must validate this response before director review.");
         }
 
         AuditRecommendation.ValidationStatus verdict = parseValidationStatus(validationStatus);
@@ -224,10 +311,10 @@ public class DepartmentResponseService {
             throw new BusinessRuleException("Only the responsible director can return this response.");
         }
         AuditRecommendation.WorkflowStatus ws = recommendation.getWorkflowStatus();
-        if (ws != AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION
-                && ws != AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED
-                && ws != AuditRecommendation.WorkflowStatus.PROPOSED_TO_DIRECTOR) {
-            throw new BusinessRuleException("This response is not awaiting director validation.");
+        if (ws != AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED
+                || response.getAuditorValidatedBy() == null
+                || response.getAuditorValidatedAt() == null) {
+            throw new BusinessRuleException("The responsible auditor must validate this response before director review.");
         }
 
         response.setStatus(DepartmentResponse.ResponseStatus.RETURNED_TO_DEPARTMENT);
@@ -278,14 +365,22 @@ public class DepartmentResponseService {
 
         return responseRepository.findByStatus(DepartmentResponse.ResponseStatus.SUBMITTED_TO_AUDITOR)
                 .stream()
+                .filter(response -> isResponsibleAuditor(user, response.getRecommendation(), authToken))
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
+    }
+
+    private boolean isResponsibleAuditor(UserInfo user, AuditRecommendation recommendation, String authToken) {
+        if (!PermissionUtil.isAuditorForRec(user, recommendation) || user.getEmail() == null) return false;
+        return userClient.findResponsibleAuditors(recommendation.getResponsibleDepartment(), authToken).stream()
+                .anyMatch(email -> email != null && email.equalsIgnoreCase(user.getEmail()));
     }
 
     private void clearAuditorVerdict(DepartmentResponse response) {
         response.setAuditorVerdict(null);
         response.setAuditorComment(null);
         response.setAuditorValidatedBy(null);
+        response.setAuditorValidatedByName(null);
         response.setAuditorValidatedAt(null);
     }
 
@@ -333,11 +428,18 @@ public class DepartmentResponseService {
         res.setAuditorVerdict(response.getAuditorVerdict() != null ? response.getAuditorVerdict().name() : null);
         res.setAuditorComment(response.getAuditorComment());
         res.setAuditorValidatedBy(response.getAuditorValidatedBy());
+        res.setAuditorValidatedByName(response.getAuditorValidatedByName());
         res.setAuditorValidatedAt(response.getAuditorValidatedAt());
         res.setDirectorVerdict(response.getDirectorVerdict() != null ? response.getDirectorVerdict().name() : null);
         res.setDirectorComment(response.getDirectorComment());
         res.setDirectorValidatedBy(response.getDirectorValidatedBy());
         res.setDirectorValidatedAt(response.getDirectorValidatedAt());
+        res.setDepartmentClaimedStatus(response.getDepartmentClaimedStatus() != null
+                ? response.getDepartmentClaimedStatus().name() : null);
+        res.setDepartmentClaimedStatusJustification(response.getDepartmentClaimedStatusJustification());
+        res.setDepartmentClaimedStatusBy(response.getDepartmentClaimedStatusBy());
+        res.setDepartmentClaimedStatusByName(response.getDepartmentClaimedStatusByName());
+        res.setDepartmentClaimedStatusAt(response.getDepartmentClaimedStatusAt());
         return res;
     }
 }

@@ -1,29 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { auditRecommendationService, evidenceService, dashboardService, departmentResponseService } from '../services/api';
+import { auditRecommendationService, departmentResponseService, userManagementService } from '../services/api';
 import EvidenceUpload from './EvidenceUpload';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
 import { isManagementRole, getDirectorTitle, getUserRole, trackForRole } from '../utils/roleUtils';
 import { statusBadgeMeta } from '../styles/statusTokens';
-import { ALL_DEPARTMENTS, getSubUnitsForDepartment, getSelectableUnits, RECOMMENDATION_DEPARTMENTS, departmentHasDivisions, getDivisionsForDepartment, getUnitOptionsFor, getSubOptionsForUnit } from '../utils/departments';
+import { ALL_DEPARTMENTS, getSubUnitsForDepartment, getDivisionsForDepartment, getUnitOptionsFor, getSubOptionsForUnit } from '../utils/departments';
 import Navbar from './Navbar';
 import ActionMenu from './ActionMenu';
 import { actionIcons } from './actionIcons';
 import './DirectorReview.css';
-
-// Statuses the director should see/act on in the queue. Includes the parallel
-// validation phase (department submitted -> auditor + director both validate,
-// director's verdict is final).
-const DIRECTOR_QUEUE_STATUSES = new Set([
-  'PENDING_DISPATCH',
-  'FORWARDED_TO_INTERNAL_AUDIT',
-  'SUBMITTED_FOR_VALIDATION',
-  'AUDITOR_VALIDATED',
-  'PROPOSED_TO_DIRECTOR',
-  'RETURNED_TO_AUDITOR',
-  'VALIDATED_BY_DIRECTOR',
-]);
 
 const DirectorReview = () => {
   const navigate = useNavigate();
@@ -33,7 +20,7 @@ const DirectorReview = () => {
   // onto the dispatch queue so directors/QMS leaders see exactly what to dispatch.
   const arrivedForDispatch = searchParams.get('view') === 'dispatch';
   const [recommendations, setRecommendations] = useState([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedRec, setSelectedRec] = useState(null);
   const [selectedStatus, setSelectedStatus] = useState('');
@@ -45,14 +32,23 @@ const DirectorReview = () => {
   const { toasts, showToast, removeToast } = useToast();
   const [filterStatus, setFilterStatus] = useState(arrivedForDispatch ? 'DISPATCH' : 'ALL');
   const [filterDepartment, setFilterDepartment] = useState('ALL');
-  const [dispatchDepartment, setDispatchDepartment] = useState('');
+  // Preselects the dispatch department on L121, but the value is not rendered.
+  const [, setDispatchDepartment] = useState('');
   const [iaTargetDepartment, setIaTargetDepartment] = useState('');
   const [iaTargetDivision, setIaTargetDivision] = useState('');
   const [iaTargetUnit, setIaTargetUnit] = useState('');
-  const [iaTargetSubUnit, setIaTargetSubUnit] = useState('');
+  const [iaFocalPersonEmail, setIaFocalPersonEmail] = useState('');
+  const [iaFocalOptions, setIaFocalOptions] = useState([]);
   const [iaComment, setIaComment] = useState('');
   const [returnReason, setReturnReason] = useState('');
   const [showReturnForm, setShowReturnForm] = useState(false);
+  // Pre-dispatch inline edit of routing + narrative fields. Auditor-owned
+  // creation fields (type, audit team, category) and validation status stay
+  // read-only here.
+  const [showEditForm, setShowEditForm] = useState(false);
+  const [editForm, setEditForm] = useState({});
+  const [editUnitSub, setEditUnitSub] = useState('');
+  const [editFocalOptions, setEditFocalOptions] = useState([]);
   const [showReassignForm, setShowReassignForm] = useState(false);
   const [reassignDepartment, setReassignDepartment] = useState('');
   const [reassignSubUnit, setReassignSubUnit] = useState('');
@@ -64,6 +60,25 @@ const DirectorReview = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [departmentResponse, setDepartmentResponse] = useState(null);
   const PAGE_SIZE = 5;
+
+  useEffect(() => {
+    // Focal persons are chosen per DEPARTMENT. Unit is deliberately not part of
+    // this lookup: the recommendation's unit only drives unit-level visibility
+    // for Unit Directors, and several departments have a single department-wide
+    // focal person with no unit set.
+    if (!iaTargetDepartment) { setIaFocalOptions([]); return; }
+    userManagementService.getUsersByDepartment(iaTargetDepartment)
+      .then(users => setIaFocalOptions((users || []).filter(u => u.role === 'DEPARTMENTAL_STAFF' && !u.deleted)))
+      .catch(() => setIaFocalOptions([]));
+  }, [iaTargetDepartment]);
+
+  // Same department-wide rule inside the inline edit form.
+  useEffect(() => {
+    if (!showEditForm || !editForm.responsibleDepartment) { setEditFocalOptions([]); return; }
+    userManagementService.getUsersByDepartment(editForm.responsibleDepartment)
+      .then(users => setEditFocalOptions((users || []).filter(u => u.role === 'DEPARTMENTAL_STAFF' && !u.deleted)))
+      .catch(() => setEditFocalOptions([]));
+  }, [showEditForm, editForm.responsibleDepartment]);
 
   useEffect(() => {
     const role = getUserRole();
@@ -128,6 +143,7 @@ const DirectorReview = () => {
     setIaTargetDivision(rec.responsibleDivision || rec.targetDivision || '');
     setIaTargetUnit(rec.responsibleUnit || rec.targetUnit || '');
     setIaComment('');
+    setIaFocalPersonEmail('');
     setReturnReason('');
     setShowReturnForm(false);
     setShowReassignForm(false);
@@ -168,15 +184,93 @@ const DirectorReview = () => {
     }
   };
 
-  const handleDispatch = async (rec) => {
+  // ── Pre-dispatch inline edit ──────────────────────────────────────
+// Only routing and narrative fields. The auditor-owned creation fields
+// (recommendation type, audit team, category) and validation status are sent
+// back unchanged so a director edit can never rewrite them.
+const canEditRouting = (rec) => !!rec && !rec.dispatchedAt;
+
+const openEditForm = (rec) => {
+    setEditForm({
+        responsibleDepartment: rec.responsibleDepartment || rec.targetDepartment || '',
+        responsibleDivision: rec.responsibleDivision || '',
+        responsibleUnit: rec.responsibleUnit || '',
+        deadline: rec.deadline || '',
+        description: rec.description || '',
+        correctiveActions: rec.correctiveActions || '',
+        assignedFocalPerson: rec.assignedFocalPerson || '',
+    });
+    setEditUnitSub('');
+    setShowEditForm(true);
+};
+
+const handleEditChange = (e) => {
+    const { name, value } = e.target;
+    setEditForm(prev => ({ ...prev, [name]: value }));
+};
+
+const handleEditDepartmentChange = (e) => {
+    const department = e.target.value;
+    setEditForm(prev => ({ ...prev, responsibleDepartment: department, responsibleDivision: '', responsibleUnit: '' }));
+};
+
+const handleEditDivisionChange = (e) => {
+    const division = e.target.value;
+    setEditForm(prev => ({ ...prev, responsibleDivision: division, responsibleUnit: '' }));
+};
+
+const handleEditUnitChange = (e) => {
+    const unit = e.target.value;
+    setEditForm(prev => ({ ...prev, responsibleUnit: unit }));
+    setEditUnitSub('');
+};
+
+const submitEdit = async (rec) => {
+    if (!editForm.responsibleDepartment) {
+        showToast({ type: 'warning', message: 'Department required', subMessage: 'Choose the responsible department.' });
+        return;
+    }
+    // Rec.responsibleUnit may carry the "Unit - SubUnit" form the creation form
+    // produces; split it so the cascade pickers stay in step.
+    const unitWithSub = editUnitSub
+        ? `${editForm.responsibleUnit} - ${editUnitSub}`
+        : editForm.responsibleUnit;
+    try {
+        setSubmitting(true);
+        await auditRecommendationService.updateRecommendation(rec.id, {
+            ...rec,
+            responsibleDepartment: editForm.responsibleDepartment,
+            responsibleDivision: editForm.responsibleDivision || null,
+            responsibleUnit: unitWithSub || null,
+            deadline: editForm.deadline || null,
+            description: editForm.description,
+            correctiveActions: editForm.correctiveActions,
+            focalPerson: editForm.assignedFocalPerson || null,
+        });
+        showToast({ type: 'success', message: 'Recommendation updated', subMessage: 'Routing changes were recorded in the audit trail.' });
+        setShowEditForm(false);
+        setSelectedRec(null);
+        fetchRecommendations();
+    } catch (err) {
+        showToast({ type: 'error', message: 'Update failed', subMessage: err.message || 'Please try again.' });
+    } finally {
+        setSubmitting(false);
+    }
+};
+
+const handleDispatch = async (rec) => {
     if (!rec.responsibleDepartment) {
       showToast({ type: 'error', message: 'No department set', subMessage: 'The auditor must set a responsible department before dispatch.' });
       return;
     }
     try {
       setSubmitting(true);
-      await auditRecommendationService.dispatchToDepartment(rec.id);
-      showToast({ type: 'success', message: 'Dispatched to department', subMessage: `${rec.recommendationNumber} is now with ${rec.responsibleDepartment}.` });
+      if (!iaFocalPersonEmail) {
+        showToast({ type: 'warning', message: 'Focal person required', subMessage: 'Select the department focal person before dispatching.' });
+        return;
+      }
+      await auditRecommendationService.dispatchToDepartment(rec.id, { focalPersonEmail: iaFocalPersonEmail });
+      showToast({ type: 'success', message: 'Dispatched to focal person', subMessage: `${rec.recommendationNumber} was assigned directly to ${iaFocalPersonEmail}.` });
       setSelectedRec(null);
       fetchRecommendations();
     } catch (err) {
@@ -188,26 +282,23 @@ const DirectorReview = () => {
 
   const handleIAReviewDispatch = async (rec) => {
     if (!iaTargetDepartment) {
-      showToast({ type: 'warning', message: 'No department set', subMessage: 'Select the target department before dispatching.' });
+      showToast({ type: 'warning', message: 'No department set', subMessage: 'The auditor must select a department before submitting the recommendation.' });
       return;
     }
-    if (!iaTargetUnit) {
-      showToast({ type: 'warning', message: 'No unit set', subMessage: 'Select the target unit before dispatching.' });
-      return;
-    }
-    if (departmentHasDivisions(iaTargetDepartment) && !iaTargetDivision) {
-      showToast({ type: 'warning', message: 'No division set', subMessage: 'Select the target division before dispatching.' });
+    // Unit is deliberately not required here: focal persons are chosen per
+    // department, and the recommendation's unit is only used for unit-level
+    // visibility by Unit Directors. Dispatch never rewrites it.
+    if (!iaFocalPersonEmail) {
+      showToast({ type: 'warning', message: 'Focal person required', subMessage: 'Select the department focal person before dispatching.' });
       return;
     }
     try {
       setSubmitting(true);
       await auditRecommendationService.dispatchIaReview(rec.id, {
-        targetDepartment: iaTargetDepartment,
-        targetDivision: iaTargetDivision,
-        targetUnit: iaTargetSubUnit ? `${iaTargetUnit} - ${iaTargetSubUnit}` : iaTargetUnit,
+        focalPersonEmail: iaFocalPersonEmail.trim() || null,
         comment: iaComment.trim(),
       });
-      showToast({ type: 'success', message: 'Dispatched to department director', subMessage: `${rec.recommendationNumber} now awaits assignment by ${iaTargetDepartment}.` });
+      showToast({ type: 'success', message: 'Dispatched to focal person', subMessage: `${rec.recommendationNumber} was assigned directly to ${iaFocalPersonEmail}.` });
       setSelectedRec(null);
       fetchRecommendations();
     } catch (err) {
@@ -356,10 +447,9 @@ const DirectorReview = () => {
     }
 
     // Status filter
-    if (filterStatus === 'ALL') list = list.filter((r) => DIRECTOR_QUEUE_STATUSES.has(r.workflowStatus));
-    else if (filterStatus === 'DISPATCH') list = list.filter((r) => r.workflowStatus === 'PENDING_DISPATCH');
+    if (filterStatus === 'DISPATCH') list = list.filter((r) => r.workflowStatus === 'PENDING_DISPATCH');
     else if (filterStatus === 'PENDING') list = list.filter((r) => r.workflowStatus === 'PROPOSED_TO_DIRECTOR');
-    else if (filterStatus === 'VALIDATION_PHASE') list = list.filter((r) => r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || r.workflowStatus === 'AUDITOR_VALIDATED');
+    else if (filterStatus === 'VALIDATION_PHASE') list = list.filter((r) => r.workflowStatus === 'AUDITOR_VALIDATED');
     else if (filterStatus === 'RETURNED') list = list.filter((r) => r.workflowStatus === 'RETURNED_TO_AUDITOR');
     else if (filterStatus === 'VALIDATED') list = list.filter((r) => !!r.validationStatus);
 
@@ -400,28 +490,11 @@ const DirectorReview = () => {
     return <span style={{ color: 'var(--color-primary)', marginLeft: 4 }}>{sortDir === 'asc' ? '↑' : '↓'}</span>;
   };
 
-  const pendingCount = recommendations.filter((r) => !r.validationStatus).length;
   const pendingDispatchCount = recommendations.filter((r) => r.workflowStatus === 'PENDING_DISPATCH').length;
-  const validationPhaseCount = recommendations.filter((r) => r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || r.workflowStatus === 'AUDITOR_VALIDATED').length;
+  const validationPhaseCount = recommendations.filter((r) => r.workflowStatus === 'AUDITOR_VALIDATED').length;
   const awaitingValidationCount = recommendations.filter((r) => r.workflowStatus === 'PROPOSED_TO_DIRECTOR').length;
   const returnedCount = recommendations.filter((r) => r.workflowStatus === 'RETURNED_TO_AUDITOR').length;
-
-  const getFileIcon = (fileType) => {
-    if (!fileType) return '📎';
-    if (fileType.startsWith('image/')) return '🖼️';
-    if (fileType === 'application/pdf') return '📄';
-    if (fileType.includes('word') || fileType.includes('document')) return '📝';
-    if (fileType.includes('excel') || fileType.includes('spreadsheet')) return '📊';
-    if (fileType.includes('zip') || fileType.includes('rar')) return '🗜️';
-    return '📎';
-  };
-
-  const formatFileSize = (bytes) => {
-    if (!bytes) return '';
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  };
+  const validatedCount = recommendations.filter((r) => Boolean(r.validationStatus)).length;
 
   // Loading state before role is determined
   if (!userRole) {
@@ -523,93 +596,137 @@ const DirectorReview = () => {
             />
           </section>
 
+          {/* ── Pre-dispatch inline edit (routing + narrative only) ── */}
+          {canEditRouting(selectedRec) && !showEditForm && (
+            <section className="director-section">
+              <button
+                type="button"
+                onClick={() => openEditForm(selectedRec)}
+                style={{ padding: '0.6rem 1.2rem', borderRadius: '8px', border: '2px solid var(--color-primary)', background: 'transparent', color: 'var(--color-primary)', cursor: 'pointer', fontWeight: 600, fontSize: '0.88rem' }}
+              >
+                ✎ Edit recommendation before dispatch
+              </button>
+              <p style={{ margin: '0.6rem 0 0', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                Adjust the responsible department, division, unit, deadline, description and corrective actions.
+                Recommendation type, audit team, category and validation status stay as set by Internal Audit.
+              </p>
+            </section>
+          )}
+
+          {showEditForm && (
+            <section className="director-section status-selection">
+              <h2>Edit Recommendation</h2>
+              <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1rem' }}>
+                Changes are recorded in the audit trail with a before → after summary. Available until the
+                recommendation is dispatched.
+              </p>
+
+              <div style={{ marginBottom: '1rem', padding: '0.8rem', borderRadius: '8px', background: 'var(--color-surface-alt)' }}>
+                <strong>Set by Internal Audit (read-only)</strong>
+                <div>Type: {selectedRec.recommendationType || '—'}</div>
+                <div>Audit team: {selectedRec.auditTeam || '—'}</div>
+                <div>Category: {selectedRec.category || '—'}</div>
+                <div>Validation status: {selectedRec.validationStatus || '—'}</div>
+              </div>
+
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Responsible Department</label>
+                <select value={editForm.responsibleDepartment || ''} onChange={handleEditDepartmentChange} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }}>
+                  <option value="">Select a department</option>
+                  {ALL_DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
+                </select>
+              </div>
+
+              {getDivisionsForDepartment(editForm.responsibleDepartment).length > 0 && (
+                <div style={{ marginBottom: '1rem' }}>
+                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Division</label>
+                  <select value={editForm.responsibleDivision || ''} onChange={handleEditDivisionChange} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }}>
+                    <option value="">Select a division</option>
+                    {getDivisionsForDepartment(editForm.responsibleDepartment).map(d => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                </div>
+              )}
+
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Unit</label>
+                <select value={editForm.responsibleUnit || ''} onChange={handleEditUnitChange} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }}>
+                  <option value="">Select a unit</option>
+                  {getUnitOptionsFor(editForm.responsibleDepartment, editForm.responsibleDivision).map(u => <option key={u} value={u}>{u}</option>)}
+                </select>
+              </div>
+
+              {editForm.responsibleUnit && getSubOptionsForUnit(editForm.responsibleUnit).length > 0 && (
+                <div style={{ marginBottom: '1rem' }}>
+                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Sub-unit</label>
+                  <select value={editUnitSub} onChange={e => setEditUnitSub(e.target.value)} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }}>
+                    <option value="">Optional</option>
+                    {getSubOptionsForUnit(editForm.responsibleUnit).map(s => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
+              )}
+
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Focal person</label>
+                <select value={editForm.assignedFocalPerson || ''} onChange={e => setEditForm(prev => ({ ...prev, assignedFocalPerson: e.target.value }))} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }}>
+                  <option value="">Not assigned yet</option>
+                  {editFocalOptions.map(person => <option key={person.email} value={person.email}>{person.fullName || person.userId || person.email} — {person.email}</option>)}
+                </select>
+                <p style={{ margin: '0.35rem 0 0', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                  All focal persons in {editForm.responsibleDepartment || 'the selected department'} are listed, whatever unit they belong to.
+                </p>
+              </div>
+
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Deadline</label>
+                <input type="date" value={editForm.deadline ? String(editForm.deadline).slice(0, 10) : ''} onChange={handleEditChange} name="deadline" style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }} />
+              </div>
+
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Description</label>
+                <textarea value={editForm.description} onChange={handleEditChange} name="description" rows={4} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', resize: 'vertical' }} />
+              </div>
+
+              <div style={{ marginBottom: '1.25rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Corrective Actions</label>
+                <textarea value={editForm.correctiveActions} onChange={handleEditChange} name="correctiveActions" rows={4} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', resize: 'vertical' }} />
+              </div>
+
+              <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                <button className="btn-submit" onClick={() => submitEdit(selectedRec)} disabled={submitting}>
+                  {submitting ? 'Saving...' : 'Save changes'}
+                </button>
+                <button type="button" onClick={() => setShowEditForm(false)} disabled={submitting}
+                  style={{ padding: '0.65rem 1.4rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', background: 'transparent', color: 'var(--color-text)', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}>
+                  Cancel
+                </button>
+              </div>
+            </section>
+          )}
+
           {selectedRec.workflowStatus === 'FORWARDED_TO_INTERNAL_AUDIT' ? (
             <section className="director-section status-selection">
               <h2>Internal Audit Review & Dispatch</h2>
               <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.25rem' }}>
-                Verify the target routing and dispatch the recommendation. It lands with the
-                department director, who then assigns it to auditee(s).
+                The auditor selected this destination when creating the recommendation. Choose a focal person from the responsible department to receive it directly.
               </p>
 
-              {/* Department */}
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
-                  Target Department <span style={{ color: 'var(--danger)' }}>*</span>
-                </label>
-                <select
-                  value={iaTargetDepartment}
-                  onChange={(e) => { setIaTargetDepartment(e.target.value); setIaTargetDivision(''); setIaTargetUnit(''); setIaTargetSubUnit(''); }}
-                  style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box' }}
-                >
-                  <option value="">Select department…</option>
-                  {RECOMMENDATION_DEPARTMENTS.map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
+              <div style={{ marginBottom: '1rem', padding: '0.8rem', borderRadius: '8px', background: 'var(--color-surface-alt)' }}>
+                <strong>Dispatch destination</strong>
+                <div>{iaTargetDepartment || 'Department not set'}</div>
+                {iaTargetDivision && <div>{iaTargetDivision}</div>}
+                {iaTargetUnit && <div>{iaTargetUnit}</div>}
               </div>
-
-              {/* Division - only for departments that are split into divisions */}
-              {departmentHasDivisions(iaTargetDepartment) && (
-                <div style={{ marginBottom: '1rem' }}>
-                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
-                    Target Division <span style={{ color: 'var(--danger)' }}>*</span>
-                  </label>
-                  <select
-                    value={iaTargetDivision}
-                    onChange={(e) => { setIaTargetDivision(e.target.value); setIaTargetUnit(''); setIaTargetSubUnit(''); }}
-                    disabled={!iaTargetDepartment}
-                    style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box' }}
-                  >
-                    <option value="">Select division...</option>
-                    {getDivisionsForDepartment(iaTargetDepartment).map((div) => (
-                      <option key={div} value={div}>{div}</option>
-                    ))}
-                    {iaTargetDivision && !getDivisionsForDepartment(iaTargetDepartment).includes(iaTargetDivision) && (
-                      <option value={iaTargetDivision}>{iaTargetDivision}</option>
-                    )}
-                  </select>
-                </div>
-              )}
-
-              {/* Unit */}
-              <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
-                  Target Unit <span style={{ color: 'var(--danger)' }}>*</span>
-                </label>
-                <select
-                  value={iaTargetUnit}
-                  onChange={(e) => { setIaTargetUnit(e.target.value); setIaTargetSubUnit(''); }}
-                  disabled={!iaTargetDepartment || (departmentHasDivisions(iaTargetDepartment) && !iaTargetDivision)}
-                  style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box' }}
-                >
-                  <option value="">Select unit...</option>
-                  {getUnitOptionsFor(iaTargetDepartment, iaTargetDivision).map((u) => (
-                    <option key={u} value={u}>{u}</option>
-                  ))}
-                  {iaTargetUnit && !getUnitOptionsFor(iaTargetDepartment, iaTargetDivision).includes(iaTargetUnit) && (
-                    <option value={iaTargetUnit}>{iaTargetUnit}</option>
-                  )}
+              {/* Comment */}
+              <div style={{ marginBottom: '1.25rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Department focal person</label>
+                <select value={iaFocalPersonEmail} onChange={e => setIaFocalPersonEmail(e.target.value)} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }}>
+                  <option value="">Select a focal person</option>
+                  {iaFocalOptions.map(person => <option key={person.email} value={person.email}>{person.fullName || person.userId || person.email} — {person.email}</option>)}
                 </select>
+                <p style={{ margin: '0.35rem 0 0', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                  All focal persons in {iaTargetDepartment || 'the responsible department'} are listed, whatever unit they belong to.
+                </p>
               </div>
-
-              {/* Team / Section - province -> district team, LGT unit -> section */}
-              {getSubOptionsForUnit(iaTargetUnit).length > 0 && (
-                <div style={{ marginBottom: '1rem' }}>
-                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
-                    Target Team / Section <span style={{ color: 'var(--danger)' }}>*</span>
-                  </label>
-                  <select
-                    value={iaTargetSubUnit}
-                    onChange={(e) => setIaTargetSubUnit(e.target.value)}
-                    style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box' }}
-                  >
-                    <option value="">Select team / section...</option>
-                    {getSubOptionsForUnit(iaTargetUnit).map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
 
               {/* Comment */}
               <div style={{ marginBottom: '1.25rem' }}>
@@ -620,14 +737,14 @@ const DirectorReview = () => {
                   value={iaComment}
                   onChange={(e) => setIaComment(e.target.value)}
                   rows={3}
-                  placeholder="Notes for the department director…"
+                  placeholder="Notes for the focal person…"
                   style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', resize: 'vertical', boxSizing: 'border-box' }}
                 />
               </div>
 
               <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-                <button className="btn-submit" onClick={() => handleIAReviewDispatch(selectedRec)} disabled={submitting || !iaTargetDepartment || !iaTargetUnit || (departmentHasDivisions(iaTargetDepartment) && !iaTargetDivision)}>
-                  {submitting ? 'Dispatching...' : 'Dispatch to Department Director'}
+                <button className="btn-submit" onClick={() => handleIAReviewDispatch(selectedRec)} disabled={submitting || !iaTargetDepartment || !iaFocalPersonEmail}>
+                  {submitting ? 'Dispatching...' : 'Dispatch to Focal Person'}
                 </button>
                 <button
                   onClick={() => setShowReturnForm((v) => !v)}
@@ -642,9 +759,9 @@ const DirectorReview = () => {
 
           {selectedRec.workflowStatus === 'PENDING_DISPATCH' ? (
             <section className="director-section status-selection">
-              <h2>Dispatch to Department</h2>
+              <h2>Dispatch to Focal Person</h2>
               <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.25rem' }}>
-                Confirm the responsible department and dispatch the recommendation. The department cannot see it until you dispatch.
+                Confirm the responsible department and select its focal person for direct dispatch.
               </p>
               <div style={{ marginBottom: '1.25rem' }}>
                 <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
@@ -663,13 +780,26 @@ const DirectorReview = () => {
                 </p>
               </div>
 
+              <div style={{ marginBottom: '1.25rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+                  Department focal person
+                </label>
+                <select value={iaFocalPersonEmail} onChange={e => setIaFocalPersonEmail(e.target.value)} required style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }}>
+                  <option value="">Select a focal person</option>
+                  {iaFocalOptions.map(person => <option key={person.email} value={person.email}>{person.fullName || person.userId || person.email} — {person.email}</option>)}
+                </select>
+                <p style={{ margin: '0.35rem 0 0', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                  All focal persons in {selectedRec.responsibleDepartment || 'the responsible department'} are listed, whatever unit they belong to.
+                </p>
+              </div>
+
               <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginBottom: '1.5rem' }}>
                 <button
                   className="btn-submit"
                   onClick={() => handleDispatch(selectedRec)}
-                  disabled={submitting || !selectedRec.responsibleDepartment}
+                  disabled={submitting || !selectedRec.responsibleDepartment || !iaFocalPersonEmail}
                 >
-                  {submitting ? 'Dispatching...' : `Dispatch to ${selectedRec.responsibleDepartment || '…'}`}
+                  {submitting ? 'Dispatching...' : 'Dispatch to Focal Person'}
                 </button>
                 <button
                   onClick={() => setShowReturnForm((v) => !v)}
@@ -717,7 +847,15 @@ const DirectorReview = () => {
                 </div>
               )}
             </section>
-          ) : selectedRec.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || selectedRec.workflowStatus === 'AUDITOR_VALIDATED' ? (
+          ) : selectedRec.workflowStatus === 'SUBMITTED_FOR_VALIDATION' ? (
+          <section className="director-section status-selection">
+            <h2>Awaiting Responsible Auditor</h2>
+            <p style={{ color: 'var(--color-text-secondary)' }}>
+              Department evidence has been submitted and is awaiting review by the auditor assigned to this department.
+              It will appear in your final validation queue after the auditor records a verdict.
+            </p>
+          </section>
+          ) : selectedRec.workflowStatus === 'AUDITOR_VALIDATED' ? (
           <section className="director-section status-selection">
             <h2>Final Validation — Department Response</h2>
             <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.5rem' }}>
@@ -759,9 +897,9 @@ const DirectorReview = () => {
                   </div>
                 </div>
 
-                {/* Auditor's verdict (advisory only) */}
+                {/* Auditor's verdict required before final validation */}
                 <div style={{ background: 'color-mix(in srgb, var(--brand-50) 60%, var(--color-surface))', borderRadius: '10px', border: '1px solid var(--color-border)', padding: '1.25rem', marginBottom: '1.5rem' }}>
-                  <h3 style={{ fontSize: '0.95rem', margin: '0 0 0.75rem', color: 'var(--color-heading)' }}>Auditor's Verdict (for reference only)</h3>
+                  <h3 style={{ fontSize: '0.95rem', margin: '0 0 0.75rem', color: 'var(--color-heading)' }}>Auditor's Verdict</h3>
                   {departmentResponse.auditorVerdict ? (
                     <>
                       <p style={{ margin: '0 0 0.5rem' }}>
@@ -770,7 +908,7 @@ const DirectorReview = () => {
                         </span>
                         {departmentResponse.auditorValidatedBy && (
                           <span style={{ marginLeft: '1rem', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                            by {departmentResponse.auditorValidatedBy}
+                            by {departmentResponse.auditorValidatedByName || departmentResponse.auditorValidatedBy}
                             {departmentResponse.auditorValidatedAt ? ` on ${new Date(departmentResponse.auditorValidatedAt).toLocaleDateString()}` : ''}
                           </span>
                         )}
@@ -783,7 +921,7 @@ const DirectorReview = () => {
                     </>
                   ) : (
                     <p style={{ margin: '0', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
-                      The auditor has not validated yet. You may still give your final validation without waiting.
+                      Final validation becomes available after the department's responsible auditor reviews this evidence.
                     </p>
                   )}
                 </div>
@@ -810,6 +948,7 @@ const DirectorReview = () => {
                         name="validationStatus"
                         value={opt.value}
                         checked={selectedStatus === opt.value}
+                        disabled={!departmentResponse?.auditorVerdict}
                         onChange={(e) => setSelectedStatus(e.target.value)}
                       />
                       <div className="option-content">
@@ -836,14 +975,14 @@ const DirectorReview = () => {
                   <button
                     className="btn-submit"
                     onClick={handleDirectorValidate}
-                    disabled={submitting || !selectedStatus || !comment.trim()}
+                    disabled={submitting || !departmentResponse?.auditorVerdict || !selectedStatus || !comment.trim()}
                     style={{ flex: 'none' }}
                   >
                     {submitting ? 'Submitting...' : 'Submit Final Validation'}
                   </button>
                   <button
                     onClick={() => setShowReturnForm((v) => !v)}
-                    disabled={submitting}
+                    disabled={submitting || !departmentResponse?.auditorVerdict}
                     style={{
                       padding: '0.65rem 1.4rem', borderRadius: '8px',
                       border: '2px solid var(--warning)',
@@ -1123,39 +1262,27 @@ const DirectorReview = () => {
 
       <main className="director-main">
         {/* Summary Cards */}
-        <div className="director-summary-cards" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: '1.5rem', marginBottom: '2rem' }}>
-          <div
-            className="director-summary-card"
-            onClick={() => { setFilterStatus('DISPATCH'); setPage(1); }}
-            title="Show recommendations awaiting dispatch"
-            style={{ borderLeft: '5px solid var(--color-primary)', background: filterStatus === 'DISPATCH' ? 'var(--brand-50)' : 'var(--color-surface)', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)', cursor: 'pointer', outline: filterStatus === 'DISPATCH' ? '2px solid var(--color-primary)' : 'none' }}
-          >
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-primary)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.5rem' }}>Pending Dispatch</div>
-            <div className="summary-value" style={{ color: 'var(--color-primary)', fontSize: '2.5rem', fontWeight: 700, lineHeight: 1 }}>{pendingDispatchCount}</div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', marginTop: '0.35rem', fontWeight: 600 }}>Click to dispatch →</div>
-          </div>
-          <div className="director-summary-card" style={{ borderLeft: '5px solid var(--warning)', background: 'var(--color-surface)', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--warning)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.5rem' }}>Awaiting Final Validation</div>
-            <div className="summary-value" style={{ color: 'var(--warning)', fontSize: '2.5rem', fontWeight: 700, lineHeight: 1 }}>{awaitingValidationCount}</div>
-          </div>
-          <div
-            className="director-summary-card"
-            onClick={() => { setFilterStatus('VALIDATION_PHASE'); setPage(1); }}
-            title="Show department responses awaiting your final validation (parallel validation)"
-            style={{ borderLeft: '5px solid var(--brand-400)', background: filterStatus === 'VALIDATION_PHASE' ? 'var(--brand-50)' : 'var(--color-surface)', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)', cursor: 'pointer', outline: filterStatus === 'VALIDATION_PHASE' ? '2px solid var(--color-primary)' : 'none' }}
-          >
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--brand-400)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.5rem' }}>Department Responses Awaiting You</div>
-            <div className="summary-value" style={{ color: 'var(--brand-400)', fontSize: '2.5rem', fontWeight: 700, lineHeight: 1 }}>{validationPhaseCount}</div>
-            <div style={{ fontSize: '0.72rem', color: 'var(--color-text-muted)', marginTop: '0.35rem', fontWeight: 600 }}>Validate or return →</div>
-          </div>
-          <div className="director-summary-card" style={{ borderLeft: '5px solid var(--success)', background: 'var(--color-surface)', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--success)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.5rem' }}>Validated</div>
-            <div className="summary-value" style={{ color: 'var(--success)', fontSize: '2.5rem', fontWeight: 700, lineHeight: 1 }}>{recommendations.length - pendingCount}</div>
-          </div>
-          <div className="director-summary-card" style={{ borderLeft: '5px solid var(--color-primary)', background: 'var(--color-surface)', padding: '1.5rem', borderRadius: '12px', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
-            <div style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--color-heading)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '0.5rem' }}>Total</div>
-            <div className="summary-value" style={{ color: 'var(--color-primary)', fontSize: '2.5rem', fontWeight: 700, lineHeight: 1 }}>{recommendations.length}</div>
-          </div>
+        <div className="director-summary-cards" aria-label="Recommendation overview">
+          {[
+            { key: 'DISPATCH', title: 'Pending Dispatch', count: pendingDispatchCount, action: 'Review dispatch queue', tone: 'dispatch' },
+            { key: 'PENDING', title: 'Awaiting Final Validation', count: awaitingValidationCount, action: 'Review recommendations', tone: 'validation' },
+            { key: 'VALIDATION_PHASE', title: 'Department Responses', count: validationPhaseCount, action: 'Validate or return', tone: 'responses' },
+            { key: 'VALIDATED', title: 'Validated', count: validatedCount, action: 'View validated records', tone: 'validated' },
+            { key: 'ALL', title: 'All Audit Recommendations', count: recommendations.length, action: 'View all recommendations', tone: 'total' },
+          ].map((card) => (
+            <button
+              key={card.key}
+              type="button"
+              className={`director-summary-card director-summary-card--${card.tone}${filterStatus === card.key ? ' is-active' : ''}`}
+              onClick={() => { setFilterStatus(card.key); setPage(1); }}
+              aria-pressed={filterStatus === card.key}
+              disabled={loading}
+            >
+              <span className="director-summary-card__title">{card.title}</span>
+              <span className="director-summary-card__count" aria-live="polite">{loading ? '—' : card.count}</span>
+              <span className="director-summary-card__action">{card.action}<span aria-hidden="true"> →</span></span>
+            </button>
+          ))}
         </div>
 
         {loading && <div className="director-loading">Loading recommendations...</div>}
@@ -1165,16 +1292,15 @@ const DirectorReview = () => {
           <section className="director-section">
             <h2 style={{ marginBottom: '0.5rem' }}>
               {filterStatus === 'DISPATCH' ? 'Dispatch to Departments'
-                : filterStatus === 'VALIDATION_PHASE' ? 'Department Responses Awaiting Your Final Validation'
+                : filterStatus === 'VALIDATION_PHASE' ? 'Responses Ready for Your Final Validation'
                 : filterStatus === 'PENDING' ? 'Awaiting Final Validation'
                 : filterStatus === 'VALIDATED' ? 'Validated Recommendations'
                 : 'All Audit Recommendations'}
             </h2>
             {filterStatus === 'VALIDATION_PHASE' && (
               <p style={{ margin: '0 0 1.5rem', color: 'var(--color-text-secondary)', fontSize: '0.9rem' }}>
-                The department has submitted evidence that now awaits <strong>your final validation</strong>.
-                You may validate it directly (your verdict is final) or return it to the department for revision.
-                The auditor's verdict (if given) is shown for your reference.
+                The department has submitted evidence for review by its responsible auditor. After the auditor records a verdict,
+                this response will be ready for <strong>your final validation</strong> or return to the department.
               </p>
             )}
             {filterStatus === 'DISPATCH' && (
@@ -1214,7 +1340,7 @@ const DirectorReview = () => {
                   {[
                     { key: 'ALL',             label: 'All' },
                     { key: 'DISPATCH',        label: `Pending Dispatch (${pendingDispatchCount})` },
-                    { key: 'VALIDATION_PHASE', label: `Dept Responses Awaiting You (${validationPhaseCount})` },
+                    { key: 'VALIDATION_PHASE', label: `Ready for Final Validation (${validationPhaseCount})` },
                     { key: 'PENDING',         label: `Awaiting Validation (${awaitingValidationCount})` },
                     { key: 'RETURNED',        label: `Returned (${returnedCount})` },
                     { key: 'VALIDATED',       label: 'Validated' },
@@ -1374,7 +1500,9 @@ const DirectorReview = () => {
                                 const acts = [];
                                 if (rec.workflowStatus === 'PENDING_DISPATCH') {
                                   acts.push({ key: 'dispatch', label: 'Dispatch', icon: actionIcons.send, onClick: () => handleReviewClick(rec) });
-                                } else if (rec.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || rec.workflowStatus === 'AUDITOR_VALIDATED' || rec.workflowStatus === 'PROPOSED_TO_DIRECTOR') {
+                                } else if (rec.workflowStatus === 'SUBMITTED_FOR_VALIDATION') {
+                                  acts.push({ key: 'view', label: 'Awaiting Auditor', icon: actionIcons.view, onClick: () => handleReviewClick(rec) });
+                                } else if (rec.workflowStatus === 'AUDITOR_VALIDATED' || rec.workflowStatus === 'PROPOSED_TO_DIRECTOR') {
                                   acts.push({ key: 'validate', label: 'Validate', icon: actionIcons.approve, onClick: () => handleReviewClick(rec) });
                                 }
                                 if (rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && rec.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL') {

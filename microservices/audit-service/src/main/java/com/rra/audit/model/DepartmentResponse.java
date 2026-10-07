@@ -39,6 +39,9 @@ public class DepartmentResponse {
     @Column(name = "auditor_validated_by")
     private String auditorValidatedBy;
 
+    @Column(name = "auditor_validated_by_name")
+    private String auditorValidatedByName;
+
     @Column(name = "auditor_validated_at")
     private LocalDateTime auditorValidatedAt;
 
@@ -55,9 +58,30 @@ public class DepartmentResponse {
     @Column(name = "director_validated_at")
     private LocalDateTime directorValidatedAt;
 
+    /**
+     * The responsible department's own implementation assessment, captured when
+     * the focal person submits or resubmits their evidence. Independent of
+     * {@link #auditorVerdict} and of the recommendation's tracked
+     * {@code implementationStatus}, which Internal Audit owns.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "department_claimed_status")
+    private AuditRecommendation.ImplementationStatus departmentClaimedStatus;
+
+    @Column(name = "department_claimed_status_justification", columnDefinition = "TEXT")
+    private String departmentClaimedStatusJustification;
+
+    @Column(name = "department_claimed_status_by")
+    private String departmentClaimedStatusBy;
+
+    @Column(name = "department_claimed_status_by_name")
+    private String departmentClaimedStatusByName;
+
+    @Column(name = "department_claimed_status_at")
+    private LocalDateTime departmentClaimedStatusAt;
+
     @Column(name = "submitted_by_email")
     private String submittedByEmail;
-
     @Column(name = "submitted_by_name")
     private String submittedByName;
 
@@ -123,6 +147,8 @@ public class DepartmentResponse {
 
     public String getAuditorValidatedBy() { return auditorValidatedBy; }
     public void setAuditorValidatedBy(String auditorValidatedBy) { this.auditorValidatedBy = auditorValidatedBy; }
+    public String getAuditorValidatedByName() { return auditorValidatedByName; }
+    public void setAuditorValidatedByName(String auditorValidatedByName) { this.auditorValidatedByName = auditorValidatedByName; }
 
     public LocalDateTime getAuditorValidatedAt() { return auditorValidatedAt; }
     public void setAuditorValidatedAt(LocalDateTime auditorValidatedAt) { this.auditorValidatedAt = auditorValidatedAt; }
@@ -138,6 +164,21 @@ public class DepartmentResponse {
 
     public LocalDateTime getDirectorValidatedAt() { return directorValidatedAt; }
     public void setDirectorValidatedAt(LocalDateTime directorValidatedAt) { this.directorValidatedAt = directorValidatedAt; }
+
+    public AuditRecommendation.ImplementationStatus getDepartmentClaimedStatus() { return departmentClaimedStatus; }
+    public void setDepartmentClaimedStatus(AuditRecommendation.ImplementationStatus departmentClaimedStatus) { this.departmentClaimedStatus = departmentClaimedStatus; }
+
+    public String getDepartmentClaimedStatusJustification() { return departmentClaimedStatusJustification; }
+    public void setDepartmentClaimedStatusJustification(String departmentClaimedStatusJustification) { this.departmentClaimedStatusJustification = departmentClaimedStatusJustification; }
+
+    public String getDepartmentClaimedStatusBy() { return departmentClaimedStatusBy; }
+    public void setDepartmentClaimedStatusBy(String departmentClaimedStatusBy) { this.departmentClaimedStatusBy = departmentClaimedStatusBy; }
+
+    public String getDepartmentClaimedStatusByName() { return departmentClaimedStatusByName; }
+    public void setDepartmentClaimedStatusByName(String departmentClaimedStatusByName) { this.departmentClaimedStatusByName = departmentClaimedStatusByName; }
+
+    public LocalDateTime getDepartmentClaimedStatusAt() { return departmentClaimedStatusAt; }
+    public void setDepartmentClaimedStatusAt(LocalDateTime departmentClaimedStatusAt) { this.departmentClaimedStatusAt = departmentClaimedStatusAt; }
 
     public String getSubmittedByEmail() { return submittedByEmail; }
     public void setSubmittedByEmail(String submittedByEmail) { this.submittedByEmail = submittedByEmail; }

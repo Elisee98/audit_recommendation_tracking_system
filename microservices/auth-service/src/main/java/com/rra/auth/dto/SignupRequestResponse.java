@@ -6,6 +6,7 @@ public class SignupRequestResponse {
 
     private Long id;
     private String userId;
+    private String fullName;
     private String email;
     private String phone;
     private String department;
@@ -16,11 +17,12 @@ public class SignupRequestResponse {
 
     public SignupRequestResponse() {}
 
-    public SignupRequestResponse(Long id, String userId, String email, String phone, String department,
+    public SignupRequestResponse(Long id, String userId, String fullName, String email, String phone, String department,
                                  String requestedRole, String status, String rejectionReason,
                                  LocalDateTime createdAt) {
         this.id = id;
         this.userId = userId;
+        this.fullName = fullName;
         this.email = email;
         this.phone = phone;
         this.department = department;
@@ -35,6 +37,9 @@ public class SignupRequestResponse {
 
     public String getUserId() { return userId; }
     public void setUserId(String userId) { this.userId = userId; }
+
+    public String getFullName() { return fullName; }
+    public void setFullName(String fullName) { this.fullName = fullName; }
 
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }

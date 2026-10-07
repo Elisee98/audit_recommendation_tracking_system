@@ -44,12 +44,39 @@ public class NotificationClient {
 
     public void notifyEvidenceUploaded(Long evidenceId, Long recommendationId, String fileName,
                                        String uploader, String authToken) {
-        notifyEvidenceUploaded(evidenceId, recommendationId, fileName, uploader, authToken, ALL_AUDIT_ROLES);
+        notifyEvidenceUploaded(evidenceId, recommendationId, fileName, uploader, authToken, null, null);
     }
 
     public void notifyEvidenceUploaded(Long evidenceId, Long recommendationId, String fileName,
                                        String uploader, String authToken, List<String> targetRoles) {
-        for (String role : targetRoles) {
+        notifyEvidenceUploaded(evidenceId, recommendationId, fileName, uploader, authToken, null, targetRoles);
+    }
+
+    /**
+     * Responsible-first evidence fan-out: when the submitting department is known,
+     * only the auditors assigned to that department are notified. Falls back to the
+     * track-based role fan-out when no responsible auditor is assigned (or the
+     * lookup fails), so uploads never go silent. Failures are logged, never thrown.
+     */
+    public void notifyEvidenceUploaded(Long evidenceId, Long recommendationId, String fileName,
+                                       String uploader, String authToken, String department,
+                                       List<String> targetRoles) {
+        List<String> responsible = findResponsibleAuditors(department, authToken);
+        if (!responsible.isEmpty()) {
+            for (String email : responsible) {
+                send(email, "Evidence uploaded",
+                        "Evidence " + (fileName == null ? "submission" : fileName)
+                                + " was uploaded by " + uploader + ".", "EVIDENCE_UPLOADED",
+                        recommendationId, evidenceId, authToken);
+            }
+            return;
+        }
+        List<String> roles = targetRoles == null || targetRoles.isEmpty() ? ALL_AUDIT_ROLES : targetRoles;
+        if (department != null && !department.isBlank()) {
+            log.info("No responsible auditor assigned for department '{}'; falling back to track roles {}",
+                    department, roles);
+        }
+        for (String role : roles) {
             for (Map<String, Object> user : usersByRole(role, authToken)) {
                 send((String) user.get("email"), "Evidence uploaded", 
                         "Evidence " + (fileName == null ? "submission" : fileName)
@@ -75,7 +102,30 @@ public class NotificationClient {
                                          String fileName, String track, String authToken) {
         notifyEvidenceUploaded(evidenceId, null, fileName,
                 department == null ? uploader : department + " / " + uploader,
-                authToken, rolesForTrack(track));
+                authToken, department, rolesForTrack(track));
+    }
+
+    /**
+     * Active auditors assigned to a department via
+     * {@code DepartmentAuditorController}. Empty when none are assigned or the
+     * lookup fails (caller falls back to track roles, never fails the upload).
+     */
+    private List<String> findResponsibleAuditors(String department, String authToken) {
+        if (department == null || department.isBlank()) return List.of();
+        try {
+            HttpEntity<Void> request = new HttpEntity<>(headers(authToken));
+            List<String> emails = restTemplate.exchange(
+                    authServiceUrl + "/api/departments/{department}/responsible-auditors",
+                    org.springframework.http.HttpMethod.GET, request,
+                    new ParameterizedTypeReference<List<String>>() {},
+                    department).getBody();
+            if (emails == null) return List.of();
+            return emails.stream().filter(e -> e != null && !e.isBlank()).toList();
+        } catch (Exception exception) {
+            log.warn("Could not resolve responsible auditors for department '{}': {}",
+                    department, exception.getMessage());
+            return List.of();
+        }
     }
 
     private List<String> rolesForTrack(String track) {

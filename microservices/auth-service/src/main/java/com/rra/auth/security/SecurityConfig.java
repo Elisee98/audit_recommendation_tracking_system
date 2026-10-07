@@ -36,7 +36,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers("/actuator/**", "/health").permitAll()
-                .requestMatchers("/api/auth/login", "/api/auth/signup", "/api/auth/verify-otp",
+                .requestMatchers("/api/auth/login", "/api/auth/verify-otp",
                         "/api/auth/resend-otp", "/api/auth/forgot-password", "/api/auth/reset-password").permitAll()
                 .requestMatchers("/api/audit-logs/**").hasAuthority("ROLE_ADMIN")
                 .anyRequest().authenticated()

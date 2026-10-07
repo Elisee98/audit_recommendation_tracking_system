@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { evidenceService } from '../services/api';
 import './EvidenceUpload.css';
 
@@ -16,18 +16,18 @@ const EvidenceUpload = ({ recommendationId, onUploadSuccess, readOnly = false })
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  useEffect(() => {
-    loadEvidence();
-  }, [recommendationId]);
-
-  const loadEvidence = async () => {
+  const loadEvidence = useCallback(async () => {
     try {
       const evidence = await evidenceService.getEvidence(recommendationId);
       setEvidenceList(evidence);
     } catch {
       // Evidence list stays empty on failure
     }
-  };
+  }, [recommendationId]);
+
+  useEffect(() => {
+    loadEvidence();
+  }, [loadEvidence]);
 
   const handleFileChange = (e) => {
     setFile(e.target.files[0]);

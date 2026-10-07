@@ -13,18 +13,16 @@ import {
   canSubmitDepartmentEvidence,
   isCommissionerGeneral,
   trackForRole,
-  logout,
   isRecommendationDispatched,
   isAuditor,
-  isManagementRole
+  isManagementRole,
+  isDepartmentalLeader
 } from '../utils/roleUtils';
 
 import { canDepartmentSubmitEvidence } from '../utils/recommendationWorkflow';
-import useDepartmentContext from '../utils/departmentContext';
 import { ALL_DEPARTMENTS } from '../utils/departments';
-import { collectPeople, filterMatrixDataset, exportMatrixToExcel, exportMatrixToPDF } from '../utils/matrixExport';
 import Toast, { useToast } from './Toast';
-import { statusColor, statusBadgeMeta } from '../styles/statusTokens';
+import { statusBadgeMeta } from '../styles/statusTokens';
 import Navbar from './Navbar';
 import ActionMenu from './ActionMenu';
 import { actionIcons } from './actionIcons';
@@ -154,16 +152,11 @@ const Reports = () => {
   /** Today's date in yyyy-MM-dd — used as the max value for date filter inputs */
   const todayStr = new Date().toISOString().split('T')[0];
   const [showRecommendationsList, setShowRecommendationsList] = useState(true);
-  const [sidebarHidden, setSidebarHidden] = useState(true);
   const [highlightedId, setHighlightedId] = useState(null);
   const highlightedRowRef = useRef(null);
   const [responseRecId, setResponseRecId] = useState(null); // ID for the response modal
   const [reassignRec, setReassignRec] = useState(null); // recommendation for the reassign modal
   const [exporting, setExporting] = useState(null);
-  const [matrixExporting, setMatrixExporting] = useState(null);
-  const [peopleMode, setPeopleMode] = useState('ALL');
-  const [selectedPeople, setSelectedPeople] = useState([]);
-  const [contextDept] = useDepartmentContext();
   const { toasts, showToast, removeToast } = useToast();
   const [listPage, setListPage] = useState(1);
   const PAGE_SIZE = 10;
@@ -181,11 +174,13 @@ const Reports = () => {
     setUserDepartment(department || '');
     
     // Departmental staff are locked to their own department
-    if (canSubmitDepartmentEvidence(role) && department) {
+    if ((canSubmitDepartmentEvidence(role) || isDepartmentalLeader(role)) && department) {
       setSelectedDepartment(department);
     }
   }, []);
-  const [stats, setStats] = useState({
+  // Recomputed at L620 but no longer read; the department-statistics panel it
+  // fed was removed. Setter retained so the computation keeps running.
+  const [, setStats] = useState({
     departmentStats: {},
     overallStats: {
       total: 0,
@@ -271,18 +266,6 @@ const Reports = () => {
     };
   }, [listAuditScope, listSortBy, listSortDir, listDateFrom, listDateTo]);
 
-  // ── Client-side matrix dataset: ACTIVE department context + checked personnel ──
-  const matrixDept = contextDept || selectedDepartment || null;
-  const matrixScopeRecs = useMemo(
-    () => (matrixDept ? allRecommendations.filter((r) => (r.responsibleDepartment || 'Unknown') === matrixDept) : allRecommendations),
-    [allRecommendations, matrixDept],
-  );
-  const peopleList = useMemo(() => collectPeople(matrixScopeRecs), [matrixScopeRecs]);
-  const matrixDataset = useMemo(
-    () => filterMatrixDataset(allRecommendations, { department: matrixDept, people: selectedPeople }),
-    [allRecommendations, matrixDept, selectedPeople],
-  );
-
   const handleExportExcel = async () => {
     setExporting('excel');
     try {
@@ -307,61 +290,9 @@ const Reports = () => {
     }
   };
 
-  // ── Dual export matrix engine (client-side xlsx / jspdf) ──
-  const matrixExportMeta = () => ({
-    department: matrixDept,
-    people: peopleMode === 'ALL' ? [] : selectedPeople,
-    dateStamp: new Date().toISOString().slice(0, 10),
-  });
-
-  const handleMatrixExportExcel = async () => {
-    setMatrixExporting('excel');
-    try {
-      exportMatrixToExcel(matrixDataset, matrixExportMeta());
-      showToast({ type: 'success', message: `Matrix Excel downloaded (${matrixDataset.length} recommendation${matrixDataset.length === 1 ? '' : 's'})` });
-    } catch (err) {
-      showToast({ type: 'error', message: err.message || 'Failed to export matrix to Excel' });
-    } finally {
-      setMatrixExporting(null);
-    }
-  };
-
-  const handleMatrixExportPDF = async () => {
-    setMatrixExporting('pdf');
-    try {
-      exportMatrixToPDF(matrixDataset, matrixExportMeta());
-      showToast({ type: 'success', message: `Matrix PDF downloaded (${matrixDataset.length} recommendation${matrixDataset.length === 1 ? '' : 's'})` });
-    } catch (err) {
-      showToast({ type: 'error', message: err.message || 'Failed to export matrix to PDF' });
-    } finally {
-      setMatrixExporting(null);
-    }
-  };
-
-  const handlePeopleModeChange = (mode) => {
-    setPeopleMode(mode);
-    if (mode === 'ALL') {
-      setSelectedPeople([]);
-    } else if (mode === 'SINGLE') {
-      setSelectedPeople(selectedPeople.slice(0, 1));
-    }
-  };
-
-  const togglePerson = (person) => {
-    if (peopleMode === 'SINGLE') {
-      setSelectedPeople(selectedPeople.includes(person) ? [] : [person]);
-    } else {
-      setSelectedPeople(
-        selectedPeople.includes(person)
-          ? selectedPeople.filter((p) => p !== person)
-          : [...selectedPeople, person],
-      );
-    }
-  };
-
   useEffect(() => {
     // Departmental staff are always locked to their own department
-    if (canSubmitDepartmentEvidence(userRole) && userDepartment && selectedDepartment !== userDepartment) {
+    if ((canSubmitDepartmentEvidence(userRole) || isDepartmentalLeader(userRole)) && userDepartment && selectedDepartment !== userDepartment) {
       setSelectedDepartment(userDepartment);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -385,10 +316,10 @@ const Reports = () => {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const dept = params.get('department');
-    if (dept) {
+    if (dept && !isDepartmentalLeader(userRole) && !canSubmitDepartmentEvidence(userRole)) {
       setSelectedDepartment(dept);
     }
-  }, [location.search]);
+  }, [location.search, userRole]);
 
   // Read ?highlight=<id> from URL and scroll/highlight that row after data loads
   useEffect(() => {
@@ -621,17 +552,6 @@ const Reports = () => {
     });
   };
 
-  const calculatePercentage = (count, total) => {
-    if (total === 0) return 0;
-    return Math.round((count / total) * 100);
-  };
-
-  const sortedStats = Object.entries(stats.departmentStats).sort((a, b) => b[1].total - a[1].total);
-
-  const handleLogout = () => {
-    logout(navigate);
-  };
-
   return (
     <Navbar activePage="reports" onReportsFilterClick={handleReportsFilterClick}>
         {/* Header */}
@@ -806,6 +726,8 @@ const Reports = () => {
               <RecommendationSearch
                 recommendations={allRecommendations}
                 onFilteredResults={handleFilteredResults}
+                departmentLocked={canSubmitDepartmentEvidence(userRole) || isDepartmentalLeader(userRole)}
+                lockedDepartment={userDepartment}
               />
 
               {advancedChips.length > 0 && (
@@ -841,80 +763,6 @@ const Reports = () => {
                 </button>
               </div>
 
-              {/*
-                ── Personnel filter + client-side matrix export ──
-                UI block intentionally removed from the render output.
-                The JS logic this block used (peopleMode / peopleList /
-                selectedPeople / togglePerson / handlePeopleModeChange /
-                matrixExporting / matrixDataset / matrixDept /
-                handleMatrixExportExcel / handleMatrixExportPDF) is preserved
-                untouched elsewhere in this file so backend fetches and other
-                components remain unaffected.
-              <section className="reports-personnel-panel">
-                <div className="section-header-with-toggle">
-                  <h2 className="section-title">Matrix Export — Personnel Filter</h2>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                    {matrixDept ? `Context: ${matrixDept}` : 'Context: All Departments'} · {matrixDataset.length} recommendation{matrixDataset.length === 1 ? '' : 's'}
-                  </span>
-                </div>
-                <div className="reports-personnel-controls">
-                  <div className="reports-list-control">
-                    <label htmlFor="reports-people-mode">Select people</label>
-                    <select
-                      id="reports-people-mode"
-                      className="filter-select"
-                      value={peopleMode}
-                      onChange={(e) => handlePeopleModeChange(e.target.value)}
-                    >
-                      <option value="ALL">All People</option>
-                      <option value="SINGLE">Single Person</option>
-                      <option value="MULTI">Multiple People</option>
-                    </select>
-                  </div>
-                  <div className="reports-matrix-export-actions">
-                    <button
-                      className="btn-export btn-excel"
-                      onClick={handleMatrixExportExcel}
-                      disabled={!!matrixExporting || matrixDataset.length === 0}
-                    >
-                      {matrixExporting === 'excel' ? 'Exporting…' : 'Export Matrix (Excel)'}
-                    </button>
-                    <button
-                      className="btn-export btn-pdf"
-                      onClick={handleMatrixExportPDF}
-                      disabled={!!matrixExporting || matrixDataset.length === 0}
-                    >
-                      {matrixExporting === 'pdf' ? 'Exporting…' : 'Export Matrix (PDF)'}
-                    </button>
-                  </div>
-                </div>
-                {peopleMode !== 'ALL' && peopleList.length > 0 && (
-                  <div className="reports-people-checklist">
-                    {peopleList.map((person) => {
-                      const checked = selectedPeople.includes(person);
-                      return (
-                        <label key={person} className="reports-people-check">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => togglePerson(person)}
-                          />
-                          <span>{person}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-                {peopleMode !== 'ALL' && peopleList.length === 0 && (
-                  <p className="reports-date-hint" style={{ marginTop: '0.75rem' }}>
-                    No assigned personnel found {matrixDept ? 'for the selected department context' : 'on the current dataset'}.
-                  </p>
-                )}
-                <p className="reports-date-hint" style={{ marginTop: '0.5rem' }}>
-                  Exports the Implementation Status Matrix filtered by the active department context AND the selected personnel (xlsx / pdf generated in your browser).
-                </p>
-              </section>
-              */}
               {showRecommendationsList && listForTable.length > 0 && (
                 <div
                   ref={listWrapperRef}

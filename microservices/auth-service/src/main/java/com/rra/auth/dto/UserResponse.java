@@ -7,8 +7,10 @@ public class UserResponse {
     private Long id;
     private String userId;
     private String email;
+    private String fullName;
     private String phone;
     private String department;
+    private String division;
     private String subUnit;
     private String role;
     private LocalDateTime createdAt;
@@ -18,14 +20,16 @@ public class UserResponse {
 
     public UserResponse() {}
 
-    public UserResponse(Long id, String userId, String email, String phone, String department,
-                        String subUnit, String role, LocalDateTime createdAt, LocalDateTime updatedAt,
+    public UserResponse(Long id, String userId, String email, String fullName, String phone, String department,
+                        String division, String subUnit, String role, LocalDateTime createdAt, LocalDateTime updatedAt,
                         Boolean deleted, Boolean signupApprovalDelegated) {
         this.id = id;
         this.userId = userId;
         this.email = email;
+        this.fullName = fullName;
         this.phone = phone;
         this.department = department;
+        this.division = division;
         this.subUnit = subUnit;
         this.role = role;
         this.createdAt = createdAt;
@@ -43,11 +47,17 @@ public class UserResponse {
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
 
+    public String getFullName() { return fullName; }
+    public void setFullName(String fullName) { this.fullName = fullName; }
+
     public String getPhone() { return phone; }
     public void setPhone(String phone) { this.phone = phone; }
 
     public String getDepartment() { return department; }
     public void setDepartment(String department) { this.department = department; }
+
+    public String getDivision() { return division; }
+    public void setDivision(String division) { this.division = division; }
 
     public String getSubUnit() { return subUnit; }
     public void setSubUnit(String subUnit) { this.subUnit = subUnit; }

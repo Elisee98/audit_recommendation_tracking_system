@@ -4,7 +4,7 @@ import { dashboardService, auditRecommendationService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import Navbar from './Navbar';
 import { statusColor } from '../styles/statusTokens';
-import { getUserRole, getUserDepartment, canSubmitDepartmentEvidence } from '../utils/roleUtils';
+import { getUserRole, getUserDepartment, canSubmitDepartmentEvidence, isDepartmentalLeader } from '../utils/roleUtils';
 import { useDepartmentContext } from '../utils/departmentContext';
 import { STATUS_ITEMS, pct, buildDeptStats, buildOverallFromList } from '../utils/stats';
 import Toast, { useToast } from './Toast';
@@ -289,18 +289,23 @@ const Dashboard = () => {
   const userRole     = getUserRole();
   const userDept     = getUserDepartment();
   const isDeptStaff  = canSubmitDepartmentEvidence(userRole);
+  const isDeptScoped = isDeptStaff || isDepartmentalLeader(userRole);
 
   useEffect(() => {
+    if (isDeptScoped) selectDept(userDept || null);
     (async () => {
       try {
         setLoading(true);
-        const dept = isDeptStaff ? userDept : null;
+        const dept = isDeptScoped ? userDept : selectedDept;
         const [stats, recs] = await Promise.all([
           dashboardService.getDashboardStats(dept),
           auditRecommendationService.getAllRecommendations(),
         ]);
         setDsStats(stats || {});
-        setAllRecs(Array.isArray(recs) ? recs : []);
+        const recommendationList = Array.isArray(recs) ? recs : [];
+        setAllRecs(isDeptScoped && userDept
+          ? recommendationList.filter((rec) => (rec.responsibleDepartment || '').trim().toLowerCase() === userDept.trim().toLowerCase())
+          : recommendationList);
       } catch {
         showToast({ type: 'error', message: 'Failed to load dashboard data' });
       } finally {
@@ -456,7 +461,9 @@ const Dashboard = () => {
                       {activeFilter !== 'total' && <> · Showing {filteredRecs.length} of {allRecs.length} recommendations</>}
                     </p>
                   </div>
-                  {selectedDept && (
+                  {isDeptScoped && userDept ? (
+                    <span className="jh-dept-chip">{userDept}</span>
+                  ) : selectedDept ? (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexShrink: 0 }}>
                       <span
                         style={{
@@ -482,7 +489,7 @@ const Dashboard = () => {
                         Clear
                       </button>
                     </div>
-                  )}
+                  ) : null}
                 </div>
                 <div className="jh-table-scroll table-scrollbar-safe">
                   <table className="jh-table">
@@ -503,10 +510,10 @@ const Dashboard = () => {
                         <tr
                           key={dept}
                           className="jh-matrix-row"
-                          onClick={() => selectDept(dept)}
+                          onClick={isDeptScoped ? undefined : () => selectDept(dept)}
                           title={isActiveDept ? `${dept} — selected report context` : `Set report context to ${dept}`}
                           style={{
-                            cursor: 'pointer',
+                            cursor: isDeptScoped ? 'default' : 'pointer',
                             background: isActiveDept ? 'rgba(37,99,235,0.08)' : undefined,
                           }}
                         >
@@ -532,9 +539,9 @@ const Dashboard = () => {
                     </tbody>
                     <tfoot>
                       <tr
-                        onClick={() => clearDept()}
-                        title={selectedDept ? 'Clear context — All Departments' : undefined}
-                        style={selectedDept ? { cursor: 'pointer' } : undefined}
+                        onClick={!isDeptScoped && selectedDept ? () => clearDept() : undefined}
+                        title={!isDeptScoped && selectedDept ? 'Clear context — All Departments' : undefined}
+                        style={!isDeptScoped && selectedDept ? { cursor: 'pointer' } : undefined}
                       >
                         <td className="jh-td-dept"><strong>Total</strong></td>
                         <td className="jh-td-num jh-td-bold"><strong>{overall.total}</strong></td>

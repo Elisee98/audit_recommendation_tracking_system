@@ -52,7 +52,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                                         new org.springframework.security.core.authority.SimpleGrantedAuthority(
                                                 role != null ? "ROLE_" + role : "ROLE_USER")));
                 SecurityContextHolder.getContext().setAuthentication(auth);
-                request = new ClaimInjectingRequestWrapper(request, email, department);
+                request = new ClaimInjectingRequestWrapper(request, email, department, role);
             }
         }
 
@@ -62,15 +62,18 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     private static class ClaimInjectingRequestWrapper extends jakarta.servlet.http.HttpServletRequestWrapper {
         private final String email;
         private final String department;
-        ClaimInjectingRequestWrapper(HttpServletRequest request, String email, String department) {
+        private final String role;
+        ClaimInjectingRequestWrapper(HttpServletRequest request, String email, String department, String role) {
             super(request);
             this.email = email;
             this.department = department;
+            this.role = role;
         }
         @Override
         public String getHeader(String name) {
             if ("X-User-Email".equalsIgnoreCase(name)) return email;
             if ("X-User-Department".equalsIgnoreCase(name)) return department;
+            if ("X-User-Role".equalsIgnoreCase(name)) return role;
             return super.getHeader(name);
         }
     }

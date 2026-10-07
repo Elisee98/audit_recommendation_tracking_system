@@ -20,6 +20,12 @@ public final class RoleDepartmentPolicy {
     public static final Set<User.Role> DEPARTMENTAL_LEADERSHIP_ROLES = Set.of(
             User.Role.DIRECTOR, User.Role.ASSISTANT_COMMISSIONER, User.Role.COMMISSIONER);
 
+    private static final Set<String> DEPARTMENTS_WITH_DIVISIONS = Set.of(
+            "Finance Department (FIND)",
+            "Strategy and Risk Analysis Department (SRAD)",
+            "Customs Services Department (CSD)",
+            "Domestic Taxes Department (DTD)");
+
     private RoleDepartmentPolicy() {
     }
 
@@ -51,6 +57,20 @@ public final class RoleDepartmentPolicy {
         if (role != User.Role.DEPARTMENTAL_STAFF && !DEPARTMENTAL_LEADERSHIP_ROLES.contains(role)) {
             throw new IllegalArgumentException(
                     "Users outside Internal Audit and Integrity must have the DEPARTMENTAL_STAFF or a departmental leadership role");
+        }
+    }
+
+    public static void validateDirectorLocation(String department, String division, String unit, User.Role role) {
+        if (role != User.Role.DIRECTOR) {
+            return;
+        }
+        if (unit == null || unit.isBlank()) {
+            throw new IllegalArgumentException("A department director must be assigned to a unit");
+        }
+        boolean hasDivisions = DEPARTMENTS_WITH_DIVISIONS.stream()
+                .anyMatch(name -> name.equalsIgnoreCase(department == null ? "" : department.trim()));
+        if (hasDivisions && (division == null || division.isBlank())) {
+            throw new IllegalArgumentException("A division is required for a director in this department");
         }
     }
 }

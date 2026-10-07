@@ -7,6 +7,7 @@ public class AuthResponse {
     private String email;
     private String phone;
     private String department;
+    private String division;
     private String subUnit;
     private String role;
     private String message;
@@ -46,6 +47,9 @@ public class AuthResponse {
 
     public String getDepartment() { return department; }
     public void setDepartment(String department) { this.department = department; }
+
+    public String getDivision() { return division; }
+    public void setDivision(String division) { this.division = division; }
 
     public String getSubUnit() { return subUnit; }
     public void setSubUnit(String subUnit) { this.subUnit = subUnit; }

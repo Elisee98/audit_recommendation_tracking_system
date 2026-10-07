@@ -54,7 +54,7 @@ const DirectorMonitoring = () => {
       return;
     }
     setUserEmailState(userEmail || '');
-  }, []);
+  }, [navigate, userRole, userEmail]);
 
   useEffect(() => {
     if (viewParam === 'submission' || viewParam === 'open' || viewParam === 'closed') {

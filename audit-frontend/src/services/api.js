@@ -63,11 +63,16 @@ const apiRequest = async (endpoint, {
 
 /**
  * For FormData uploads – skips the JSON Content-Type header.
+ * Attaches the caller's department (when known) so the evidence service can
+ * notify only the responsible auditors for that department.
  */
 const apiUpload = async (endpoint, formData, { method = 'POST', fallbackMsg = 'Upload failed' } = {}) => {
+  const headers = getAuthHeader();
+  const department = localStorage.getItem('userDepartment');
+  if (department) headers['X-User-Department'] = department;
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     method,
-    headers: getAuthHeader(),
+    headers,
     body: formData,
   });
 
@@ -84,11 +89,13 @@ const apiUpload = async (endpoint, formData, { method = 'POST', fallbackMsg = 'U
 const extractErrorMessage = async (response, fallback) => {
   try {
     const text = await response.text();
-    if (!text || !text.trim()) return fallback;
+    if (!text || !text.trim()) return `${fallback} (HTTP ${response.status})`;
     const json = JSON.parse(text);
-    return json.message || fallback;
+    const detail = json.message || fallback;
+    const code = json.errorCode ? ` [${json.errorCode}]` : '';
+    return `${detail}${code} (HTTP ${response.status})`;
   } catch {
-    return fallback;
+    return `${fallback} (HTTP ${response.status})`;
   }
 };
 
@@ -153,7 +160,6 @@ const fetchAndDownload = async (url, fallbackFilename, errorMessage) => {
 // ═════════════════════════════════════════════════════════════════
 
 export const authService = {
-  signup: (userData) => apiRequest('/auth/signup', { method: 'POST', body: userData, fallbackMsg: 'Signup failed' }),
   login: (credentials) => apiRequest('/auth/login', { method: 'POST', body: credentials, fallbackMsg: 'Login failed' }),
   forgotPassword: (email) => apiRequest('/auth/forgot-password', { method: 'POST', body: { email }, fallbackMsg: 'Failed to send temporary password' }),
   verifyOtp: (email, otp) => apiRequest('/auth/verify-otp', { method: 'POST', body: { email, otp }, fallbackMsg: 'OTP verification failed' }),
@@ -197,14 +203,11 @@ export const auditRecommendationService = {
   updateWorkflowStatus: (id, data) =>
     apiRequest(`/audit-recommendations/${id}/workflow`, { method: 'PUT', body: data, fallbackMsg: 'Failed to update workflow status' }),
 
-  dispatchToDepartment: (id) =>
-    apiRequest(`/audit-recommendations/${id}/dispatch`, { method: 'POST', sendJson: false, fallbackMsg: 'Failed to dispatch recommendation' }),
+  dispatchToDepartment: (id, data) =>
+    apiRequest(`/audit-recommendations/${id}/dispatch`, { method: 'POST', body: data, fallbackMsg: 'Failed to dispatch recommendation' }),
 
   dispatchIaReview: (id, data) =>
     apiRequest(`/audit-recommendations/${id}/dispatch-ia-review`, { method: 'POST', body: data, fallbackMsg: 'Failed to dispatch via Internal Audit review' }),
-
-  assignAuditees: (id, data) =>
-    apiRequest(`/audit-recommendations/${id}/assign-auditees`, { method: 'POST', body: data, fallbackMsg: 'Failed to assign auditees' }),
 
   reassignRecommendation: (id, targetDepartment, reason = '', subUnit = null) =>
     apiRequest(`/audit-recommendations/${id}/reassign`, {
@@ -515,11 +518,16 @@ export const meetingRequestService = {
 
 export const userManagementService = {
   getAllUsers: () => apiRequest('/users', { fallbackMsg: 'Failed to fetch users' }),
-  /** DEPARTMENTAL_STAFF of the requester's own department (department director auditee picker). */
-  getDepartmentAuditees: () =>
-    apiRequest('/users/auditees', { fallbackMsg: 'Failed to load auditees for your department' }),
   /** Internal/QMS auditors who can carry out an audit (audit-team picker on the recommendation form). */
   getAuditors: () => apiRequest('/users/auditors', { fallbackMsg: 'Failed to load auditors' }),
+  getUsersByDepartment: (department) => apiRequest(`/users/service/department/${encodeURIComponent(department)}`, { fallbackMsg: 'Failed to load department users' }),
+  getIaDelegations: () => apiRequest('/ia-delegations', { fallbackMsg: 'Failed to load delegations' }),
+  grantIaDelegation: (delegateEmail, validUntil = '') => apiRequest('/ia-delegations', { method: 'POST', body: { delegateEmail, authority: 'IA_DISPATCH', validUntil } }),
+  revokeIaDelegation: (id) => apiRequest(`/ia-delegations/${id}`, { method: 'DELETE', sendJson: false }),
+  getDepartmentAuditors: (department) => apiRequest(`/departments/${encodeURIComponent(department)}/responsible-auditors`),
+  getAllResponsibleAuditorAssignments: () => apiRequest('/departments/responsible-auditors', { fallbackMsg: 'Failed to load responsible auditor assignments' }),
+  assignDepartmentAuditor: (department, auditorEmail) => apiRequest(`/departments/${encodeURIComponent(department)}/responsible-auditors`, { method: 'PUT', body: { auditorEmail } }),
+  removeDepartmentAuditor: (department, email) => apiRequest(`/departments/${encodeURIComponent(department)}/responsible-auditors/${encodeURIComponent(email)}`, { method: 'DELETE', sendJson: false }),
   getUserById: (id) => apiRequest(`/users/${id}`, { fallbackMsg: 'Failed to fetch user' }),
   getUserByEmail: (email) =>
     apiRequest(`/users/email/${encodeURIComponent(email)}`, { fallbackMsg: 'Failed to fetch user' }),

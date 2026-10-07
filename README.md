@@ -12,8 +12,7 @@ A full-stack web application for Rwanda Revenue Authority's Internal Audit Unit 
 - [Project Structure](#project-structure)
 - [Getting Started](#getting-started)
   - [Prerequisites](#prerequisites)
-  - [Database Setup](#database-setup)
-  - [Backend](#backend)
+  - [Microservices](#microservices)
   - [Frontend](#frontend)
   - [User Accounts](#user-accounts)
 - [User Roles](#user-roles)
@@ -48,18 +47,41 @@ ARTS digitises the audit recommendation lifecycle at Rwanda Revenue Authority (R
 | Layer | Technology |
 |---|---|
 | Frontend | React 19, React Router v7, Create React App |
-| Backend | Spring Boot 3.2.0, Java 17 |
-| Database | PostgreSQL 14+ |
+| Backend | Spring Boot microservices, Java 21 |
+| Database | PostgreSQL 17+ (service databases) |
 | Auth | Spring Security + JWT (stateless) |
-| PDF Export | iText 5 |
-| Excel Export | Apache POI 5.2.4 |
-| Email | Spring Mail (SMTP) |
-| ORM | Spring Data JPA / Hibernate 6 |
+| Service discovery | Eureka |
+| API routing | Spring Cloud Gateway |
 
 ---
 
 ## Project Structure
 
+```
+audit_tracking_system/
+├── audit-frontend/              # React 19 + Router v6 (port 3000, proxy → :8085)
+│   ├── src/components/          # Home, Dashboard, Reports, DirectorReview, Evidence, UserMgmt, Backup
+│   ├── src/services/api.js      # /api client (auth, audit, evidence, reports, notifications, backups)
+│   └── src/utils/               # roleUtils, departments, implementationStatus, workflow, stats
+├── microservices/               # Spring Boot / Java 17, Spring Boot 3.2, Cloud 2023.0.0
+│   ├── eureka-server/           # :8761 service registry
+│   ├── api-gateway/             # :8085 routes + CORS + CorrelationIdGlobalFilter
+│   ├── auth-service/            # :8081 login/signup/OTP, users, dept-auditors, ia-delegations
+│   ├── audit-service/           # :8083 recommendations, workflow, comments, meetings, reminders
+│   ├── evidence-service/        # :8084 evidence + supporting-files
+│   ├── notification-service/    # :8086 in-app + email (Brevo SMTP)
+│   ├── report-service/          # :8087 reports export (XLSX/PDF/CSV) + /dashboard rewrite
+│   ├── ops-service/             # :8088 backups/restore, health, ops
+│   └── scripts/                 # start-all/stop-all/run-service/test-all PowerShell helpers
+├── audit-backend/               # LEGACY monolith — KEEP until microservices parity proven, then DELETE
+├── deployment/                  # nginx-test-server.conf, *.env.example, runbooks
+├── monitoring/ + docker-compose.monitoring.yml  # Prometheus + Grafana overlay
+├── performance/k6/load-test.js  # smoke|load|stress|soak profiles (via gateway :8085/api)
+├── docker-compose.yml           # 6x Postgres 17 + 8 services (DB_PASSWORD, JWT_SECRET required)
+└── .env.example                 # root secrets template (copy to .env, gitignored)
+```
+
+> Monolith removal is deferred to the END of the finish plan (after E2E parity proven).
 
 ---
 
@@ -77,24 +99,11 @@ ARTS digitises the audit recommendation lifecycle at Rwanda Revenue Authority (R
 
 ---
 
-### Database Setup
-
-1. Start PostgreSQL and open `psql` (or pgAdmin).
-2. Create the database:
-
-```sql
-CREATE DATABASE auditdb;
-```
-
-3. Schema is managed by **Flyway** (`src/main/resources/db/migration`). On a fresh
-   empty database all migrations run; an existing pre-Flyway database is adopted
-   via `spring.flyway.baseline-on-migrate=true` without touching your data.
-
 ### Credentials
 
 Never put real credentials inside tracked files like `application.properties`.
-They are resolved from environment variables, or from the gitignored
-`audit-backend/audit/local-secrets.properties` for local runs:
+They are resolved from environment variables in the root `.env` file for local
+Docker Compose runs:
 
 ```properties
 DB_PASSWORD=...
@@ -105,21 +114,13 @@ ADMIN_PASSWORD=...
 
 ---
 
-### Backend
+### Microservices
 
 ```bash
-cd audit-backend/audit
-
-# Using the Maven wrapper (no Maven installation needed)
-./mvnw spring-boot:run        # Linux / macOS
-mvnw.cmd spring-boot:run      # Windows
-
-# Or build a JAR first
-./mvnw package -DskipTests
-java -jar target/audit-0.0.1-SNAPSHOT.jar
+docker compose up -d --build
 ```
 
-The backend starts on **http://localhost:8081**.
+The API gateway is available on **http://localhost:8085**.
 
 ---
 
@@ -131,10 +132,8 @@ npm install
 npm start
 ```
 
-The frontend starts on **http://localhost:3000** and always calls relative
-`/api` URLs. During `npm start`, Create React App proxies those requests to the
-backend at **http://localhost:8081**. Start the backend first, then restart the
-frontend after changing `package.json` or proxy settings.
+The frontend starts on **http://localhost:3000** and calls relative `/api`
+URLs. Configure its development proxy to the API gateway at **http://localhost:8085**.
 
 In a server deployment, keep the same relative `/api` URL. Nginx serves the
 React build and proxies `/api/` to Spring Boot, so no server IP is baked into
@@ -142,8 +141,8 @@ the JavaScript bundle. See [MANUAL_TEST_SERVER_DEPLOYMENT.md](MANUAL_TEST_SERVER
 
 | Runtime | Browser URL | `/api` destination |
 |---|---|---|
-| Local development | `http://localhost:3000` | CRA proxy → `http://localhost:8081` |
-| Manual test server | Server hostname/IP | Nginx → `http://127.0.0.1:8081` |
+| Local development | `http://localhost:3000` | CRA proxy → `http://localhost:8085` |
+| Manual test server | Server hostname/IP | Nginx → `http://127.0.0.1:8085` |
 | Frontend Docker image | Published container port | Nginx → `BACKEND_UPSTREAM` |
 
 ---

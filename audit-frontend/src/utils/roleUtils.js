@@ -28,6 +28,7 @@ export const logout = (navigateFn) => {
   localStorage.removeItem('userEmail');
   localStorage.removeItem('userRole');
   localStorage.removeItem('userDepartment');
+  localStorage.removeItem('userDivision');
   localStorage.removeItem('userSubUnit');
   localStorage.removeItem('userId');
   localStorage.removeItem('signupApprovalDelegated');
@@ -46,9 +47,6 @@ export const isAuditor = (role) =>
 
 /** Department focal person or staff — may submit recommendation evidence. */
 export const canSubmitDepartmentEvidence = (role) => role === ROLES.DEPARTMENTAL_STAFF;
-
-/** Only the department DIRECTOR may assign an IA-dispatched recommendation to auditees. */
-export const canAssignAuditees = (role) => role === ROLES.DIRECTOR;
 
 /** Auditee = the audited department user. Only sees recommendations after dispatch. */
 export const isAuditee = (role) => role === ROLES.DEPARTMENTAL_STAFF;

@@ -119,17 +119,31 @@ public class UserClient {
         return null;
     }
 
-    /**
-     * Director of a specific department (role = DIRECTOR, same department).
-     */
     @SuppressWarnings("unchecked")
-    public Map<String, Object> findDirectorByDepartment(String department, String authToken) {
-        List<Map<String, Object>> users = findByDepartment(department, authToken);
-        if (users == null) return null;
-        return users.stream()
-                .filter(u -> "DIRECTOR".equals(u.get("role")))
-                .findFirst()
-                .orElse(null);
+    public List<String> findResponsibleAuditors(String department, String authToken) {
+        try {
+            HttpEntity<Void> entity = new HttpEntity<>(buildHeaders(authToken));
+            ResponseEntity<List> response = restTemplate.exchange(
+                    authServiceUrl + "/api/departments/{department}/responsible-auditors",
+                    org.springframework.http.HttpMethod.GET, entity, List.class, department);
+            return response.getBody() == null ? Collections.emptyList() : response.getBody();
+        } catch (Exception e) {
+            log.warn("UserClient.findResponsibleAuditors({}) failed: {}", department, e.getMessage());
+            return Collections.emptyList();
+        }
+    }
+
+    public boolean hasDelegatedAuthority(String email, String authority, String authToken) {
+        try {
+            HttpEntity<Void> entity = new HttpEntity<>(buildHeaders(authToken));
+            ResponseEntity<Boolean> response = restTemplate.exchange(
+                    authServiceUrl + "/api/users/service/delegations/{email}/{authority}",
+                    org.springframework.http.HttpMethod.GET, entity, Boolean.class, email, authority);
+            return Boolean.TRUE.equals(response.getBody());
+        } catch (Exception e) {
+            log.warn("UserClient.hasDelegatedAuthority failed for {}: {}", email, e.getMessage());
+            return false;
+        }
     }
 
     private HttpHeaders buildHeaders(String authToken) {

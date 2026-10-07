@@ -74,6 +74,7 @@ public class CurrentUserContext {
         UserInfo info = new UserInfo();
         info.setId(raw.get("id") != null ? ((Number) raw.get("id")).longValue() : null);
         info.setUserId((String) raw.get("userId"));
+        info.setFullName((String) raw.get("fullName"));
         info.setEmail((String) raw.get("email"));
         info.setPhone((String) raw.get("phone"));
         info.setDepartment((String) raw.get("department"));

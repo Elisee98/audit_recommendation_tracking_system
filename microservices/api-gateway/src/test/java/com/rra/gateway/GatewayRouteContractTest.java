@@ -21,4 +21,14 @@ class GatewayRouteContractTest {
             assertTrue(configuration.contains("RewritePath=/api/dashboard/"));
         }
     }
+
+    @Test
+    void routesDepartmentAuditorAndDelegationDomainsToAuthService() throws IOException {
+        try (InputStream stream = getClass().getResourceAsStream("/application.properties")) {
+            String configuration = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(configuration.contains("Path=/api/departments/**"));
+            assertTrue(configuration.contains("Path=/api/ia-delegations/**"));
+            assertTrue(configuration.contains("lb://auth-service"));
+        }
+    }
 }

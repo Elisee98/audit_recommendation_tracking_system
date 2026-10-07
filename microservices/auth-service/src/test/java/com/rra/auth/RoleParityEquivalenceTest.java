@@ -1,13 +1,17 @@
 package com.rra.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import com.rra.auth.model.User;
+import com.rra.auth.model.SignupRequest;
 import com.rra.auth.util.PermissionUtil;
+import com.rra.auth.util.RoleDepartmentPolicy;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -57,5 +61,62 @@ class RoleParityEquivalenceTest {
         assertThat(PermissionUtil.isDepartmentScopedUser(user(User.Role.ADMIN))).isFalse();
         assertThat(PermissionUtil.isDepartmentScopedUser(user(User.Role.INTERNAL_AUDITOR))).isFalse();
         assertThat(PermissionUtil.isDepartmentScopedUser(user(User.Role.COMMISSIONER_GENERAL))).isFalse();
+    }
+
+    @Test
+    void internalAuditDirectorCanApproveInternalAuditorAndFocalStaffRequests() {
+        User director = user(User.Role.DIRECTOR_IA);
+        SignupRequest auditorRequest = signup(User.Role.INTERNAL_AUDITOR);
+        SignupRequest focalStaffRequest = signup(User.Role.DEPARTMENTAL_STAFF);
+
+        assertThat(PermissionUtil.canApproveSignupRequest(director, auditorRequest)).isTrue();
+        assertThat(PermissionUtil.canApproveSignupRequest(director, focalStaffRequest)).isTrue();
+        assertThat(PermissionUtil.canApproveSignupRequest(director, signup(User.Role.QMS_AUDITOR))).isFalse();
+    }
+
+    @Test
+    void qmsTeamLeaderCanApproveOnlyQmsTrackRequests() {
+        User teamLeader = user(User.Role.TEAM_LEADER_QMS);
+
+        assertThat(PermissionUtil.canApproveSignupRequest(teamLeader, signup(User.Role.QMS_AUDITOR))).isTrue();
+        assertThat(PermissionUtil.canApproveSignupRequest(teamLeader, signup(User.Role.INTERNAL_AUDITOR))).isFalse();
+        assertThat(PermissionUtil.canApproveSignupRequest(teamLeader, signup(User.Role.DEPARTMENTAL_STAFF))).isFalse();
+    }
+
+    @Test
+    void delegatedInternalAuditorCanApproveOnlyAuditTrackRequests() {
+        User auditor = user(User.Role.INTERNAL_AUDITOR);
+        auditor.setSignupApprovalDelegated(true);
+
+        assertThat(PermissionUtil.canApproveSignupRequest(auditor, signup(User.Role.INTERNAL_AUDITOR))).isTrue();
+        assertThat(PermissionUtil.canApproveSignupRequest(auditor, signup(User.Role.DEPARTMENTAL_STAFF))).isTrue();
+        assertThat(PermissionUtil.canApproveSignupRequest(auditor, signup(User.Role.QMS_AUDITOR))).isFalse();
+    }
+
+    @Test
+    void departmentDirectorMustHaveAUnitAndADivisionWhenTheDepartmentHasDivisions() {
+        assertThatThrownBy(() -> RoleDepartmentPolicy.validateDirectorLocation(
+                "Finance Department (FIND)", null, "Treasury and Non-Treasury Revenue Accounting Unit",
+                User.Role.DIRECTOR))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("division is required");
+        assertThatThrownBy(() -> RoleDepartmentPolicy.validateDirectorLocation(
+                "Finance Department (FIND)", "Revenue Accounting Division (RAD)", null,
+                User.Role.DIRECTOR))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("assigned to a unit");
+        assertThatCode(() -> RoleDepartmentPolicy.validateDirectorLocation(
+                "Finance Department (FIND)", "Revenue Accounting Division (RAD)",
+                "Treasury and Non-Treasury Revenue Accounting Unit", User.Role.DIRECTOR))
+                .doesNotThrowAnyException();
+        assertThatCode(() -> RoleDepartmentPolicy.validateDirectorLocation(
+                "Provincial Health Department", null, "Health Planning Unit", User.Role.DIRECTOR))
+                .doesNotThrowAnyException();
+    }
+
+    private static SignupRequest signup(User.Role requestedRole) {
+        SignupRequest request = new SignupRequest();
+        request.setRequestedRole(requestedRole);
+        return request;
     }
 }

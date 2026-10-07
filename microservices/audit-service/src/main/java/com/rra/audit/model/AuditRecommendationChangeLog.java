@@ -54,7 +54,8 @@ public class AuditRecommendationChangeLog {
         IMPLEMENTATION_STATUS_CHANGED,
         WORKFLOW_STATUS_CHANGED,
         DEADLINE_MODIFIED,
-        REASSIGNED
+        REASSIGNED,
+        DEPARTMENT_ASSESSMENT_CHANGED
     }
 
     public Long getId() { return id; }

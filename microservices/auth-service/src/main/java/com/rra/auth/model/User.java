@@ -29,6 +29,9 @@ public class User {
     @Column(name = "department")
     private String department;
 
+    @Column(name = "division", length = 120)
+    private String division;
+
     @Column(name = "sub_unit", length = 120)
     private String subUnit;
 
@@ -91,6 +94,9 @@ public class User {
 
     public String getDepartment() { return department; }
     public void setDepartment(String department) { this.department = department; }
+
+    public String getDivision() { return division; }
+    public void setDivision(String division) { this.division = division; }
 
     public String getSubUnit() { return subUnit; }
     public void setSubUnit(String subUnit) { this.subUnit = subUnit; }

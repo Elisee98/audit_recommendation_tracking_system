@@ -11,7 +11,6 @@ import com.rra.auth.dto.AuthResponse;
 import com.rra.auth.dto.LoginRequest;
 import com.rra.auth.dto.ForgotPasswordRequest;
 import com.rra.auth.dto.ResetPasswordRequest;
-import com.rra.auth.dto.SignupRequestDto;
 import com.rra.auth.model.User;
 import com.rra.auth.security.CurrentUser;
 import com.rra.auth.security.JwtUtil;
@@ -34,11 +33,6 @@ public class AuthController {
         AuthResponse response = authService.login(request);
         attachToken(response);
         return ResponseEntity.ok(response);
-    }
-
-    @PostMapping("/signup")
-    public ResponseEntity<AuthResponse> signup(@Valid @RequestBody SignupRequestDto request) {
-        return ResponseEntity.ok(authService.signup(request));
     }
 
     @PostMapping("/verify-otp")

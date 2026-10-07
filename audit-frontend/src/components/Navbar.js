@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  getUserRole, getUserEmail, logout,
+  getUserRole, getUserEmail, getUserDepartment, isDepartmentalLeader, logout,
   canUploadRecommendations, isAuditor,
   canAccessAdminFeatures, canAccessUserManagement, canManageExistingUsers, canSubmitDepartmentEvidence,
-  canAssignAuditees,
   getSignupApprovalDelegated, isManagementRole, canRequestMeetings,
 } from '../utils/roleUtils';
 import { userManagementService } from '../services/api';
@@ -31,6 +30,7 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
   const [signupApprovalDelegated, setSignupApprovalDelegated] = useState(getSignupApprovalDelegated());
 
   const departmentMonitoring = canSubmitDepartmentEvidence(userRole);
+  const departmentScoped = departmentMonitoring || isDepartmentalLeader(userRole);
   const directorMonitoring = isManagementRole(userRole);
   const monitoringOn = activePage === 'auditor-monitoring' || activePage === 'department-monitoring' || activePage === 'director-monitoring';
   const monitoringBase = directorMonitoring ? '/director/monitoring' : departmentMonitoring ? '/department/monitoring' : '/audit/monitoring';
@@ -184,7 +184,12 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
 
             <div className={`nav-reports-card${reportsOpen ? ' open' : ''}`} aria-hidden={!reportsOpen}>
               <div className="nav-reports-card-inner">
-                {contextDept && (
+                {departmentScoped ? (
+                  <div className="nav-reports-context">
+                    <span className="nav-reports-context-label">Department:</span>
+                    <span className="nav-reports-context-name" title={getUserDepartment() || ''}>{getUserDepartment() || 'Not assigned'}</span>
+                  </div>
+                ) : contextDept && (
                   <div className="nav-reports-context">
                     <span className="nav-reports-context-label">Context:</span>
                     <span className="nav-reports-context-name" title={contextDept}>{contextDept}</span>
@@ -405,18 +410,6 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
             </button>
           )}
 
-          {/* Assign to Auditees — department DIRECTOR only */}
-          {userRole && canAssignAuditees(userRole) && (
-            <button className={`nav-item${active('department-director-assign')}`} onClick={() => navigate('/department/director-assign')} title="Assign to Auditees">
-              <svg className="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                <circle cx="8.5" cy="7" r="4" />
-                <line x1="20" y1="8" x2="20" y2="14" /><line x1="17" y1="11" x2="23" y2="11" />
-              </svg>
-              <span className="nav-label">Assign to Auditees</span>
-            </button>
-          )}
-
           {/* Meeting Requests — directors only */}
           {userRole && canRequestMeetings(userRole) && (
             <React.Fragment>
@@ -466,6 +459,18 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
                     <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
                   </svg>
                   <span className="nav-label">{canManageExistingUsers(userRole) ? 'Users' : 'Signup Requests'}</span>
+                </button>
+              )}
+
+              {userRole && canAccessAdminFeatures(userRole) && (
+                <button className={`nav-item${active('department-auditors')}`} onClick={() => navigate('/department-auditors')} title="Department Auditors">
+                  <span className="nav-label">Department Auditors</span>
+                </button>
+              )}
+
+              {userRole === 'DIRECTOR_IA' && (
+                <button className={`nav-item${active('ia-delegations')}`} onClick={() => navigate('/ia-delegations')} title="IA Delegations">
+                  <span className="nav-label">IA Delegations</span>
                 </button>
               )}
 

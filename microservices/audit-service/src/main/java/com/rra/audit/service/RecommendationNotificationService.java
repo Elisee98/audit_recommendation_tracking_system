@@ -1,7 +1,7 @@
 package com.rra.audit.service;
 
 import java.util.List;
-import java.util.Map;
+import java.util.LinkedHashSet;
 import java.util.stream.Collectors;
 
 import com.rra.audit.client.NotificationClient;
@@ -44,56 +44,48 @@ public class RecommendationNotificationService {
         }
     }
 
-    public void notifyDepartmentOfDispatch(AuditRecommendation rec, String authToken) {
-        String dept = rec.getResponsibleDepartment();
-        if (dept == null || dept.isBlank()) return;
-        for (UserInfo u : usersByDepartment(dept, authToken)) {
-            if (isAuditTeam(u) || isUploader(u, rec)) continue;
-            notificationClient.notifyDepartmentOfDispatch(
-                    u.getEmail(), rec.getRecommendationNumber(), rec.getId(), rec.getFindingTitle(), dept, authToken);
-        }
+public void notifyDepartmentOfDispatch(AuditRecommendation rec, String authToken) {
+    String dept = rec.getResponsibleDepartment();
+    if (dept == null || dept.isBlank()) return;
+    for (UserInfo u : usersByDepartment(dept, authToken)) {
+        if (isAuditTeam(u) || isUploader(u, rec)) continue;
+        notificationClient.notifyDepartmentOfDispatch(
+            u.getEmail(), rec.getRecommendationNumber(), rec.getId(), rec.getFindingTitle(), dept, authToken);
     }
+}
 
-    public void notifyDepartmentDirectorOfDispatch(AuditRecommendation rec, String authToken) {
-        String dept = rec.getResponsibleDepartment();
-        if (dept == null || dept.isBlank()) return;
-        Map<String, Object> director = userClient.findDirectorByDepartment(dept, authToken);
-        if (director != null && director.get("email") != null) {
-            notificationClient.notifyDepartmentDirectorOfDispatch(
-                    (String) director.get("email"), rec.getRecommendationNumber(), rec.getId(), rec.getFindingTitle(), dept, authToken);
-        }
+/**
+ * FYI to the department's responsible auditor, alongside the department-staff
+ * dispatch notification. Not an action-required message — the auditor acts only
+ * once the department submits evidence (notifyRecommendationSubmitted).
+ */
+public void notifyResponsibleAuditorOfDispatch(AuditRecommendation rec, String authToken) {
+    String dept = rec.getResponsibleDepartment();
+    if (dept == null || dept.isBlank()) return;
+    LinkedHashSet<String> recipients = new LinkedHashSet<>();
+    for (String auditorEmail : userClient.findResponsibleAuditors(dept, authToken)) {
+        if (auditorEmail != null && !auditorEmail.isBlank()) recipients.add(auditorEmail);
     }
-
-    public void notifyDepartmentStaffOfDispatch(AuditRecommendation rec, String authToken) {
-        String dept = rec.getResponsibleDepartment();
-        if (dept == null || dept.isBlank()) return;
-        for (UserInfo u : usersByDepartment(dept, authToken)) {
-            if (u.getRole() != Role.DEPARTMENTAL_STAFF || isUploader(u, rec)) continue;
-            notificationClient.notifyDepartmentStaffOfDispatch(
-                    u.getEmail(), rec.getRecommendationNumber(), rec.getId(), rec.getFindingTitle(), dept, authToken);
-        }
+    for (String recipient : recipients) {
+        notificationClient.notifyResponsibleAuditorOfDispatch(recipient, rec.getRecommendationNumber(),
+            rec.getId(), rec.getFindingTitle(), dept, authToken);
     }
+}
 
-    public void notifyAuditeesOfAssignment(AuditRecommendation rec, List<UserInfo> auditees, String authToken) {
-        String dept = rec.getResponsibleDepartment();
-        for (UserInfo a : auditees) {
-            if (a.getEmail() == null) continue;
-            notificationClient.notifyAuditeesOfAssignment(
-                    a.getEmail(), rec.getRecommendationNumber(), rec.getId(), rec.getFindingTitle(),
-                    dept != null ? dept : "Not specified", authToken);
-        }
+    public void notifyFocalPersonOfDispatch(AuditRecommendation rec, String focalEmail, String authToken) {
+        notificationClient.notifyAuditeesOfAssignment(focalEmail, rec.getRecommendationNumber(), rec.getId(),
+                rec.getFindingTitle(), rec.getResponsibleDepartment(), authToken);
     }
 
     public void notifyRecommendationSubmitted(AuditRecommendation rec, String authToken) {
         String dept = rec.getResponsibleDepartment() != null ? rec.getResponsibleDepartment() : "Not specified";
-        if (rec.getValidationAuditor() != null && !rec.getValidationAuditor().isBlank()) {
-            notificationClient.notifyRecommendationSubmitted(
-                    rec.getValidationAuditor(), rec.getRecommendationNumber(), rec.getId(), rec.getFindingTitle(), dept, authToken);
+        LinkedHashSet<String> recipients = new LinkedHashSet<>();
+        for (String auditorEmail : userClient.findResponsibleAuditors(rec.getResponsibleDepartment(), authToken)) {
+            if (auditorEmail != null && !auditorEmail.isBlank()) recipients.add(auditorEmail);
         }
-        String directorRole = PermissionUtil.directorRoleForType(rec.getRecommendationType()).name();
-        for (UserInfo u : usersByRole(directorRole, authToken)) {
-            notificationClient.notifyRecommendationSubmitted(
-                    u.getEmail(), rec.getRecommendationNumber(), rec.getId(), rec.getFindingTitle(), dept, authToken);
+        for (String recipient : recipients) {
+            notificationClient.notifyRecommendationSubmitted(recipient, rec.getRecommendationNumber(),
+                    rec.getId(), rec.getFindingTitle(), dept, authToken);
         }
     }
 

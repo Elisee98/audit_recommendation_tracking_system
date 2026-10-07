@@ -71,26 +71,24 @@ public class NotificationClient {
                 "RECOMMENDATION_UPLOADED", recipientEmail, recommendationId, recommendationNumber, authToken);
     }
 
-    public void notifyDepartmentDirectorOfDispatch(String recipientEmail, String recommendationNumber,
-                                                    Long recommendationId, String findingTitle, String department, String authToken) {
-        sendPlan("Recommendation Awaiting Your Assignment",
-                "The Internal Audit Director has dispatched a recommendation to your department:\n\n"
+    /**
+     * FYI for the department's responsible auditor when a recommendation is
+     * dispatched to that department. Deliberately NOT an action-required
+     * notification: nothing is expected of the auditor until the department
+     * submits evidence, which raises RECOMMENDATION_SUBMITTED separately.
+     */
+    public void notifyResponsibleAuditorOfDispatch(String recipientEmail, String recommendationNumber,
+                                                   Long recommendationId, String findingTitle,
+                                                   String department, String authToken) {
+        sendPlan("Recommendation Assigned to a Department You Audit",
+                "A recommendation has been dispatched to a department you are responsible for. "
+                        + "No action is required yet — you will be notified when the department submits its evidence:\n\n"
                         + "Recommendation Number: " + recommendationNumber + "\n"
                         + "Finding Title: " + findingTitle + "\n"
                         + "Responsible Department: " + department + "\n\n"
-                        + "Please log in to ARTS to assign it to the responsible auditee(s).",
-                "RECOMMENDATION_UPLOADED", recipientEmail, recommendationId, recommendationNumber, authToken);
-    }
-
-    public void notifyDepartmentStaffOfDispatch(String recipientEmail, String recommendationNumber,
-                                                Long recommendationId, String findingTitle, String department, String authToken) {
-        sendPlan("Audit Recommendation Dispatched to Your Department",
-                "An audit recommendation has been dispatched to your department and is awaiting assignment:\n\n"
-                        + "Recommendation Number: " + recommendationNumber + "\n"
-                        + "Finding Title: " + findingTitle + "\n"
-                        + "Responsible Department: " + department + "\n\n"
-                        + "You will be notified once it is assigned to you. Please log in to ARTS to respond and submit evidence.",
-                "RECOMMENDATION_UPLOADED", recipientEmail, recommendationId, recommendationNumber, authToken);
+                        + "This is for your awareness.",
+                "RECOMMENDATION_ASSIGNED_TO_AUDITED_DEPARTMENT", recipientEmail, recommendationId,
+                recommendationNumber, authToken);
     }
 
     public void notifyAuditeesOfAssignment(String recipientEmail, String recommendationNumber,

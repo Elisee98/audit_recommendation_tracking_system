@@ -95,6 +95,13 @@
   cursor: not-allowed;
 }
 
+.department-filter-locked {
+  display: flex;
+  align-items: center;
+  cursor: default;
+  background-image: none;
+}
+
 /* ── Active filter chips ── */
 .filter-chips {
   display: flex;

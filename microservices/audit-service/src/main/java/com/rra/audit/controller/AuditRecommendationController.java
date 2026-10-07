@@ -4,7 +4,6 @@ import java.util.List;
 
 import com.rra.audit.dto.AuditRecommendationRequest;
 import com.rra.audit.dto.AuditRecommendationResponse;
-import com.rra.audit.dto.AuditeeAssignmentRequest;
 import com.rra.audit.dto.BulkAuditRecommendationRequest;
 import com.rra.audit.dto.BulkAuditRecommendationResponse;
 import com.rra.audit.dto.ChangeLogResponse;
@@ -82,9 +81,10 @@ public class AuditRecommendationController {
     @PostMapping("/{id}/dispatch")
     public ResponseEntity<AuditRecommendationResponse> dispatchToDepartment(
             @PathVariable Long id,
+            @RequestBody InternalAuditDispatchRequest request,
             @CurrentUser String userEmail,
             @RequestHeader(value = "Authorization", required = false) String authToken) {
-        return ResponseEntity.ok(service.dispatchToDepartment(id, userEmail, authToken));
+        return ResponseEntity.ok(service.dispatchToDepartment(id, request, userEmail, authToken));
     }
 
     @PostMapping("/{id}/dispatch-ia-review")
@@ -94,15 +94,6 @@ public class AuditRecommendationController {
             @CurrentUser String userEmail,
             @RequestHeader(value = "Authorization", required = false) String authToken) {
         return ResponseEntity.ok(service.internalAuditDirectorDispatch(id, request, userEmail, authToken));
-    }
-
-    @PostMapping("/{id}/assign-auditees")
-    public ResponseEntity<AuditRecommendationResponse> assignToAuditees(
-            @PathVariable Long id,
-            @RequestBody AuditeeAssignmentRequest request,
-            @CurrentUser String userEmail,
-            @RequestHeader(value = "Authorization", required = false) String authToken) {
-        return ResponseEntity.ok(service.assignToAuditees(id, request, userEmail, authToken));
     }
 
     @PostMapping("/{id}/reassign")

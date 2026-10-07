@@ -51,9 +51,18 @@ public class CorrelationIdGlobalFilter implements GlobalFilter, Ordered {
                 .header(CORRELATION_ID_HEADER, correlationId)
                 .build();
         ServerWebExchange mutatedExchange = exchange.mutate().request(mutatedRequest).build();
-        if (!mutatedExchange.getResponse().getHeaders().containsKey(CORRELATION_ID_HEADER)) {
-            mutatedExchange.getResponse().getHeaders().set(CORRELATION_ID_HEADER, correlationId);
-        }
+
+        // Echo the correlation id on the response. Response headers become read-only once
+        // the response is committed, and Reactor Netty commits them eagerly on the error
+        // path too, so writing the header directly there threw ReadOnlyHttpHeaders.set
+        // ("Operator called default onErrorDropped") and masked the real gateway error.
+        // Deferring the write until beforeCommit keeps it safe on both success and error.
+        mutatedExchange.getResponse().beforeCommit(() -> {
+            if (!mutatedExchange.getResponse().getHeaders().containsKey(CORRELATION_ID_HEADER)) {
+                mutatedExchange.getResponse().getHeaders().set(CORRELATION_ID_HEADER, correlationId);
+            }
+            return Mono.empty();
+        });
 
         long startNanos = System.nanoTime();
         return chain.filter(mutatedExchange).doFinally(signal -> {

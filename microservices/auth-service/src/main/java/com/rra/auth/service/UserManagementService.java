@@ -72,21 +72,6 @@ public class UserManagementService {
     }
 
     @Transactional(readOnly = true)
-    public List<UserResponse> getDepartmentAuditees(User requester) {
-        if (!PermissionUtil.isDepartmentScopedUser(requester)) {
-            throw new IllegalArgumentException("Only departmental users can list department staff");
-        }
-        if (requester.getDepartment() == null || requester.getDepartment().isBlank()) {
-            return List.of();
-        }
-        return userRepository.findByDepartmentAndRoleIgnoreCase(
-                        requester.getDepartment(), User.Role.DEPARTMENTAL_STAFF).stream()
-                .filter(u -> !Boolean.TRUE.equals(u.getIsDeleted()))
-                .map(this::toResponse)
-                .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
     public List<UserResponse> getUsersByRole(String roleName, User requester) {
         if (requester == null) {
             throw new IllegalArgumentException("Not authenticated");
@@ -102,20 +87,32 @@ public class UserManagementService {
                 .collect(Collectors.toList());
     }
 
-    /** Roles that can carry out an audit (options for the audit-team picker). */
-    private static final List<User.Role> AUDIT_TEAM_ROLES = List.of(
-            User.Role.INTERNAL_AUDITOR,
-            User.Role.QMS_AUDITOR,
-            User.Role.DIRECTOR_IA,
-            User.Role.TEAM_LEADER_QMS);
+    /** Roles that can carry out an audit, grouped by the requester's audit track. */
+    private static final List<User.Role> IA_AUDIT_TEAM_ROLES = List.of(User.Role.INTERNAL_AUDITOR);
+    private static final List<User.Role> QMS_AUDIT_TEAM_ROLES = List.of(
+            User.Role.QMS_AUDITOR);
 
-    /** People who can carry out an audit - feeds the "Team(s) that Carried Out the Audit" picker. */
+    /** Active audit-team members; the Internal Audit Director is excluded. */
     @Transactional(readOnly = true)
     public List<AuditorOptionResponse> getAuditorOptions(User requester) {
         if (requester == null) {
             throw new IllegalArgumentException("Not authenticated");
         }
-        return userRepository.findActiveByRoles(AUDIT_TEAM_ROLES).stream()
+        List<User.Role> allowedRoles = switch (requester.getRole()) {
+            case INTERNAL_AUDITOR, DIRECTOR_IA -> IA_AUDIT_TEAM_ROLES;
+            case QMS_AUDITOR, TEAM_LEADER_QMS -> QMS_AUDIT_TEAM_ROLES;
+            case ADMIN -> List.of(User.Role.INTERNAL_AUDITOR, User.Role.QMS_AUDITOR);
+            default -> List.of();
+        };
+        if (allowedRoles.isEmpty()) {
+            return List.of();
+        }
+        List<User> members = userRepository.findActiveByRoles(allowedRoles);
+        if (members.isEmpty()) {
+            log.warn("No active audit-team users found for requester role {} and picker roles {}",
+                    requester.getRole(), allowedRoles);
+        }
+        return members.stream()
                 .map(u -> new AuditorOptionResponse(
                         u.getId(), u.getUserId(), u.getEmail(), u.getFullName(),
                         u.getRole() != null ? u.getRole().name() : null,
@@ -130,6 +127,11 @@ public class UserManagementService {
         }
         if (department == null || department.isBlank()) {
             return List.of();
+        }
+        boolean sameDepartment = requester.getDepartment() != null
+                && requester.getDepartment().trim().equalsIgnoreCase(department.trim());
+        if (!PermissionUtil.canManageUsers(requester) && !sameDepartment) {
+            throw new IllegalArgumentException("You do not have permission to view users outside your department");
         }
         return userRepository.findByActiveDepartment(department).stream()
                 .map(this::toResponse)
@@ -193,17 +195,21 @@ public class UserManagementService {
             throw new IllegalArgumentException("Invalid role: " + request.getRole());
         }
         RoleDepartmentPolicy.validateAssignment(request.getDepartment(), role);
+        RoleDepartmentPolicy.validateDirectorLocation(
+                request.getDepartment(), request.getDivision(), request.getSubUnit(), role);
 
         boolean adminSetPassword = request.getPassword() != null && !request.getPassword().isBlank();
         String password = adminSetPassword ? request.getPassword() : generateTempPassword();
 
         User user = new User();
         user.setUserId(request.getUserId());
+        user.setFullName(request.getFullName().trim());
         user.setEmail(request.getEmail());
         user.setPhone(request.getPhone());
         user.setPassword(passwordEncoder.encode(password));
         user.setDepartment(request.getDepartment());
-        user.setSubUnit(request.getSubUnit());
+        user.setDivision(role == User.Role.DIRECTOR ? request.getDivision() : null);
+        user.setSubUnit(requiresNoUnit(role) ? null : request.getSubUnit());
         user.setRole(role);
         user.setIsTempPassword(true);
         user.setOtpEnabled(false);
@@ -256,6 +262,17 @@ public class UserManagementService {
         String oldEmail = user.getEmail();
         String oldUserId = user.getUserId();
         String oldDepartment = user.getDepartment();
+        User.Role resultingRole = request.getRole() != null ? request.getRole() : user.getRole();
+        boolean departmentChanged = request.getDepartment() != null
+                && !request.getDepartment().equals(oldDepartment);
+        String resultingUnit = request.getRole() == User.Role.DIRECTOR || departmentChanged
+                ? request.getSubUnit()
+                : (request.getSubUnit() != null ? request.getSubUnit() : user.getSubUnit());
+        String resultingDepartment = request.getDepartment() != null ? request.getDepartment() : user.getDepartment();
+        String resultingDivision = departmentChanged ? request.getDivision()
+                : (request.getDivision() != null ? request.getDivision() : user.getDivision());
+        RoleDepartmentPolicy.validateDirectorLocation(
+                resultingDepartment, resultingDivision, resultingUnit, resultingRole);
 
         if (request.getUserId() != null) {
             userRepository.findByUserId(request.getUserId())
@@ -264,6 +281,9 @@ public class UserManagementService {
                         throw new IllegalArgumentException("User ID already exists");
                     });
             user.setUserId(request.getUserId());
+        }
+        if (request.getFullName() != null) {
+            user.setFullName(request.getFullName().trim());
         }
         if (request.getEmail() != null) {
             userRepository.findByEmail(request.getEmail())
@@ -279,8 +299,22 @@ public class UserManagementService {
         if (request.getDepartment() != null) {
             user.setDepartment(request.getDepartment());
         }
-        if (request.getSubUnit() != null) {
-            user.setSubUnit(request.getSubUnit());
+        if (requiresNoUnit(resultingRole)) {
+            user.setDivision(null);
+            user.setSubUnit(null);
+        } else if (resultingRole == User.Role.DIRECTOR) {
+            if (departmentChanged) {
+                user.setDivision(request.getDivision());
+                user.setSubUnit(request.getSubUnit());
+            } else {
+                if (request.getDivision() != null) user.setDivision(request.getDivision());
+                if (request.getSubUnit() != null) user.setSubUnit(request.getSubUnit());
+            }
+        } else {
+            user.setDivision(null);
+            if (request.getSubUnit() != null || request.getRole() != null) {
+                user.setSubUnit(request.getSubUnit());
+            }
         }
 
         if (request.getRole() != null && PermissionUtil.canManageUsers(requester)) {
@@ -412,14 +446,18 @@ public class UserManagementService {
         if (userRepository.existsByEmail(request.getEmail())) {
             throw new IllegalArgumentException("Email already exists in user accounts");
         }
+        if (userRepository.existsByUserId(request.getUserId())) {
+            throw new IllegalArgumentException("User ID already exists in user accounts");
+        }
 
         User user = new User();
         user.setUserId(request.getUserId());
+        user.setFullName(request.getFullName());
         user.setEmail(request.getEmail());
         user.setPhone(request.getPhone());
         user.setPassword(request.getPasswordHash());
         user.setDepartment(request.getDepartment());
-        user.setSubUnit(request.getSubUnit());
+        user.setSubUnit(requiresNoUnit(request.getRequestedRole()) ? null : request.getSubUnit());
         user.setRole(request.getRequestedRole());
         user.setOtpEnabled(false);
         user.setIsTempPassword(false);
@@ -532,16 +570,22 @@ public class UserManagementService {
     }
 
     private UserResponse toResponse(User user) {
-        return new UserResponse(user.getId(), user.getUserId(), user.getEmail(), user.getPhone(),
-                user.getDepartment(), user.getSubUnit(),
+        return new UserResponse(user.getId(), user.getUserId(), user.getEmail(), user.getFullName(), user.getPhone(),
+                user.getDepartment(), user.getDivision(), user.getSubUnit(),
                 user.getRole() == null ? null : user.getRole().name(),
                 user.getCreatedAt(), user.getUpdatedAt(),
                 Boolean.TRUE.equals(user.getIsDeleted()),
                 Boolean.TRUE.equals(user.getSignupApprovalDelegated()));
     }
 
+    private boolean requiresNoUnit(User.Role role) {
+        return role == User.Role.DEPARTMENTAL_STAFF
+                || role == User.Role.ASSISTANT_COMMISSIONER || role == User.Role.COMMISSIONER
+                || role == User.Role.COMMISSIONER_GENERAL;
+    }
+
     private SignupRequestResponse toSignupRequestResponse(SignupRequest request) {
-        return new SignupRequestResponse(request.getId(), request.getUserId(), request.getEmail(),
+        return new SignupRequestResponse(request.getId(), request.getUserId(), request.getFullName(), request.getEmail(),
                 request.getPhone(), request.getDepartment(),
                 request.getRequestedRole() == null ? null : request.getRequestedRole().name(),
                 request.getStatus() == null ? null : request.getStatus().name(),

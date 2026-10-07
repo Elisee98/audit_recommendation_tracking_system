@@ -15,6 +15,9 @@ public class SignupRequest {
     @Column(nullable = false)
     private String userId;
 
+    @Column(name = "full_name", length = 120)
+    private String fullName;
+
     @Column(unique = true, nullable = false)
     private String email;
 
@@ -63,6 +66,9 @@ public class SignupRequest {
 
     public String getUserId() { return userId; }
     public void setUserId(String userId) { this.userId = userId; }
+
+    public String getFullName() { return fullName; }
+    public void setFullName(String fullName) { this.fullName = fullName; }
 
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }

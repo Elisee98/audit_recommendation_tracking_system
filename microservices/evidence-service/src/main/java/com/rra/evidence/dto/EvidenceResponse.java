@@ -12,6 +12,7 @@ public class EvidenceResponse {
     private String fileType;
     private Long fileSize;
     private String uploadedBy;
+    private String uploadedByRole;
     private String description;
     private String uploadedAt;
     private Boolean standalone;
@@ -45,6 +46,8 @@ public class EvidenceResponse {
 
     public String getUploadedBy() { return uploadedBy; }
     public void setUploadedBy(String uploadedBy) { this.uploadedBy = uploadedBy; }
+    public String getUploadedByRole() { return uploadedByRole; }
+    public void setUploadedByRole(String uploadedByRole) { this.uploadedByRole = uploadedByRole; }
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }

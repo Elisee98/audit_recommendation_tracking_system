@@ -8,8 +8,6 @@ import Navbar from './Navbar';
 import ActionMenu from './ActionMenu';
 import { actionIcons } from './actionIcons';
 
-const STATUS_PENDING = 'Pending — awaiting recommendation';
-
 const fmtDate = (s) => {
   if (!s) return '—';
   return new Date(s).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -262,26 +260,6 @@ const EvidenceTable = ({ title, accentColor, accentBg, items, expandedId, setExp
       </div>
     </div>
   </section>
-);
-
-const ActionBtn = ({ children, onClick, primary }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    style={{
-      padding: '0.3rem 0.65rem',
-      borderRadius: 6,
-      border: primary ? '1.5px solid var(--color-primary)' : '1.5px solid var(--color-border)',
-      background: primary ? 'var(--color-primary)' : 'transparent',
-      color: primary ? '#fff' : 'var(--color-text)',
-      fontSize: '0.8rem',
-      fontWeight: 600,
-      cursor: 'pointer',
-      whiteSpace: 'nowrap',
-    }}
-  >
-    {children}
-  </button>
 );
 
 const DetailField = ({ label, value, block }) => (

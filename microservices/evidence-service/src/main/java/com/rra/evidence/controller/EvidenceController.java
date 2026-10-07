@@ -36,9 +36,11 @@ public class EvidenceController {
             @RequestParam(value = "recommendationId", required = false) Long recommendationId,
             @RequestParam(value = "description", required = false) String description,
             @CurrentUser String userEmail,
-            @RequestHeader(value = "Authorization", required = false) String authToken) throws IOException {
+            @RequestHeader(value = "Authorization", required = false) String authToken,
+            @RequestHeader(value = "X-User-Department", required = false) String userDepartment,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole) throws IOException {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(service.upload(file, recommendationId, description, userEmail, authToken));
+                .body(service.upload(file, recommendationId, description, userEmail, authToken, userDepartment, userRole));
     }
 
     @PostMapping(value = "/standalone", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -161,14 +163,16 @@ public class EvidenceController {
     }
 
     @PostMapping(value = "/{recommendationId}/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<EvidenceResponse> uploadRecommendationEvidence(
-            @PathVariable Long recommendationId,
-            @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "description", required = false) String description,
-            @CurrentUser String userEmail,
-            @RequestHeader(value = "Authorization", required = false) String authToken) throws IOException {
-        return upload(file, recommendationId, description, userEmail, authToken);
-    }
+   public ResponseEntity<EvidenceResponse> uploadRecommendationEvidence(
+   @PathVariable Long recommendationId,
+   @RequestParam("file") MultipartFile file,
+   @RequestParam(value = "description", required = false) String description,
+   @CurrentUser String userEmail,
+   @RequestHeader(value = "Authorization", required = false) String authToken,
+   @RequestHeader(value = "X-User-Department", required = false) String userDepartment,
+   @RequestHeader(value = "X-User-Role", required = false) String userRole) throws IOException {
+   return upload(file, recommendationId, description, userEmail, authToken, userDepartment, userRole);
+   }
 
     @GetMapping
     public ResponseEntity<List<EvidenceResponse>> findAll() {

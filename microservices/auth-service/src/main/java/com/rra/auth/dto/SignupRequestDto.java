@@ -7,8 +7,12 @@ import jakarta.validation.constraints.Size;
 
 public class SignupRequestDto {
 
+    @NotBlank(message = "Full name is required")
+    @Size(max = 120, message = "Full name must be at most 120 characters")
+    private String fullName;
+
     @NotBlank(message = "User ID is required")
-    @Pattern(regexp = "^[a-zA-Z0-9_\\-]+$", message = "User ID must contain only letters, digits, underscores, or hyphens")
+    @Pattern(regexp = "^\\d+$", message = "User ID must contain numbers only")
     @Size(min = 3, max = 50, message = "User ID must be between 3 and 50 characters")
     private String userId;
 
@@ -36,6 +40,9 @@ public class SignupRequestDto {
 
     public String getUserId() { return userId; }
     public void setUserId(String userId) { this.userId = userId; }
+
+    public String getFullName() { return fullName; }
+    public void setFullName(String fullName) { this.fullName = fullName; }
 
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }

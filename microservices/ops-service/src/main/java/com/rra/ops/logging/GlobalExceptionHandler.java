@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -60,8 +62,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessRuleException.class)
     public ResponseEntity<ApiErrorResponse> handleBusinessRule(BusinessRuleException ex,
                                                                HttpServletRequest request) {
-        log.warn("Business rule violation on {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
-        return badRequest("BAD_REQUEST", ex.getMessage(), request);
+        String message = ex.getMessage() == null ? "Request could not be processed" : ex.getMessage();
+        if (isPermissionDenied(message)) {
+            log.warn("Permission denied on {} {}: {}", request.getMethod(), request.getRequestURI(), message);
+            return forbidden(message, request);
+        }
+        log.warn("Business rule violation on {} {}: {}", request.getMethod(), request.getRequestURI(), message);
+        return badRequest("BAD_REQUEST", message, request);
     }
 
     @ExceptionHandler(ResourceNotFoundException.class)
@@ -70,24 +77,83 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.NOT_FOUND, "NOT_FOUND", ex.getMessage(), request);
     }
 
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiErrorResponse> handleAuthentication(AuthenticationException ex,
+                                                                 HttpServletRequest request) {
+        return response(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED",
+                "Authentication is required to perform this action", request);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiErrorResponse> handleNoResource(NoResourceFoundException ex,
+                                                             HttpServletRequest request) {
+        return response(HttpStatus.NOT_FOUND, "NOT_FOUND",
+                "The requested resource was not found", request);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleException(Exception ex, HttpServletRequest request) {
         String message = ex.getMessage() == null ? "Unknown error" : ex.getMessage();
 
-        if (containsIgnoreCase(message, "not found") || containsIgnoreCase(message, "does not exist")) {
+        if (isPermissionDenied(message)) {
+            return forbidden(message, request);
+        }
+        if (isNotFound(message)) {
             log.warn("Resource not found on {} {}: {}", request.getMethod(), request.getRequestURI(), message);
             return response(HttpStatus.NOT_FOUND, "NOT_FOUND", message, request);
         }
-        if (containsIgnoreCase(message, "already exists") || containsIgnoreCase(message, "duplicate")) {
+        if (isConflict(message)) {
             return response(HttpStatus.CONFLICT, "CONFLICT", message, request);
         }
-        if (ex instanceof IllegalArgumentException) {
+        if (isBadInput(ex, message)) {
             return badRequest("BAD_REQUEST", message, request);
         }
 
         log.error("Unhandled exception on {} {}: {}", request.getMethod(), request.getRequestURI(), message, ex);
         return response(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
                 "An unexpected error occurred. Please try again.", request);
+    }
+
+    private ResponseEntity<ApiErrorResponse> forbidden(String message, HttpServletRequest request) {
+        String finalMessage = (message == null || message.isBlank())
+                ? "You do not have permission to perform this action" : message;
+        return response(HttpStatus.FORBIDDEN, "FORBIDDEN", finalMessage, request);
+    }
+
+    /** Authorization failures surfaced as plain messages instead of {@link AccessDeniedException}. */
+    private boolean isPermissionDenied(String message) {
+        return containsIgnoreCase(message, "do not have permission")
+                || containsIgnoreCase(message, "access denied")
+                || containsIgnoreCase(message, "not authorized")
+                || containsIgnoreCase(message, "not authorised")
+                || containsIgnoreCase(message, "administrator role required")
+                || containsIgnoreCase(message, "auditor access required")
+                || containsIgnoreCase(message, "only admin")
+                || containsIgnoreCase(message, "only directors")
+                || containsIgnoreCase(message, "only the responsible")
+                || containsIgnoreCase(message, "can only create")
+                || containsIgnoreCase(message, "permission to");
+    }
+
+    private boolean isNotFound(String message) {
+        return containsIgnoreCase(message, "not found")
+                || containsIgnoreCase(message, "does not exist")
+                || containsIgnoreCase(message, "no such");
+    }
+
+    private boolean isConflict(String message) {
+        return containsIgnoreCase(message, "already exists")
+                || containsIgnoreCase(message, "duplicate");
+    }
+
+    /** Client-side mistakes (bad argument, illegal state, malformed value) — never a server fault. */
+    private boolean isBadInput(Exception ex, String message) {
+        return ex instanceof IllegalArgumentException
+                || ex instanceof IllegalStateException
+                || containsIgnoreCase(message, "is required")
+                || containsIgnoreCase(message, "must be")
+                || containsIgnoreCase(message, "not allowed")
+                || containsIgnoreCase(message, "invalid");
     }
 
     private ResponseEntity<ApiErrorResponse> badRequest(String errorCode, String message, HttpServletRequest request) {

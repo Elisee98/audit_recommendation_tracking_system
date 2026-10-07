@@ -299,9 +299,10 @@ public class ReportService {
 
     private List<AuditRecommendationProjection> scopeByDepartment(List<AuditRecommendationProjection> source,
                                                                   String userDepartment, boolean departmentScoped) {
-        if (!departmentScoped || userDepartment == null || userDepartment.isBlank()) {
+        if (!departmentScoped) {
             return source;
         }
+        if (userDepartment == null || userDepartment.isBlank()) return List.of();
         return source.stream()
                 .filter(r -> userDepartment.trim()
                         .equalsIgnoreCase(orEmpty(r.getResponsibleDepartment()).trim()))

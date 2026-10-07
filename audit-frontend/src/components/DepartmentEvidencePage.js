@@ -5,6 +5,7 @@ import NotificationBell from './NotificationBell';
 import { getUserDepartment, getUserRole } from '../utils/roleUtils';
 import { canDepartmentSubmitEvidence } from '../utils/recommendationWorkflow';
 import { STATUS_META, LEGEND, resolveStatus, STAGE_LABELS_DEPARTMENT as STAGE_LABELS } from '../utils/monitoring';
+import { IMPL_OPTIONS, implOption, requiresJustification } from '../utils/implementationStatus';
 import Navbar from './Navbar';
 import ActionMenu from './ActionMenu';
 import { actionIcons } from './actionIcons';
@@ -25,6 +26,8 @@ const BLANK_FORM = {
   personCarriedOut: '',
   detailDescription: '',
   comment: '',
+  departmentClaimedStatus: '',
+  departmentClaimedStatusJustification: '',
 };
 
 const DepartmentEvidencePage = () => {
@@ -231,6 +234,18 @@ const DepartmentEvidencePage = () => {
       setError('An evidence file is required');
       return;
     }
+    // The backend requires a department assessment before the response can be
+    // submitted for validation; catch it here so the department is not told a
+    // generic failure after the file upload.
+    if (!formData.departmentClaimedStatus) {
+      setError('Select a Department Implementation Assessment before submitting for validation');
+      return;
+    }
+    if (requiresJustification(formData.departmentClaimedStatus)
+      && !formData.departmentClaimedStatusJustification.trim()) {
+      setError('Justification is required unless the assessment is Fully Implemented');
+      return;
+    }
 
     const recId = Number(selectedRecId);
     setSubmitting(true);
@@ -239,6 +254,9 @@ const DepartmentEvidencePage = () => {
         implementationActivities: formData.implementationActivities.trim(),
         personCarriedOut: formData.personCarriedOut.trim(),
         comment: formData.comment.trim() || undefined,
+        departmentClaimedStatus: formData.departmentClaimedStatus,
+        departmentClaimedStatusJustification:
+          formData.departmentClaimedStatusJustification.trim() || undefined,
       });
       if (file) {
         await evidenceService.uploadEvidence(recId, file);
@@ -638,6 +656,60 @@ const DepartmentEvidencePage = () => {
                       onChange={handleChange}
                       placeholder="Notes for the auditor who will validate this response"
                     />
+                  </div>
+
+                  <div className="dep-evidence-field">
+                    <label htmlFor="departmentClaimedStatus">
+                      Department Implementation Assessment <span className="dep-evidence-req">*</span>
+                    </label>
+                    <div className="dep-evidence-choices" role="radiogroup" aria-label="Department Implementation Assessment">
+                      {IMPL_OPTIONS.map((opt) => (
+                        <label
+                          key={opt.value}
+                          className={`dep-evidence-choice${formData.departmentClaimedStatus === opt.value ? ' selected' : ''}`}
+                        >
+                          <input
+                            type="radio"
+                            name="departmentClaimedStatus"
+                            value={opt.value}
+                            checked={formData.departmentClaimedStatus === opt.value}
+                            onChange={handleChange}
+                          />
+                          <span className="dep-evidence-choice-dot" style={{ background: opt.color }} aria-hidden="true" />
+                          <span className="dep-evidence-choice-body">
+                            <strong>{opt.label}</strong>
+                            <span>{opt.desc}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className="dep-evidence-hint">
+                      {(implOption(formData.departmentClaimedStatus) || {}).desc
+                        || 'State how far this recommendation has been implemented in your department. Internal Audit records its own independent verdict afterwards.'}
+                    </p>
+                  </div>
+
+                  <div className="dep-evidence-field">
+                    <label htmlFor="departmentClaimedStatusJustification">
+                      Justification / work carried out
+                      {requiresJustification(formData.departmentClaimedStatus)
+                        ? <span className="dep-evidence-req">*</span>
+                        : <span className="dep-evidence-hint" style={{ display: 'inline', marginLeft: 8 }}>(optional)</span>}
+                    </label>
+                    <textarea
+                      id="departmentClaimedStatusJustification"
+                      name="departmentClaimedStatusJustification"
+                      rows={3}
+                      value={formData.departmentClaimedStatusJustification}
+                      onChange={handleChange}
+                      required={requiresJustification(formData.departmentClaimedStatus)}
+                      placeholder="e.g. 3 of 5 payroll controls remediated. The remaining 2 await board approval in November."
+                    />
+                    <p className="dep-evidence-hint">
+                      {requiresJustification(formData.departmentClaimedStatus)
+                        ? 'Required because your assessment is not Fully Implemented — explain what is done and what remains.'
+                        : 'Not required for Fully Implemented, but it helps the auditor.'}
+                    </p>
                   </div>
 
                   <div className="dep-evidence-field">

@@ -1,15 +1,10 @@
 package com.rra.auth.service;
 
 import com.rra.auth.audit.AuditLogger;
-import com.rra.auth.client.NotificationClient;
 import com.rra.auth.dto.AuthResponse;
 import com.rra.auth.dto.LoginRequest;
-import com.rra.auth.dto.SignupRequestDto;
 import com.rra.auth.exception.ResourceNotFoundException;
-import com.rra.auth.model.SignupRequest;
-import com.rra.auth.model.SignupRequestStatus;
 import com.rra.auth.model.User;
-import com.rra.auth.repository.SignupRequestRepository;
 import com.rra.auth.repository.UserRepository;
 import com.rra.auth.security.JwtUtil;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -20,8 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Login (email or userId, optional OTP second factor), public signup
- * (PENDING approval), forgot/reset password and OTP preference. Ported from
+ * Login (email or userId, optional OTP second factor), forgot/reset password
+ * and OTP preference. User creation and pending signup approvals are handled by
+ * the authenticated user-management workflow. Ported from
  * the monolith {@code AuthService} with the same messages and audit entries.
  */
 @Service
@@ -30,26 +26,20 @@ public class AuthService {
     private static final String PASSWORD_POLICY = "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{8,}$";
 
     private final UserRepository userRepository;
-    private final SignupRequestRepository signupRequestRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final OtpService otpService;
-    private final NotificationClient notificationClient;
     private final AuditLogger auditLogger;
 
     public AuthService(UserRepository userRepository,
-                       SignupRequestRepository signupRequestRepository,
                        PasswordEncoder passwordEncoder,
                        JwtUtil jwtUtil,
                        OtpService otpService,
-                       NotificationClient notificationClient,
                        AuditLogger auditLogger) {
         this.userRepository = userRepository;
-        this.signupRequestRepository = signupRequestRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtUtil = jwtUtil;
         this.otpService = otpService;
-        this.notificationClient = notificationClient;
         this.auditLogger = auditLogger;
     }
 
@@ -109,47 +99,6 @@ public class AuthService {
         auditLogger.record(user, "LOGIN", "AUTH", user.getEmail(),
                 AuditLogger.OUTCOME_SUCCESS, "Successful login via OTP verification");
         return toAuthResponse(user, "Login successful");
-    }
-
-    @Transactional
-    public AuthResponse signup(SignupRequestDto request) {
-        String normalizedEmail = request.getEmail().trim().toLowerCase();
-
-        if (userRepository.existsByEmail(normalizedEmail)) {
-            throw new IllegalArgumentException("Email already exists");
-        }
-        if (userRepository.existsByUserId(request.getUserId())) {
-            throw new IllegalArgumentException("User ID already exists");
-        }
-
-        User.Role requestedRole = mapRequestedRole(request.getRequestedRole());
-
-        if (signupRequestRepository.existsByEmailAndStatus(normalizedEmail, SignupRequestStatus.PENDING)) {
-            throw new IllegalArgumentException("A pending signup request already exists for this email");
-        }
-        if (signupRequestRepository.existsByUserIdAndStatus(request.getUserId(), SignupRequestStatus.PENDING)) {
-            throw new IllegalArgumentException("A pending signup request already exists for this User ID");
-        }
-
-        SignupRequest signupRequest = new SignupRequest();
-        signupRequest.setUserId(request.getUserId());
-        signupRequest.setEmail(normalizedEmail);
-        signupRequest.setPhone(request.getPhone());
-        signupRequest.setPasswordHash(passwordEncoder.encode(request.getPassword()));
-        signupRequest.setDepartment(request.getDepartment());
-        signupRequest.setSubUnit(request.getSubUnit());
-        signupRequest.setRequestedRole(requestedRole);
-        signupRequest.setStatus(SignupRequestStatus.PENDING);
-        signupRequestRepository.save(signupRequest);
-
-        notificationClient.notifyDirectorsOfSignupRequest(signupRequest);
-
-        auditLogger.recordAnonymously(normalizedEmail, "SIGNUP", "AUTH", normalizedEmail,
-                AuditLogger.OUTCOME_SUCCESS, "Signup request submitted for role: " + requestedRole);
-
-        return new AuthResponse(null, request.getUserId(), normalizedEmail, request.getPhone(),
-                request.getDepartment(), null, null, "Signup request submitted. Awaiting approval.",
-                false, null, false);
     }
 
     @Transactional(readOnly = true)
@@ -217,20 +166,8 @@ public class AuthService {
         return email != null && email.trim().equalsIgnoreCase(authentication.getName());
     }
 
-    private User.Role mapRequestedRole(String requestedRole) {
-        if (requestedRole != null) {
-            if ("QMS_AUDITOR".equals(requestedRole)) {
-                return User.Role.QMS_AUDITOR;
-            }
-            if ("INTERNAL_AUDITOR".equals(requestedRole)) {
-                return User.Role.INTERNAL_AUDITOR;
-            }
-        }
-        return User.Role.DEPARTMENTAL_STAFF;
-    }
-
     private AuthResponse toAuthResponse(User user, String message) {
-        return new AuthResponse(
+        AuthResponse response = new AuthResponse(
                 user.getId(),
                 user.getUserId(),
                 user.getEmail(),
@@ -242,5 +179,7 @@ public class AuthService {
                 Boolean.TRUE.equals(user.getIsTempPassword()),
                 null,
                 Boolean.TRUE.equals(user.getSignupApprovalDelegated()));
+        response.setDivision(user.getDivision());
+        return response;
     }
 }

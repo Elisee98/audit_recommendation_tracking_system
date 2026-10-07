@@ -74,6 +74,7 @@ function Login() {
   const [pendingCredentials, setPendingCredentials] = useState(null);
   const [otpCode, setOtpCode] = useState('');
   const [formData, setFormData] = useState({
+    fullName: '',
     userId: '',
     email: '',
     phone: '',
@@ -93,7 +94,7 @@ function Login() {
   const [confirmPasswordError, setConfirmPasswordError] = useState('');
 
   // Must start with alphanumeric, then allow letters/digits/underscore/hyphen
-  const USER_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]*$/;
+  const USER_ID_PATTERN = /^\d+$/;
   const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 
@@ -104,15 +105,16 @@ function Login() {
   const isForgot = mode === 'forgot';
   const isReset  = mode === 'reset';
   const title      = isSignup ? 'Start your signup here' : 'Login to your account';
-  const hint       = isSignup ? 'Please provide your User ID' : 'Please enter your credentials';
+  const hint       = isSignup ? 'Submit your details for approval by the appropriate audit lead.' : 'Please enter your credentials';
   const buttonText = isSignup ? 'Submit' : 'Login';
 
   const AUDIT_DEPT = 'Internal audit and Integrity Department (IAID)';
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
+    const normalizedValue = name === 'userId' && isSignup ? value.replace(/\D/g, '') : value;
     setFormData((prev) => {
-      const updated = { ...prev, [name]: value };
+      const updated = { ...prev, [name]: normalizedValue };
       // Reset role and subUnit whenever department changes so the selection stays valid
       if (name === 'department') {
         updated.requestedRole = '';
@@ -123,8 +125,8 @@ function Login() {
     setError('');
     setSuccess('');
     if (name === 'userId') {
-      if (value && !USER_ID_PATTERN.test(value)) {
-        setUserIdError('User ID must start with a letter or digit, and can only contain letters, digits, underscores (_), and hyphens (-)');
+      if (normalizedValue && !USER_ID_PATTERN.test(normalizedValue)) {
+        setUserIdError('User ID must contain numbers only');
       } else {
         setUserIdError('');
       }
@@ -172,6 +174,7 @@ function Login() {
         }
 
         response = await authService.signup({
+          fullName: formData.fullName.trim(),
           userId: formData.userId,
           email: formData.email,
           phone: formData.phone,
@@ -184,7 +187,7 @@ function Login() {
         // All signups now go through pending approval
         if (response.message && response.message.includes('Awaiting approval')) {
           setSuccess('Your signup request has been submitted and is pending approval.');
-          setFormData({ userId: '', email: '', phone: '', password: '', department: '', subUnit: '', requestedRole: '' });
+          setFormData({ fullName: '', userId: '', email: '', phone: '', password: '', department: '', subUnit: '', requestedRole: '' });
           setConfirmPassword('');
           setConfirmPasswordError('');
           setLoading(false);
@@ -227,6 +230,11 @@ function Login() {
       if (response.department) {
         localStorage.setItem('userDepartment', response.department);
       }
+      if (response.division) {
+        localStorage.setItem('userDivision', response.division);
+      } else {
+        localStorage.removeItem('userDivision');
+      }
       if (response.subUnit) {
         localStorage.setItem('userSubUnit', response.subUnit);
       } else {
@@ -250,6 +258,7 @@ function Login() {
 
       // Clear form
       setFormData({
+        fullName: '',
         userId: '',
         email: '',
         phone: '',
@@ -265,7 +274,7 @@ function Login() {
       // Runs ONLY after a successful server response (failures throw into the catch above).
       showRedirectAlert('/home', {
         userLabel: localStorage.getItem('userEmail') || '',
-        durationMs: 2000,
+        durationMs: 500,
         onRedirect: (url) => navigate(url),
       });
     } catch (err) {
@@ -398,16 +407,35 @@ function Login() {
 
         <form className="form" onSubmit={handleSubmit}>
           {isSignup && (
+            <label className="field">
+              <span className="icon"><IconUser /></span>
+              <input
+                type="text"
+                name="fullName"
+                placeholder="Full name*"
+                value={formData.fullName}
+                onChange={handleInputChange}
+                required
+                maxLength={120}
+                disabled={loading}
+              />
+            </label>
+          )}
+
+          {isSignup && (
             <div>
               <label className="field">
                 <span className="icon"><IconUser /></span>
                 <input
                   type="text"
                   name="userId"
-                  placeholder="User ID*"
+                  placeholder="User ID* (numbers only)"
                   value={formData.userId}
                   onChange={handleInputChange}
                   required
+                  inputMode="numeric"
+                  minLength={3}
+                  maxLength={50}
                   disabled={loading}
                 />
               </label>
@@ -482,7 +510,7 @@ function Login() {
             </label>
           )}
 
-          {isSignup && formData.department && getSubUnitsForDepartment(formData.department).length > 0 && (
+          {isSignup && formData.department === AUDIT_DEPT && getSubUnitsForDepartment(formData.department).length > 0 && (
             <label className="field">
               <span className="icon">
                 <IconBuilding />
@@ -627,18 +655,6 @@ function Login() {
           </button>
         </form>
 
-        <div className="switch-row">
-          <span className="switch-label">
-            {isSignup ? 'Already have an account?' : "Don't have an account?"}
-          </span>
-          <button
-            type="button"
-            className="switch-btn"
-            onClick={() => setMode(isSignup ? 'login' : 'signup')}
-          >
-            {isSignup ? 'Go to Login' : 'Go to Signup'}
-          </button>
-        </div>
       </div>
     </div>
   );

@@ -8,7 +8,6 @@ import java.util.stream.Collectors;
 
 import com.rra.audit.dto.AuditRecommendationRequest;
 import com.rra.audit.dto.AuditRecommendationResponse;
-import com.rra.audit.dto.AuditeeAssignmentRequest;
 import com.rra.audit.dto.BulkAuditRecommendationRequest;
 import com.rra.audit.dto.BulkAuditRecommendationResponse;
 import com.rra.audit.dto.ChangeLogResponse;
@@ -88,6 +87,10 @@ public class AuditRecommendationService {
     public AuditRecommendationResponse createRecommendation(AuditRecommendationRequest request,
                                                              String userEmail, String authToken) {
         UserInfo user = currentUserContext.requireUser(userEmail, authToken);
+        if (user.getRole() == null) {
+            throw new BusinessRuleException(
+                    "Your session has no role assigned. Please log out and log in again, then retry saving.");
+        }
         if (!PermissionUtil.canUploadOrEditRecommendations(user)) {
             throw new BusinessRuleException("You do not have permission to create audit recommendations");
         }
@@ -96,8 +99,6 @@ public class AuditRecommendationService {
         if (!isDraft) {
             validateForSubmit(request);
         }
-
-        boolean usesRoutingPipeline = usesGranularRoutingRequest(request);
 
         AuditRecommendation recommendation = entityMapper.mapToEntity(request);
         if (isDraft) {
@@ -108,9 +109,7 @@ public class AuditRecommendationService {
         PermissionUtil.validateRecommendationTypeForCreator(user, recommendation.getRecommendationType());
 
         if (!isDraft) {
-            recommendation.setWorkflowStatus(usesRoutingPipeline
-                    ? AuditRecommendation.WorkflowStatus.FORWARDED_TO_INTERNAL_AUDIT
-                    : AuditRecommendation.WorkflowStatus.PENDING_DISPATCH);
+            recommendation.setWorkflowStatus(PermissionUtil.initialDispatchStatus(recommendation.getRecommendationType()));
         }
 
         String departmentName = request.getResponsibleDepartment();
@@ -143,8 +142,66 @@ public class AuditRecommendationService {
         return entityMapper.mapToResponse(recommendation);
     }
 
-    @Transactional(readOnly = true)
-    public AuditRecommendationResponse getRecommendationById(Long id, String userEmail, String authToken) {
+/**
+ * Routing-related fields whose before/after values are worth recording when a
+ * recommendation is updated. Deliberately excludes implementation status, which
+ * has its own change type, and the auditor-owned creation fields (type, audit
+ * team, category) which routing edits must not touch.
+ */
+private static final String[] ROUTING_FIELDS = {
+        "responsibleDepartment", "responsibleDivision", "responsibleUnit",
+        "assignedFocalPerson", "deadline",
+        "description", "correctiveActions"
+};
+
+private java.util.Map<String, String> routingSnapshot(AuditRecommendation rec) {
+    java.util.Map<String, String> snapshot = new java.util.LinkedHashMap<>();
+    if (rec == null) {
+        return snapshot;
+    }
+    for (String field : ROUTING_FIELDS) {
+        Object value;
+        switch (field) {
+            case "responsibleDepartment": value = rec.getResponsibleDepartment(); break;
+            case "responsibleDivision": value = rec.getResponsibleDivision(); break;
+            case "responsibleUnit": value = rec.getResponsibleUnit(); break;
+            case "assignedFocalPerson": value = rec.getAssignedFocalPerson(); break;
+            case "deadline": value = rec.getDeadline(); break;
+            case "description": value = rec.getDescription(); break;
+            case "correctiveActions": value = rec.getCorrectiveActions(); break;
+            default: value = null;
+        }
+        snapshot.put(field, value == null ? null : String.valueOf(value).trim());
+    }
+    return snapshot;
+}
+
+/**
+ * "Unit: A → B; Deadline: 2026-10-15 → 2026-10-20" for the fields that actually
+ * changed, or null when nothing did. Uses the same UPDATED change type and puts
+ * the detail in the existing justification column - no new enum needed.
+ */
+private String routingChangeSummary(java.util.Map<String, String> before,
+                                   java.util.Map<String, String> after) {
+    if (before == null || after == null) {
+        return null;
+    }
+    List<String> parts = new java.util.ArrayList<>();
+    for (String field : ROUTING_FIELDS) {
+        String from = before.get(field);
+        String to = after.get(field);
+        if (java.util.Objects.equals(from, to)) {
+            continue;
+        }
+        String label = Character.toUpperCase(field.charAt(0)) + field.substring(1);
+        parts.add(label + ": " + (from == null || from.isEmpty() ? "(none)" : from)
+                + " → " + (to == null || to.isEmpty() ? "(none)" : to));
+    }
+    return parts.isEmpty() ? null : String.join("; ", parts);
+}
+
+@Transactional(readOnly = true)
+public AuditRecommendationResponse getRecommendationById(Long id, String userEmail, String authToken) {
         AuditRecommendation recommendation = auditRecommendationRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Recommendation not found with id: " + id));
         UserInfo user = currentUserContext.requireUser(userEmail, authToken);
@@ -201,6 +258,9 @@ public class AuditRecommendationService {
 
         AuditRecommendation.ImplementationStatus oldImplementationStatus = recommendation.getImplementationStatus();
         AuditRecommendation.WorkflowStatus oldWorkflowStatus = recommendation.getWorkflowStatus();
+        // Snapshot before updateEntityFromRequest overwrites, so the audit trail
+        // can record what actually changed rather than a bare "updated".
+        java.util.Map<String, String> routingBefore = routingSnapshot(recommendation);
 
         entityMapper.updateEntityFromRequest(recommendation, request);
 
@@ -210,9 +270,7 @@ public class AuditRecommendationService {
                 applyDraftDefaults(recommendation);
                 recommendation.setWorkflowStatus(AuditRecommendation.WorkflowStatus.DRAFT);
             } else {
-                recommendation.setWorkflowStatus(usesGranularRoutingRequest(request)
-                        ? AuditRecommendation.WorkflowStatus.FORWARDED_TO_INTERNAL_AUDIT
-                        : AuditRecommendation.WorkflowStatus.PENDING_DISPATCH);
+                recommendation.setWorkflowStatus(PermissionUtil.initialDispatchStatus(recommendation.getRecommendationType()));
                 transitionedFromDraftToSubmit = true;
             }
         } else {
@@ -236,9 +294,13 @@ public class AuditRecommendationService {
                     newImplementationStatus != null ? newImplementationStatus.name() : null,
                     "implementationStatus", justification);
         } else {
+            String summary = routingChangeSummary(routingBefore, routingSnapshot(recommendation));
             changeLogService.logChange(recommendation, user,
-                    AuditRecommendationChangeLog.ChangeType.UPDATED, null, null, null,
-                    isDraft ? "Draft saved" : "Recommendation updated");
+                    AuditRecommendationChangeLog.ChangeType.UPDATED,
+                    null, null, "routing",
+                    summary != null && !summary.isEmpty()
+                            ? summary
+                            : (isDraft ? "Draft saved" : "Recommendation updated"));
         }
 
         if (!isDraft) {
@@ -256,18 +318,14 @@ public class AuditRecommendationService {
         }
     }
 
-    public AuditRecommendationResponse dispatchToDepartment(Long id, String userEmail, String authToken) {
-        return workflowService.dispatchToDepartment(id, userEmail, authToken);
+    public AuditRecommendationResponse dispatchToDepartment(Long id, InternalAuditDispatchRequest request,
+                                                            String userEmail, String authToken) {
+        return workflowService.dispatchToDepartment(id, request, userEmail, authToken);
     }
 
     public AuditRecommendationResponse internalAuditDirectorDispatch(Long id, InternalAuditDispatchRequest request,
                                                                       String userEmail, String authToken) {
         return workflowService.internalAuditDirectorDispatch(id, request, userEmail, authToken);
-    }
-
-    public AuditRecommendationResponse assignToAuditees(Long id, AuditeeAssignmentRequest request,
-                                                        String userEmail, String authToken) {
-        return workflowService.assignToAuditees(id, request, userEmail, authToken);
     }
 
     public AuditRecommendationResponse reassignRecommendation(Long id, ReassignRecommendationRequest request,
@@ -334,7 +392,7 @@ public class AuditRecommendationService {
     private boolean filterForUser(UserInfo user, AuditRecommendation rec) {
         Role role = user.getRole();
         if (role == Role.DIRECTOR_IA || role == Role.INTERNAL_AUDITOR) {
-            if (!PermissionUtil.isIAEARecommendation(rec)) return false;
+            if (!PermissionUtil.isInternalAuditRecommendation(rec)) return false;
         }
         if (role == Role.TEAM_LEADER_QMS || role == Role.QMS_AUDITOR) {
             if (!PermissionUtil.isQmsRecommendation(rec)) return false;
@@ -350,13 +408,11 @@ public class AuditRecommendationService {
 
     private boolean isDraftRequest(AuditRecommendationRequest request) {
         if (request.getWorkflowStatus() == null || request.getWorkflowStatus().isBlank()) return true;
-        return "DRAFT".equalsIgnoreCase(request.getWorkflowStatus().trim());
-    }
-
-    private boolean usesGranularRoutingRequest(AuditRecommendationRequest request) {
-        return !entityMapper.isBlank(request.getTargetDepartment())
-                || !entityMapper.isBlank(request.getTargetDivision())
-                || !entityMapper.isBlank(request.getTargetUnit());
+        String status = request.getWorkflowStatus().trim();
+        // The entry form submits new recommendations for IA review with a
+        // SUBMITTED_FOR_VALIDATION marker; treat it as a submit, not a draft.
+        if ("SUBMITTED_FOR_VALIDATION".equalsIgnoreCase(status)) return false;
+        return "DRAFT".equalsIgnoreCase(status);
     }
 
     private void validateForSubmit(AuditRecommendationRequest request) {

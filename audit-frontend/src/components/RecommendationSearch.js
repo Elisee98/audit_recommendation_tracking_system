@@ -4,7 +4,7 @@ import SearchBar from './SearchBar';
 import { actionIcons } from './actionIcons';
 import './RecommendationSearch.css';
 
-const RecommendationSearch = ({ recommendations, onFilteredResults }) => {
+const RecommendationSearch = ({ recommendations, onFilteredResults, departmentLocked = false, lockedDepartment = '' }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDepartment, setSelectedDepartment] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
@@ -49,8 +49,12 @@ const RecommendationSearch = ({ recommendations, onFilteredResults }) => {
       });
     }
 
-    // Filter by department
-    if (dept) {
+    // Keep department-scoped users pinned to their own department.
+    if (departmentLocked) {
+      filtered = lockedDepartment
+        ? filtered.filter((rec) => (rec.responsibleDepartment || '').trim().toLowerCase() === lockedDepartment.trim().toLowerCase())
+        : [];
+    } else if (dept) {
       filtered = filtered.filter((rec) => rec.responsibleDepartment === dept);
     }
 
@@ -64,20 +68,20 @@ const RecommendationSearch = ({ recommendations, onFilteredResults }) => {
 
   const handleClearFilters = () => {
     setSearchTerm('');
-    setSelectedDepartment('');
+    setSelectedDepartment(departmentLocked ? lockedDepartment : '');
     setSelectedStatus('');
-    onFilteredResults(recommendations);
+    applyFilters('', departmentLocked ? lockedDepartment : '', '');
   };
 
   const activeChips = [];
-  if (selectedDepartment) {
+  if (selectedDepartment && !departmentLocked) {
     activeChips.push({
       key: 'department',
       name: 'Department',
       value: selectedDepartment,
       onClear: () => {
         setSelectedDepartment('');
-        applyFilters(searchTerm, '', selectedStatus);
+        applyFilters(searchTerm, departmentLocked ? lockedDepartment : '', selectedStatus);
       },
     });
   }
@@ -105,22 +109,31 @@ const RecommendationSearch = ({ recommendations, onFilteredResults }) => {
       <div className="filters-section">
         <div className="filter-group">
           <label htmlFor="department-filter">Department</label>
-          <div className="filter-select-wrap">
-            <span className="filter-select-icon">{actionIcons.building}</span>
-            <select
-              id="department-filter"
-              className="filter-select"
-              value={selectedDepartment}
-              onChange={handleDepartmentChange}
-            >
-              <option value="">All Departments</option>
-              {ALL_DEPARTMENTS.map((dept) => (
-                <option key={dept} value={dept}>
-                  {dept}
-                </option>
-              ))}
-            </select>
-          </div>
+          {departmentLocked ? (
+            <div className="filter-select-wrap" aria-label="Your department filter is fixed">
+              <span className="filter-select-icon">{actionIcons.building}</span>
+              <div className="filter-select department-filter-locked" role="status">
+                {lockedDepartment || 'No department assigned'}
+              </div>
+            </div>
+          ) : (
+            <div className="filter-select-wrap">
+              <span className="filter-select-icon">{actionIcons.building}</span>
+              <select
+                id="department-filter"
+                className="filter-select"
+                value={selectedDepartment}
+                onChange={handleDepartmentChange}
+              >
+                <option value="">All Departments</option>
+                {ALL_DEPARTMENTS.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         <div className="filter-group">

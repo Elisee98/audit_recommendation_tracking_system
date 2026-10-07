@@ -116,6 +116,11 @@ const NotificationBell = ({ userEmail }) => {
       if (isDirector) {
         // Directors go straight to the recommendation in the review page
         navigate(`/director-review/${recommendationId}`);
+      } else if (isAuditor && notificationType === 'RECOMMENDATION_SUBMITTED') {
+        // A submitted response can only be reviewed on the validation screen —
+        // the department's answer and its attached evidence render nowhere else,
+        // so the Reports list would show the auditor nothing to act on.
+        navigate(`/audit/validation?id=${recommendationId}`);
       } else {
         // Auditors and dept staff: Reports page highlights the row
         navigate(`/reports?highlight=${recommendationId}`);
@@ -169,6 +174,7 @@ const NotificationBell = ({ userEmail }) => {
       SIGNUP_REQUEST_DECIDED: 'Signup Request Decision',
       RECOMMENDATION_UPLOADED: 'New Recommendation',
       RECOMMENDATION_SUBMITTED: 'Submitted for Validation',
+  RECOMMENDATION_ASSIGNED_TO_AUDITED_DEPARTMENT: 'Assigned to an Audited Department',
       RECOMMENDATION_UPDATED: 'Updated by Audit Team',
       RECOMMENDATION_VALIDATED: 'Validated by Director',
       WORKFLOW_STATUS_CHANGED: 'Workflow Status Changed',

@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { evidenceService, auditRecommendationService } from '../services/api';
 import NotificationBell from './NotificationBell';
-import { getUserDepartment, getUserRole, getUserEmail } from '../utils/roleUtils';
+import { getUserDepartment, getUserEmail } from '../utils/roleUtils';
 import Navbar from './Navbar';
 import ActionMenu from './ActionMenu';
 import { actionIcons } from './actionIcons';
@@ -18,7 +18,6 @@ const fmtDate = (s) => {
 const DepartmentSentEvidencePage = () => {
   const navigate   = useNavigate();
   const userDepartment = getUserDepartment() || '';
-  const userRole   = getUserRole();
   const userEmail  = useMemo(() => getUserEmail() || localStorage.getItem('userEmail') || '', []);
 
   const [loading, setLoading]     = useState(true);
@@ -259,27 +258,6 @@ const DeptEvidenceTable = ({ title, accentColor, accentBg, items, recStatusMap, 
       </div>
     </div>
   </section>
-);
-
-const Btn = ({ children, onClick, title, primary }) => (
-  <button
-    type="button"
-    onClick={onClick}
-    title={title}
-    style={{
-      padding: '0.28rem 0.6rem',
-      borderRadius: 6,
-      border: primary ? '1.5px solid var(--color-primary)' : '1.5px solid var(--color-border)',
-      background: primary ? 'var(--color-primary)' : 'transparent',
-      color: primary ? '#fff' : 'var(--color-text)',
-      fontSize: '0.8rem',
-      fontWeight: 600,
-      cursor: 'pointer',
-      whiteSpace: 'nowrap',
-    }}
-  >
-    {children}
-  </button>
 );
 
 const DetailField = ({ label, value, block }) => (
