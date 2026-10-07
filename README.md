@@ -73,7 +73,6 @@ audit_tracking_system/
 │   ├── report-service/          # :8087 reports export (XLSX/PDF/CSV) + /dashboard rewrite
 │   ├── ops-service/             # :8088 backups/restore, health, ops
 │   └── scripts/                 # start-all/stop-all/run-service/test-all PowerShell helpers
-├── audit-backend/               # LEGACY monolith — KEEP until microservices parity proven, then DELETE
 ├── deployment/                  # nginx-test-server.conf, *.env.example, runbooks
 ├── monitoring/ + docker-compose.monitoring.yml  # Prometheus + Grafana overlay
 ├── performance/k6/load-test.js  # smoke|load|stress|soak profiles (via gateway :8085/api)

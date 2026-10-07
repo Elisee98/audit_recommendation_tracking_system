@@ -239,4 +239,26 @@ class BackupServiceTest {
         assertEquals("Automated daily backup", saved.getDescription());
         verify(repository, never()).delete(any(Backup.class));
     }
+
+    @Test
+    void crossDatabaseBackupTargetsOwnContainerHost() throws Exception {
+        when(repository.save(any(Backup.class))).thenAnswer(invocation -> {
+            Backup b = invocation.getArgument(0);
+            if (b.getStatus() == BackupStatus.IN_PROGRESS) {
+                createFileAt(b.getBackupFilePath());
+            }
+            return b;
+        });
+        when(runner.execute(any(), any())).thenReturn(new BackupCommandResult(0, "", false));
+
+        Backup result = service.createBackup(BackupType.MANUAL, "admin@rra.gov.rw", "cross-db", "auth_db");
+
+        assertEquals("auth_db", result.getDatabaseName());
+        ArgumentCaptor<List<String>> commandCaptor = ArgumentCaptor.forClass(List.class);
+        verify(runner).execute(commandCaptor.capture(), any());
+        List<String> command = commandCaptor.getValue();
+        int hostIndex = command.indexOf("-h") + 1;
+        // auth_db lives on db-auth, NOT on the ops-service's own host (127.0.0.1 in tests).
+        assertEquals("db-auth", command.get(hostIndex));
+    }
 }

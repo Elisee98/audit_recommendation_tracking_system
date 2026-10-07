@@ -208,7 +208,7 @@ public class UserManagementService {
         user.setPhone(request.getPhone());
         user.setPassword(passwordEncoder.encode(password));
         user.setDepartment(request.getDepartment());
-        user.setDivision(role == User.Role.DIRECTOR ? request.getDivision() : null);
+        user.setDivision(request.getDivision());
         user.setSubUnit(requiresNoUnit(role) ? null : request.getSubUnit());
         user.setRole(role);
         user.setIsTempPassword(true);
@@ -457,6 +457,7 @@ public class UserManagementService {
         user.setPhone(request.getPhone());
         user.setPassword(request.getPasswordHash());
         user.setDepartment(request.getDepartment());
+        user.setDivision(requiresNoUnit(request.getRequestedRole()) ? null : request.getDivision());
         user.setSubUnit(requiresNoUnit(request.getRequestedRole()) ? null : request.getSubUnit());
         user.setRole(request.getRequestedRole());
         user.setOtpEnabled(false);
@@ -586,7 +587,7 @@ public class UserManagementService {
 
     private SignupRequestResponse toSignupRequestResponse(SignupRequest request) {
         return new SignupRequestResponse(request.getId(), request.getUserId(), request.getFullName(), request.getEmail(),
-                request.getPhone(), request.getDepartment(),
+                request.getPhone(), request.getDepartment(), request.getDivision(),
                 request.getRequestedRole() == null ? null : request.getRequestedRole().name(),
                 request.getStatus() == null ? null : request.getStatus().name(),
                 request.getRejectionReason(), request.getCreatedAt());

@@ -161,6 +161,7 @@ const fetchAndDownload = async (url, fallbackFilename, errorMessage) => {
 
 export const authService = {
   login: (credentials) => apiRequest('/auth/login', { method: 'POST', body: credentials, fallbackMsg: 'Login failed' }),
+  signup: (payload) => apiRequest('/auth/signup', { method: 'POST', body: payload, fallbackMsg: 'Signup failed' }),
   forgotPassword: (email) => apiRequest('/auth/forgot-password', { method: 'POST', body: { email }, fallbackMsg: 'Failed to send temporary password' }),
   verifyOtp: (email, otp) => apiRequest('/auth/verify-otp', { method: 'POST', body: { email, otp }, fallbackMsg: 'OTP verification failed' }),
   resendOtp: (credentials) => apiRequest('/auth/resend-otp', { method: 'POST', body: credentials, fallbackMsg: 'Failed to resend OTP' }),

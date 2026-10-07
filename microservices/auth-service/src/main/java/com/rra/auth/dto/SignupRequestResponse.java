@@ -10,6 +10,7 @@ public class SignupRequestResponse {
     private String email;
     private String phone;
     private String department;
+    private String division;
     private String requestedRole;
     private String status;
     private String rejectionReason;
@@ -18,7 +19,7 @@ public class SignupRequestResponse {
     public SignupRequestResponse() {}
 
     public SignupRequestResponse(Long id, String userId, String fullName, String email, String phone, String department,
-                                 String requestedRole, String status, String rejectionReason,
+                                 String division, String requestedRole, String status, String rejectionReason,
                                  LocalDateTime createdAt) {
         this.id = id;
         this.userId = userId;
@@ -26,6 +27,7 @@ public class SignupRequestResponse {
         this.email = email;
         this.phone = phone;
         this.department = department;
+        this.division = division;
         this.requestedRole = requestedRole;
         this.status = status;
         this.rejectionReason = rejectionReason;
@@ -49,6 +51,9 @@ public class SignupRequestResponse {
 
     public String getDepartment() { return department; }
     public void setDepartment(String department) { this.department = department; }
+
+    public String getDivision() { return division; }
+    public void setDivision(String division) { this.division = division; }
 
     public String getRequestedRole() { return requestedRole; }
     public void setRequestedRole(String requestedRole) { this.requestedRole = requestedRole; }

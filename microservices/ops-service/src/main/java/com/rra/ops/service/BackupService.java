@@ -109,6 +109,47 @@ public class BackupService {
         return new String[]{hostPort, "5432"};
     }
 
+    /**
+     * Resolve the Postgres host/port for a target database.
+     *
+     * <p>Ops-service talks to several sibling containers (db-auth, db-audit,
+     * db-evidence, db-notification, db-report, db-ops) that share credentials
+     * but NOT hostnames. Deriving host/port from the ops datasource URL works
+     * only for ops_db; cross-database pg_dump/psql must map each database to
+     * its own container host (overridable via OPS_DB_HOSTS when deployed
+     * outside docker compose).</p>
+     */
+    private String[] resolveHostAndPort(String databaseName) {
+        if (databaseName == null || databaseName.isBlank()) {
+            return extractHostAndPort(datasourceUrl);
+        }
+        String mapping = System.getenv("OPS_DB_HOSTS");
+        if (mapping == null) {
+            mapping = System.getProperty("ops.db-hosts", "");
+        }
+        if (mapping != null && !mapping.isBlank()) {
+            for (String entry : mapping.split(",")) {
+                String[] kv = entry.split("=", 2);
+                if (kv.length == 2 && kv[0].trim().equalsIgnoreCase(databaseName)) {
+                    String hostPort = kv[1].trim();
+                    int colon = hostPort.indexOf(":");
+                    if (colon > 0) {
+                        return new String[]{hostPort.substring(0, colon), hostPort.substring(colon + 1)};
+                    }
+                    return new String[]{hostPort, "5432"};
+                }
+            }
+        }
+        // Default docker-compose service hostnames: db-<suffix> where the
+        // database name is <name>_db (e.g. auth_db -> db-auth).
+        String base = databaseName.endsWith("_db")
+                ? databaseName.substring(0, databaseName.length() - 3)
+                : databaseName;
+        String normalized = base.replace("_recommendation", "").replace("_", "-");
+        String[] own = extractHostAndPort(datasourceUrl);
+        return new String[]{"db-" + normalized, own[1]};
+    }
+
     private Path ensureStorageDirectory() {
         Path dir = Paths.get(storagePath).toAbsolutePath().normalize();
         try {
@@ -162,7 +203,7 @@ public class BackupService {
         }
         verifyDatabaseInList(databaseName);
 
-        String[] hostPort = extractHostAndPort(datasourceUrl);
+        String[] hostPort = resolveHostAndPort(databaseName);
         String host = hostPort[0];
         String port = hostPort[1];
 
@@ -249,7 +290,7 @@ public class BackupService {
             throw new BusinessRuleException("Cannot restore from a failed backup");
         }
 
-        String[] hostPort = extractHostAndPort(datasourceUrl);
+        String[] hostPort = resolveHostAndPort(backup.getDatabaseName());
         String host = hostPort[0];
         String port = hostPort[1];
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../App.css';
 import { authService } from '../services/api';
-import { ALL_DEPARTMENTS, getSubUnitsForDepartment } from '../utils/departments';
+import { ALL_DEPARTMENTS, getSubUnitsForDepartment, getDivisionsForDepartment, departmentHasDivisions } from '../utils/departments';
 import ForgotPassword from './ForgotPassword';
 import PasswordReset from './PasswordReset';
 import Toast, { useToast } from './Toast';
@@ -80,6 +80,7 @@ function Login() {
     phone: '',
     password: '',
     department: '',
+    division: '',
     subUnit: '',
     requestedRole: '',
   });
@@ -115,9 +116,14 @@ function Login() {
     const normalizedValue = name === 'userId' && isSignup ? value.replace(/\D/g, '') : value;
     setFormData((prev) => {
       const updated = { ...prev, [name]: normalizedValue };
-      // Reset role and subUnit whenever department changes so the selection stays valid
+      // Reset role, division and subUnit whenever department changes so the selection stays valid
       if (name === 'department') {
         updated.requestedRole = '';
+        updated.division = '';
+        updated.subUnit = '';
+      }
+      // Reset subUnit when division changes
+      if (name === 'division') {
         updated.subUnit = '';
       }
       return updated;
@@ -180,6 +186,7 @@ function Login() {
           phone: formData.phone,
           password: formData.password,
           department: formData.department,
+          division: formData.division || null,
           subUnit: formData.subUnit || null,
           requestedRole: formData.requestedRole || null,
         });
@@ -187,7 +194,7 @@ function Login() {
         // All signups now go through pending approval
         if (response.message && response.message.includes('Awaiting approval')) {
           setSuccess('Your signup request has been submitted and is pending approval.');
-          setFormData({ fullName: '', userId: '', email: '', phone: '', password: '', department: '', subUnit: '', requestedRole: '' });
+          setFormData({ fullName: '', userId: '', email: '', phone: '', password: '', department: '', division: '', subUnit: '', requestedRole: '' });
           setConfirmPassword('');
           setConfirmPasswordError('');
           setLoading(false);
@@ -264,6 +271,7 @@ function Login() {
         phone: '',
         password: '',
         department: '',
+        division: '',
         subUnit: '',
         requestedRole: '',
       });
@@ -504,6 +512,28 @@ function Login() {
                 {departments.map((dept) => (
                   <option key={dept} value={dept}>
                     {dept}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {isSignup && formData.department !== '' && departmentHasDivisions(formData.department) && (
+            <label className="field">
+              <span className="icon">
+                <IconBuilding />
+              </span>
+              <select
+                name="division"
+                value={formData.division}
+                onChange={handleInputChange}
+                disabled={loading}
+                className="form-select"
+              >
+                <option value="">Select Your Division (Optional)</option>
+                {getDivisionsForDepartment(formData.department).map((div) => (
+                  <option key={div} value={div}>
+                    {div}
                   </option>
                 ))}
               </select>

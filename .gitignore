@@ -10,7 +10,7 @@ audit-frontend/.env.local
 audit-frontend/.env.*.local
 
 # ── Maven / Spring Boot ───────────────────
-audit-backend/audit/target/
+microservices/*/target/
 *.class
 *.jar
 *.war
@@ -18,7 +18,6 @@ audit-backend/audit/target/
 *.ear
 
 # ── Spring Boot secrets (never commit real credentials) ──
-audit-backend/audit/src/main/resources/application.properties
 microservices/*/src/main/resources/application-local.properties
 
 # ── IDE / OS ──────────────────────────────
@@ -31,7 +30,7 @@ Thumbs.db
 *.swo
 
 # ── User uploads (runtime data, not source code) ──
-audit-backend/audit/uploads/
+uploads/
 
 # ── Backups (may contain database dumps) ──
 backups/

@@ -33,6 +33,9 @@ public class SignupRequestDto {
 
     private String department;
 
+    @Size(max = 120, message = "Division must be at most 120 characters")
+    private String division;
+
     @Size(max = 120, message = "Sub-unit must be at most 120 characters")
     private String subUnit;
 
@@ -55,6 +58,9 @@ public class SignupRequestDto {
 
     public String getDepartment() { return department; }
     public void setDepartment(String department) { this.department = department; }
+
+    public String getDivision() { return division; }
+    public void setDivision(String division) { this.division = division; }
 
     public String getSubUnit() { return subUnit; }
     public void setSubUnit(String subUnit) { this.subUnit = subUnit; }
