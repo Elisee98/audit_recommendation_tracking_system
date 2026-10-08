@@ -45,6 +45,11 @@ public class UserClient {
             if (resp.getStatusCode().is2xxSuccessful() && resp.getBody() != null) {
                 return resp.getBody();
             }
+        } catch (org.springframework.web.client.HttpClientErrorException e) {
+            // Surface auth-service's diagnostic body (case/db hints) — a plain
+            // "404 Not Found" hides why an existing user row was not resolved.
+            log.warn("UserClient.findByEmail({}) -> HTTP {}: {}", email, e.getStatusCode(),
+                    e.getResponseBodyAsString());
         } catch (Exception e) {
             log.warn("UserClient.findByEmail({}) failed: {}", email, e.getMessage());
         }
