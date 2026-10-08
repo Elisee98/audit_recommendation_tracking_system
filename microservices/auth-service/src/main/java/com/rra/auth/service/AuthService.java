@@ -68,7 +68,8 @@ public class AuthService {
      */
     @Transactional
     public AuthResponse signup(SignupRequestDto request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
+        String normalizedEmail = request.getEmail() == null ? "" : request.getEmail().trim().toLowerCase();
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new IllegalArgumentException("Email already exists");
         }
         if (userRepository.existsByUserId(request.getUserId())) {

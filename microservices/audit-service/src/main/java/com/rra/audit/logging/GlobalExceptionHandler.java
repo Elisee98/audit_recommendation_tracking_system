@@ -126,7 +126,15 @@ public class GlobalExceptionHandler {
         if (isConflict(message)) {
             return response(HttpStatus.CONFLICT, "CONFLICT", message, request);
         }
-        return badRequest("BAD_REQUEST", message, request);
+        if (isBadInput(ex, message)) {
+            return badRequest("BAD_REQUEST", message, request);
+        }
+        // Unknown runtime failure: log with stack trace and report honestly.
+        // Mislabelling a genuine server fault as 400 would hide real bugs.
+        log.error("Unhandled runtime exception on {} {}: {}",
+                request.getMethod(), request.getRequestURI(), message, ex);
+        return response(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR",
+                "An unexpected error occurred. Please try again.", request);
     }
 
     @ExceptionHandler(BusinessRuleException.class)
@@ -201,7 +209,9 @@ public class GlobalExceptionHandler {
                 || containsIgnoreCase(message, "is required")
                 || containsIgnoreCase(message, "must be")
                 || containsIgnoreCase(message, "not allowed")
-                || containsIgnoreCase(message, "invalid");
+                || containsIgnoreCase(message, "invalid")
+                || containsIgnoreCase(message, "value too long")
+                || containsIgnoreCase(message, "violates check constraint");
     }
 
     private ResponseEntity<ApiErrorResponse> badRequest(String errorCode, String message, HttpServletRequest request) {

@@ -19,6 +19,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmail(String email);
 
+    boolean existsByEmailIgnoreCase(String email);
+
     boolean existsByUserId(String userId);
 
     @Query("SELECT u FROM User u WHERE LOWER(u.department) = LOWER(:department) AND u.role = :role")

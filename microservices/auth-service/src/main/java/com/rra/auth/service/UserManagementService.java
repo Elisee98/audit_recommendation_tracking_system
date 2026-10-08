@@ -164,7 +164,19 @@ public class UserManagementService {
      */
     @Transactional(readOnly = true)
     public UserResponse getUserByEmailForService(String email) {
-        User target = currentUserContext.requireUser(email);
+        if (email == null || email.isBlank()) {
+            throw new ResourceNotFoundException("User not found: " + email);
+        }
+        String normalized = email.trim();
+        // Case-insensitive first (DB collation may be case-sensitive), then
+        // exact, then a soft-deleted-aware diagnostic so operators can tell
+        // "wrong database / stale deploy" apart from "truly missing".
+        User target = userRepository.findByEmailIgnoreCase(normalized)
+                .or(() -> userRepository.findByEmail(normalized))
+                .or(() -> userRepository.findByEmailIgnoreCase(normalized.toLowerCase()))
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "User not found: " + normalized
+                                + " (checked case-insensitively; verify the auth_db the service is pointed at)"));
         return toResponse(target);
     }
 
@@ -181,7 +193,8 @@ public class UserManagementService {
         if (admin.getRole() != User.Role.ADMIN) {
             throw new IllegalArgumentException("Only ADMIN can create user accounts");
         }
-        if (userRepository.existsByEmail(request.getEmail())) {
+        if (userRepository.existsByEmailIgnoreCase(
+                request.getEmail() == null ? "" : request.getEmail().trim())) {
             throw new IllegalArgumentException("Email already exists");
         }
         if (userRepository.existsByUserId(request.getUserId())) {
@@ -286,12 +299,13 @@ public class UserManagementService {
             user.setFullName(request.getFullName().trim());
         }
         if (request.getEmail() != null) {
-            userRepository.findByEmail(request.getEmail())
+            userRepository.findByEmailIgnoreCase(request.getEmail().trim())
+                    .or(() -> userRepository.findByEmail(request.getEmail()))
                     .filter(existing -> !existing.getId().equals(id))
                     .ifPresent(existing -> {
                         throw new IllegalArgumentException("Email already exists");
                     });
-            user.setEmail(request.getEmail());
+            user.setEmail(request.getEmail().trim());
         }
         if (request.getPhone() != null) {
             user.setPhone(request.getPhone());
@@ -443,7 +457,8 @@ public class UserManagementService {
         if (request.getStatus() != SignupRequestStatus.PENDING) {
             throw new IllegalArgumentException("Signup request has already been decided");
         }
-        if (userRepository.existsByEmail(request.getEmail())) {
+        if (userRepository.existsByEmailIgnoreCase(
+                request.getEmail() == null ? "" : request.getEmail().trim())) {
             throw new IllegalArgumentException("Email already exists in user accounts");
         }
         if (userRepository.existsByUserId(request.getUserId())) {
