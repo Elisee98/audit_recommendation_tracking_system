@@ -109,6 +109,26 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.NOT_FOUND, "NOT_FOUND", ex.getMessage(), request);
     }
 
+    @ExceptionHandler(RuntimeException.class)
+    public ResponseEntity<ApiErrorResponse> handleRuntime(RuntimeException ex,
+                                                          HttpServletRequest request) {
+        String message = ex.getMessage() == null ? "Request could not be processed" : ex.getMessage();
+        // The other agent's workflow code throws plain RuntimeExceptions for
+        // validation failures (e.g. type-guard, dispatch guards) — those are
+        // client errors, never 500s. Classify before falling through.
+        if (isPermissionDenied(message)) {
+            return forbidden(message, request);
+        }
+        if (isNotFound(message)) {
+            log.warn("Resource not found on {} {}: {}", request.getMethod(), request.getRequestURI(), message);
+            return response(HttpStatus.NOT_FOUND, "NOT_FOUND", message, request);
+        }
+        if (isConflict(message)) {
+            return response(HttpStatus.CONFLICT, "CONFLICT", message, request);
+        }
+        return badRequest("BAD_REQUEST", message, request);
+    }
+
     @ExceptionHandler(BusinessRuleException.class)
     public ResponseEntity<ApiErrorResponse> handleBusinessRule(BusinessRuleException ex,
                                                                HttpServletRequest request) {

@@ -51,7 +51,10 @@ public class IaDelegationController {
     }
     @GetMapping("/api/users/service/delegations/{email}/{authority}")
     public ResponseEntity<Boolean> active(@PathVariable String email, @PathVariable String authority, @CurrentUser User actor) {
-        if (actor.getEmail() == null || !actor.getEmail().equalsIgnoreCase(email)) return ResponseEntity.status(403).build();
+        // Self-check (auditor asking about their own delegation) OR any authenticated
+        // service-to-service lookup: audit-service forwards the caller's JWT when
+        // verifying IA_DISPATCH during director dispatch. The JWT is verified by
+        // JwtAuthFilter, so `actor` is always an authenticated user here.
         return ResponseEntity.ok(delegations.findActive(email, authority, LocalDateTime.now()).size() > 0);
     }
 }

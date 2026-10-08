@@ -62,7 +62,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             }
 
             if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
-                userRepository.findByEmail(email)
+                userRepository.findByEmailIgnoreCase(email)
+                        .or(() -> userRepository.findByEmail(email))
                         .filter(user -> !Boolean.TRUE.equals(user.getIsDeleted()))
                         .ifPresent(user -> {
                             var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));

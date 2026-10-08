@@ -22,7 +22,7 @@ public class AuditRecommendation {
     @Column(unique = true, nullable = false)
     private String recommendationNumber;
 
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String auditTeam;
 
     @Column(nullable = false)
@@ -35,7 +35,7 @@ public class AuditRecommendation {
 
     private String reportScope;
 
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String findingTitle;
 
     @Column(nullable = false, columnDefinition = "TEXT")
@@ -73,6 +73,7 @@ public class AuditRecommendation {
 
     private String responsibleUnit;
 
+    @Column(columnDefinition = "TEXT")
     private String responsibleStaff;
 
     /** Granular routing target (new dispatch pipeline); partially nullable for legacy flat-department records. */
@@ -92,6 +93,7 @@ public class AuditRecommendation {
     @Column(columnDefinition = "TEXT")
     private String implementationStatusJustification;
 
+    @Column(columnDefinition = "TEXT")
     private String auditorFollowUp;
 
     @ElementCollection

@@ -31,7 +31,8 @@ public class CurrentUserArgumentResolver implements HandlerMethodArgumentResolve
                                   NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.getPrincipal() instanceof String email) {
-            return userRepository.findByEmail(email).orElse(null);
+            return userRepository.findByEmailIgnoreCase(email)
+                    .or(() -> userRepository.findByEmail(email)).orElse(null);
         }
         return null;
     }

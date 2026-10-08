@@ -135,8 +135,16 @@ public class AuditRecommendationService {
                 AuditRecommendationChangeLog.ChangeType.CREATED, null, null, null,
                 isDraft ? "Draft saved" : "Recommendation created");
 
+        // Director fan-out must never roll back a successful save — the
+        // notification-service may be down during a demo. Best-effort only.
         if (!isDraft) {
-            notificationService.notifyDirectorsOfNewRecommendation(recommendation, authToken);
+            try {
+                notificationService.notifyDirectorsOfNewRecommendation(recommendation, authToken);
+            } catch (Exception notificationError) {
+                org.slf4j.LoggerFactory.getLogger(AuditRecommendationService.class)
+                        .warn("Post-save director notification failed for {}: {}",
+                                recommendation.getRecommendationNumber(), notificationError.getMessage());
+            }
         }
 
         return entityMapper.mapToResponse(recommendation);
@@ -314,7 +322,13 @@ public AuditRecommendationResponse getRecommendationById(Long id, String userEma
 
     private void linkEvidenceIfRequested(AuditRecommendationRequest request, Long recommendationId, String authToken) {
         if (request.getLinkedEvidenceIds() != null && !request.getLinkedEvidenceIds().isEmpty()) {
-            evidenceClient.linkToRecommendation(recommendationId, request.getLinkedEvidenceIds(), authToken);
+            try {
+                evidenceClient.linkToRecommendation(recommendationId, request.getLinkedEvidenceIds(), authToken);
+            } catch (Exception linkError) {
+                org.slf4j.LoggerFactory.getLogger(AuditRecommendationService.class)
+                        .warn("Post-save evidence linking failed for recommendation {}: {}",
+                                recommendationId, linkError.getMessage());
+            }
         }
     }
 

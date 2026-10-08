@@ -23,9 +23,15 @@ public class DepartmentAuditorController {
         return assignments.findByDepartmentIgnoreCaseAndActiveTrue(department).stream()
                 .map(DepartmentResponsibleAuditor::getAuditorEmail).collect(Collectors.toList());
     }
+
+    private boolean canManageAssignments(User actor) {
+        return actor != null
+                && (actor.getRole() == User.Role.ADMIN || actor.getRole() == User.Role.DIRECTOR_IA);
+    }
+
     @PutMapping public ResponseEntity<?> assign(@PathVariable String department, @RequestBody Map<String,String> body,
                                                @CurrentUser User actor) {
-        if (actor.getRole() != User.Role.ADMIN) return ResponseEntity.status(403).build();
+        if (!canManageAssignments(actor)) return ResponseEntity.status(403).build();
         String email = body.get("auditorEmail");
         User auditor = users.findByEmailIgnoreCase(email == null ? "" : email).orElse(null);
         if (auditor == null || Boolean.TRUE.equals(auditor.getIsDeleted()) ||
@@ -40,7 +46,7 @@ public class DepartmentAuditorController {
     }
     @DeleteMapping("/{email}") public ResponseEntity<?> remove(@PathVariable String department, @PathVariable String email,
                                                                   @CurrentUser User actor) {
-        if (actor.getRole() != User.Role.ADMIN) return ResponseEntity.status(403).build();
+        if (!canManageAssignments(actor)) return ResponseEntity.status(403).build();
         assignments.findByDepartmentIgnoreCaseAndAuditorEmailIgnoreCase(department, email).ifPresent(a -> {
             a.setActive(false); assignments.save(a);
         });
