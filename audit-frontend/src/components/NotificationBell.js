@@ -94,7 +94,10 @@ const NotificationBell = ({ userEmail }) => {
     setIsOpen(false);
 
     const role = getUserRole();
-    const { notificationType, evidenceId, recommendationId } = notification;
+    const { evidenceId, recommendationId } = notification;
+    // Backend serializes the field as `type` (NotificationResponse); keep
+    // `notificationType` as a fallback for payloads that still carry it.
+    const notificationType = notification.notificationType || notification.type;
     const isDeptStaff = canSubmitDepartmentEvidence(role);
     const isDirector  = isManagementRole(role);
     const isAuditor   = canUploadRecommendations(role) && !isDeptStaff;
@@ -129,7 +132,13 @@ const NotificationBell = ({ userEmail }) => {
     }
 
     // ── No specific ID — route by type + role ───────────────────
-    if (notificationType === 'SIGNUP_REQUEST_RECEIVED') {
+    if (notificationType === 'MEETING_REQUESTED') {
+      // Recipient of a meeting request answers in the Meeting Inbox.
+      navigate('/meeting-inbox');
+    } else if (notificationType === 'MEETING_RESPONDED') {
+      // Requester sees accept/reject/reschedule outcomes in Meeting Requests.
+      navigate('/meeting-requests');
+    } else if (notificationType === 'SIGNUP_REQUEST_RECEIVED') {
       navigate('/user-management');
     } else if (notificationType === 'STANDALONE_EVIDENCE_SUBMITTED') {
       navigate(isDeptStaff ? '/department/sent-evidence' : '/audit/sent-evidence');
@@ -179,6 +188,9 @@ const NotificationBell = ({ userEmail }) => {
       RECOMMENDATION_VALIDATED: 'Validated by Director',
       WORKFLOW_STATUS_CHANGED: 'Workflow Status Changed',
       STANDALONE_EVIDENCE_SUBMITTED: 'Department evidence submitted',
+      EVIDENCE_UPLOADED: 'Evidence Uploaded',
+      MEETING_REQUESTED: 'Meeting Request',
+      MEETING_RESPONDED: 'Meeting Update',
     };
     return labels[type] || type;
   };
@@ -224,11 +236,14 @@ const NotificationBell = ({ userEmail }) => {
                 >
                   <div className="notification-content">
                     <div className="notification-item-header">
-                      <div className="notification-type">{getNotificationTypeLabel(notification.notificationType)}</div>
+                      <div className="notification-type">{getNotificationTypeLabel(notification.notificationType || notification.type)}</div>
                       <span className="notification-nav-arrow" aria-hidden="true">→</span>
                     </div>
-                    {!notification.evidenceId && notification.recommendationNumber && (
+                    {notification.recommendationNumber && (
                       <div className="notification-rec-number">#{notification.recommendationNumber}</div>
+                    )}
+                    {notification.fileName && (
+                      <div className="notification-file-name">{notification.fileName}</div>
                     )}
                     <div className="notification-message">{notification.message}</div>
                     <div className="notification-time">{formatDate(notification.createdAt)}</div>

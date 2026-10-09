@@ -38,6 +38,7 @@ public class NotificationService {
         n.setRecommendationId(req.getRecommendationId());
         n.setRecommendationNumber(req.getRecommendationNumber());
         n.setEvidenceId(req.getEvidenceId());
+        n.setFileName(req.getFileName());
         n.setEmailDeliveryStatus(EmailDeliveryStatus.SKIPPED);
 
         Notification saved = repository.save(n);
@@ -99,6 +100,7 @@ public class NotificationService {
         res.setRecommendationId(n.getRecommendationId());
         res.setRecommendationNumber(n.getRecommendationNumber());
         res.setEvidenceId(n.getEvidenceId());
+        res.setFileName(n.getFileName());
         res.setEmailDeliveryStatus(n.getEmailDeliveryStatus() != null ? n.getEmailDeliveryStatus().name() : null);
         res.setEmailSent(n.getEmailSent());
         res.setIsRead(n.getIsRead());

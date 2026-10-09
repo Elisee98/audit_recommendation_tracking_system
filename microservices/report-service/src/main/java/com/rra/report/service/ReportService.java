@@ -347,7 +347,7 @@ public class ReportService {
 
     private boolean isSubmitted(AuditRecommendationProjection r) {
         return r.getWorkflowStatus() != null && Set.of("SUBMITTED_FOR_VALIDATION", "RETURNED_BY_AUDITOR",
-                "PROPOSED_TO_DIRECTOR", "RETURNED_TO_AUDITOR", "VALIDATED_BY_DIRECTOR").contains(r.getWorkflowStatus());
+                "PROPOSED_TO_DIRECTOR", "RETURNED_TO_AUDITOR", "AUDITOR_VALIDATED", "VALIDATED_BY_DIRECTOR").contains(r.getWorkflowStatus());
     }
 
     private boolean isFullyImplemented(AuditRecommendationProjection r) {

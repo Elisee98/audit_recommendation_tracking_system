@@ -43,3 +43,8 @@ logs/
 deployment/.env
 deployment/backend-test-server.env
 deployment/frontend-test-server.env
+
+# Local dev junctions that alias the microservice dirs (must never be committed)
+arts-evidence/
+arts-notification/
+arts-report/

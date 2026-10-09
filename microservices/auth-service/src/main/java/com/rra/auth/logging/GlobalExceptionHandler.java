@@ -15,6 +15,8 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -104,6 +106,24 @@ public class GlobalExceptionHandler {
         Throwable current = ex;
         while (current.getCause() != null && current.getCause() != current) current = current.getCause();
         return current;
+    }
+
+    /** Wrong HTTP verb on a known path is a client error (405), never a 500. */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponse> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex,
+                                                                     HttpServletRequest request) {
+        String message = "Method " + request.getMethod() + " is not supported for this endpoint";
+        log.warn("Unsupported method on {} {}: {}", request.getMethod(), request.getRequestURI(), message);
+        return response(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED", message, request);
+    }
+
+    /** Unsupported Content-Type on an otherwise valid request is 415, never a 500. */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiErrorResponse> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex,
+                                                                          HttpServletRequest request) {
+        String message = "Content type " + ex.getContentType() + " is not supported by this endpoint";
+        log.warn("Unsupported content type on {} {}: {}", request.getMethod(), request.getRequestURI(), message);
+        return response(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", message, request);
     }
 
     @ExceptionHandler(AccessDeniedException.class)

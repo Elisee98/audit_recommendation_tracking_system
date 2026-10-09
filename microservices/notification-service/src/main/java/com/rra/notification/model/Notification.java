@@ -17,7 +17,7 @@ public class Notification {
     @Column(nullable = false)
     private String recipientEmail;
 
-    @Column(nullable = false)
+    @Column(columnDefinition = "TEXT", nullable = false)
     private String subject;
 
     private String recipientName;
@@ -31,6 +31,10 @@ public class Notification {
     private String type = "GENERAL";
 
     private String title;
+
+    /** File name of the uploaded document this notification refers to, when applicable. */
+    @Column(name = "file_name")
+    private String fileName;
 
     private Long recommendationId;
 
@@ -82,6 +86,9 @@ public class Notification {
 
     public String getTitle() { return title; }
     public void setTitle(String title) { this.title = title; }
+
+    public String getFileName() { return fileName; }
+    public void setFileName(String fileName) { this.fileName = fileName; }
 
     public Long getRecommendationId() { return recommendationId; }
     public void setRecommendationId(Long recommendationId) { this.recommendationId = recommendationId; }

@@ -52,15 +52,16 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith("Bearer ")) {
             String token = header.substring(7);
-            String email = null;
+            String subject = null;
             try {
                 if (jwtUtil.isValid(token)) {
-                    email = jwtUtil.extractEmail(token);
+                    subject = jwtUtil.extractEmail(token);
                 }
             } catch (Exception e) {
                 log.warn("Invalid JWT on {} {}: {}", request.getMethod(), request.getRequestURI(), e.getMessage());
             }
 
+            final String email = subject;
             if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 userRepository.findByEmailIgnoreCase(email)
                         .or(() -> userRepository.findByEmail(email))

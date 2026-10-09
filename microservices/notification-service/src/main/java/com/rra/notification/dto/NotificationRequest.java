@@ -27,6 +27,9 @@ public class NotificationRequest {
 
     private Long evidenceId;
 
+    /** File name of the uploaded document this notification refers to, when applicable. */
+    private String fileName;
+
     public String getRecipientEmail() { return recipientEmail; }
     public void setRecipientEmail(String recipientEmail) { this.recipientEmail = recipientEmail; }
 
@@ -56,4 +59,7 @@ public class NotificationRequest {
 
     public Long getEvidenceId() { return evidenceId; }
     public void setEvidenceId(Long evidenceId) { this.evidenceId = evidenceId; }
+
+    public String getFileName() { return fileName; }
+    public void setFileName(String fileName) { this.fileName = fileName; }
 }

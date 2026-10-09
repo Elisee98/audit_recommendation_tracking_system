@@ -33,13 +33,16 @@ public class NotificationClient {
     private final RestTemplate restTemplate;
     private final String authServiceUrl;
     private final String notificationServiceUrl;
+    private final AuditRecommendationClient auditRecommendationClient;
 
     public NotificationClient(RestTemplate restTemplate,
                               @Value("${auth.service.url:lb://auth-service}") String authServiceUrl,
-                              @Value("${notification.service.url:lb://notification-service}") String notificationServiceUrl) {
+                              @Value("${notification.service.url:lb://notification-service}") String notificationServiceUrl,
+                              AuditRecommendationClient auditRecommendationClient) {
         this.restTemplate = restTemplate;
         this.authServiceUrl = authServiceUrl;
         this.notificationServiceUrl = notificationServiceUrl;
+        this.auditRecommendationClient = auditRecommendationClient;
     }
 
     public void notifyEvidenceUploaded(Long evidenceId, Long recommendationId, String fileName,
@@ -53,21 +56,39 @@ public class NotificationClient {
     }
 
     /**
-     * Responsible-first evidence fan-out: when the submitting department is known,
-     * only the auditors assigned to that department are notified. Falls back to the
-     * track-based role fan-out when no responsible auditor is assigned (or the
-     * lookup fails), so uploads never go silent. Failures are logged, never thrown.
+     * Responsible-first evidence fan-out.
+     *
+     * <p>Routing rules:
+     * <ul>
+     *   <li>Recipients are the auditors responsible for the <em>recommendation's</em>
+     *       department, not the uploader's department, so appendix evidence uploaded
+     *       by an auditor still reaches the department that owes the response.</li>
+     *   <li>The uploader is never notified of their own upload, on either branch.</li>
+     *   <li>When no auditor is assigned to that department the fan-out degrades to the
+     *       track/role list, still minus the uploader, so uploads never go silent.</li>
+     * </ul>
+     * Failures are logged, never thrown: an upload must not fail over a notification.
      */
     public void notifyEvidenceUploaded(Long evidenceId, Long recommendationId, String fileName,
-                                       String uploader, String authToken, String department,
+                                       String uploader, String authToken, String uploaderDepartment,
                                        List<String> targetRoles) {
+        String department = uploaderDepartment;
+        String recommendationNumber = null;
+        if (recommendationId != null) {
+            String fromRecommendation = auditRecommendationClient.findResponsibleDepartment(recommendationId, authToken);
+            if (fromRecommendation != null && !fromRecommendation.isBlank()) {
+                department = fromRecommendation;
+            }
+            recommendationNumber = auditRecommendationClient.findRecommendationNumber(recommendationId, authToken);
+        }
+
         List<String> responsible = findResponsibleAuditors(department, authToken);
         if (!responsible.isEmpty()) {
             for (String email : responsible) {
-                send(email, "Evidence uploaded",
-                        "Evidence " + (fileName == null ? "submission" : fileName)
-                                + " was uploaded by " + uploader + ".", "EVIDENCE_UPLOADED",
-                        recommendationId, evidenceId, authToken);
+                if (isUploader(email, uploader)) continue;
+                send(email, evidenceSubject(fileName), evidenceMessage(fileName, uploader),
+                        "EVIDENCE_UPLOADED", recommendationId, recommendationNumber, evidenceId,
+                        fileName, authToken);
             }
             return;
         }
@@ -78,12 +99,28 @@ public class NotificationClient {
         }
         for (String role : roles) {
             for (Map<String, Object> user : usersByRole(role, authToken)) {
-                send((String) user.get("email"), "Evidence uploaded", 
-                        "Evidence " + (fileName == null ? "submission" : fileName)
-                                + " was uploaded by " + uploader + ".", "EVIDENCE_UPLOADED",
-                        recommendationId, evidenceId, authToken);
+                String email = (String) user.get("email");
+                if (isUploader(email, uploader)) continue;
+                send(email, evidenceSubject(fileName), evidenceMessage(fileName, uploader),
+                        "EVIDENCE_UPLOADED", recommendationId, recommendationNumber, evidenceId,
+                        fileName, authToken);
             }
         }
+    }
+
+    /** Never let the uploader be notified about their own upload. */
+    private boolean isUploader(String recipientEmail, String uploader) {
+        return recipientEmail != null && uploader != null
+                && recipientEmail.equalsIgnoreCase(uploader.trim());
+    }
+
+    private String evidenceSubject(String fileName) {
+        return fileName == null || fileName.isBlank() ? "Evidence uploaded" : "Evidence uploaded: " + fileName;
+    }
+
+    private String evidenceMessage(String fileName, String uploader) {
+        return "Evidence " + (fileName == null || fileName.isBlank() ? "submission" : fileName)
+                + " was uploaded by " + uploader + ".";
     }
 
     /** Backward-compatible overload: no track means every audit team is notified. */
@@ -149,7 +186,8 @@ public class NotificationClient {
     }
 
     private void send(String recipientEmail, String title, String message, String type,
-                      Long recommendationId, Long evidenceId, String authToken) {
+                      Long recommendationId, String recommendationNumber, Long evidenceId,
+                      String fileName, String authToken) {
         if (recipientEmail == null || recipientEmail.isBlank()) return;
         try {
             Map<String, Object> body = new java.util.LinkedHashMap<>();
@@ -159,7 +197,13 @@ public class NotificationClient {
             body.put("message", message);
             body.put("type", type);
             body.put("recommendationId", recommendationId);
+            if (recommendationNumber != null && !recommendationNumber.isBlank()) {
+                body.put("recommendationNumber", recommendationNumber);
+            }
             body.put("evidenceId", evidenceId);
+            if (fileName != null && !fileName.isBlank()) {
+                body.put("fileName", fileName);
+            }
             restTemplate.postForEntity(notificationServiceUrl + "/api/notifications",
                     new HttpEntity<>(body, headers(authToken)), String.class);
         } catch (Exception exception) {

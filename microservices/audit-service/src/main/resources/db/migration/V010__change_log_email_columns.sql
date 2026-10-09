@@ -1,5 +1,8 @@
 -- Change-log email parity (moved here from V003, which must never be edited
 -- after release — Flyway validates checksums of applied migrations).
+-- Numbered V010 because V009 was already taken by
+-- V009__widen_recommendation_report_scope.sql; two migrations sharing a version
+-- abort startup with "Found more than one migration with version 009".
 --
 -- V001 created audit_recommendation_change_logs / administrative_change_logs
 -- with the monolith's legacy BIGINT id columns (changed_by_user_id /

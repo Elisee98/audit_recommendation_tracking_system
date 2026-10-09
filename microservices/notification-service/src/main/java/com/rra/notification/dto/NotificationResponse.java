@@ -13,6 +13,7 @@ public class NotificationResponse {
     private Long recommendationId;
     private String recommendationNumber;
     private Long evidenceId;
+    private String fileName;
     private String emailDeliveryStatus;
     private Boolean emailSent;
     private Boolean isRead;
@@ -48,6 +49,10 @@ public class NotificationResponse {
 
     public Long getEvidenceId() { return evidenceId; }
     public void setEvidenceId(Long evidenceId) { this.evidenceId = evidenceId; }
+
+    public String getFileName() { return fileName; }
+    public void setFileName(String fileName) { this.fileName = fileName; }
+
     public String getEmailDeliveryStatus() { return emailDeliveryStatus; }
     public void setEmailDeliveryStatus(String emailDeliveryStatus) { this.emailDeliveryStatus = emailDeliveryStatus; }
     public Boolean getEmailSent() { return emailSent; }

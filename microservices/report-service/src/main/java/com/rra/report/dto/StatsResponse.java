@@ -8,6 +8,9 @@ import java.util.Map;
 public class StatsResponse {
 
     private long total;
+    private long pending;
+    private long completed;
+
     private long open;
     private long inProgress;
     private long fullyImplemented;
@@ -33,6 +36,12 @@ public class StatsResponse {
 
     public long getFullyImplemented() { return fullyImplemented; }
     public void setFullyImplemented(long fullyImplemented) { this.fullyImplemented = fullyImplemented; }
+
+    @JsonProperty("pending")
+    public long getPending() { return pending; }
+
+    @JsonProperty("completed")
+    public long getCompleted() { return completed; }
 
     public long getNotImplemented() { return notImplemented; }
     public void setNotImplemented(long notImplemented) { this.notImplemented = notImplemented; }

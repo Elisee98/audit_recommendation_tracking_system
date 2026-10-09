@@ -33,6 +33,7 @@ public class AuditRecommendation {
     @Column(nullable = false)
     private String reportTitle;
 
+    @Column(columnDefinition = "TEXT")
     private String reportScope;
 
     @Column(nullable = false, columnDefinition = "TEXT")
