@@ -13,7 +13,7 @@ public class CreateUserRequest {
     private String fullName;
 
     @NotBlank(message = "User ID is required")
-    @Pattern(regexp = "^\\d+$", message = "User ID must contain numbers only")
+    @Pattern(regexp = "^[a-zA-Z0-9_-]+$", message = "User ID must contain only letters, digits, underscores, or hyphens")
     @Size(min = 3, max = 50, message = "User ID must be between 3 and 50 characters")
     private String userId;
 

@@ -18,7 +18,21 @@ microservices/*/target/
 *.ear
 
 # ── Spring Boot secrets (never commit real credentials) ──
-microservices/*/src/main/resources/application-local.properties
+# Global: any service's local profile secrets, at any depth.
+application-local.properties
+**/application-local.properties
+!**/application-local.properties.example
+
+# ── Secrets of any kind (keys / keystores / dotenv) ──
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+secrets/
 
 # ── IDE / OS ──────────────────────────────
 .idea/

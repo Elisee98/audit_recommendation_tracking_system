@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../App.css';
 import { authService } from '../services/api';
-import { ALL_DEPARTMENTS, getSubUnitsForDepartment, getDivisionsForDepartment, departmentHasDivisions } from '../utils/departments';
+import { userFacingMessage } from '../utils/userFacingMessage';
+import { ALL_DEPARTMENTS, getSubUnitsForDepartment, getDivisionsForDepartment, departmentHasDivisions, INTERNAL_AUDIT_DEPARTMENT } from '../utils/departments';
 import ForgotPassword from './ForgotPassword';
 import PasswordReset from './PasswordReset';
 import Toast, { useToast } from './Toast';
@@ -94,8 +95,8 @@ function Login() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [confirmPasswordError, setConfirmPasswordError] = useState('');
 
-  // Must start with alphanumeric, then allow letters/digits/underscore/hyphen
-  const USER_ID_PATTERN = /^\d+$/;
+  // Alphanumeric + underscore + hyphen, per qms-user-management UserID_Validator spec
+  const USER_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
   const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const PASSWORD_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 
@@ -109,7 +110,7 @@ function Login() {
   const hint       = isSignup ? 'Submit your details for approval by the appropriate audit lead.' : 'Please enter your credentials';
   const buttonText = isSignup ? 'Submit' : 'Login';
 
-  const AUDIT_DEPT = 'Internal audit and Integrity Department (IAID)';
+  const AUDIT_DEPT = INTERNAL_AUDIT_DEPARTMENT;
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -132,7 +133,7 @@ function Login() {
     setSuccess('');
     if (name === 'userId') {
       if (normalizedValue && !USER_ID_PATTERN.test(normalizedValue)) {
-        setUserIdError('User ID must contain numbers only');
+        setUserIdError('User ID can only contain letters, digits, underscores (_), and hyphens (-)');
       } else {
         setUserIdError('');
       }
@@ -286,7 +287,9 @@ function Login() {
         onRedirect: (url) => navigate(url),
       });
     } catch (err) {
-      setError(err.message || 'An error occurred. Please try again.');
+      // Strip technical suffixes ("[INVALID_CREDENTIALS] (HTTP 401)") — users
+      // see only the plain message ("Invalid email or password").
+      setError(userFacingMessage(err.message));
     } finally {
       setLoading(false);
     }
@@ -301,7 +304,7 @@ function Login() {
       setOtpCode('');
       showToast({ type: 'success', message: 'New code sent to your email.' });
     } catch (err) {
-      setError(err.message || 'Failed to resend code. Please go back and log in again.');
+      setError(userFacingMessage(err.message, 'Failed to resend code. Please go back and log in again.'));
     } finally {
       setLoading(false);
     }
@@ -437,7 +440,7 @@ function Login() {
                 <input
                   type="text"
                   name="userId"
-                  placeholder="User ID* (numbers only)"
+                  placeholder="User ID* (letters, digits, _ or -)"
                   value={formData.userId}
                   onChange={handleInputChange}
                   required

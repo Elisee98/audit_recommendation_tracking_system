@@ -61,6 +61,10 @@ export const isDepartmentalLeader = (role) =>
   role === ROLES.ASSISTANT_COMMISSIONER ||
   role === ROLES.COMMISSIONER;
 
+/** Summary Matrix: Director IA, Unit Director (DIRECTOR), Team Leader QMS. */
+export const canAccessSummaryMatrix = (role) =>
+  role === ROLES.DIRECTOR_IA || role === ROLES.DIRECTOR || role === ROLES.TEAM_LEADER_QMS;
+
 /** Department-scoped users (staff + leadership). */
 export const isDepartmentScopedUser = (role) =>
   role === ROLES.DEPARTMENTAL_STAFF || isDepartmentalLeader(role);
@@ -106,7 +110,7 @@ export const canApproveSignups = (role, delegated = false) =>
   isManagementRole(role) ||
   ((role === ROLES.INTERNAL_AUDITOR || role === ROLES.QMS_AUDITOR) && delegated === true);
 
-export const canManageSignupApprovalDelegation = (role) => role === ROLES.ADMIN;
+export const canManageSignupApprovalDelegation = (role) => role === ROLES.ADMIN || isManagementRole(role);
 export const isEligibleForSignupApprovalDelegation = isAuditor;
 
 // ── Display helpers ────────────────────────────────────────────

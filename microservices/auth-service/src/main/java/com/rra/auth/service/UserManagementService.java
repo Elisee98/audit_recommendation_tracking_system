@@ -410,8 +410,15 @@ public class UserManagementService {
                 String.format("Re-enabled (activated) user account: %s (%s)", user.getEmail(), user.getUserId()));
     }
 
+    /**
+     * Admin password reset. Generates a temporary password, emails it, and
+     * returns whether the email was actually delivered — a silent send failure
+     * must not be reported to the administrator as a success.
+     *
+     * @return {@code true} when the temporary password email was sent
+     */
     @Transactional
-    public void resetPassword(Long id, String reason, User admin) {
+    public boolean resetPassword(Long id, String reason, User admin) {
         if (!PermissionUtil.canManageUsers(admin)) {
             throw new IllegalArgumentException("Only authorized user managers can reset passwords");
         }
@@ -423,17 +430,23 @@ public class UserManagementService {
         user.setIsTempPassword(true);
         userRepository.save(user);
 
+        boolean emailSent = true;
         try {
             emailService.sendTempPasswordEmail(user.getEmail(), tempPassword);
         } catch (Exception e) {
+            emailSent = false;
             log.warn("Could not email temporary password to {}: {}", user.getEmail(), e.getMessage());
         }
 
         String resetReason = reason != null ? reason : "Password reset by administrator";
         auditLogger.record(admin, "PASSWORD_RESET", "USER", String.valueOf(user.getId()),
                 AuditLogger.OUTCOME_SUCCESS,
-                String.format("Password reset for user %s (temporary password emailed). Reason: %s",
-                        user.getEmail(), resetReason));
+                String.format("Password reset for user %s (%s). Reason: %s",
+                        user.getEmail(),
+                        emailSent ? "temporary password emailed"
+                                : "WARNING: temporary password email FAILED to send",
+                        resetReason));
+        return emailSent;
     }
 
     @Transactional(readOnly = true)
@@ -517,14 +530,20 @@ public class UserManagementService {
 
     @Transactional
     public UserResponse delegateSignupApproval(Long id, User admin) {
-        if (admin.getRole() != User.Role.ADMIN) {
-            throw new IllegalArgumentException("Access denied: only ADMIN can assign signup approval delegation");
+        if (!PermissionUtil.canManageUsers(admin)) {
+            throw new IllegalArgumentException(
+                    "Access denied: only administrators, Director IA, and Team Leader QMS can assign signup approval delegation");
         }
         User target = requireUser(id);
-        String track = com.rra.auth.util.PermissionUtil.delegationTrack(target.getRole());
-        if (track == null) {
+        String targetTrack = PermissionUtil.delegationTrack(target.getRole());
+        if (targetTrack == null) {
             throw new IllegalArgumentException(
                     "Signup approval delegation can only be granted to INTERNAL_AUDITOR (AUDIT track) or QMS_AUDITOR (QMS track) users");
+        }
+        String adminTrack = PermissionUtil.signupApprovalTrack(admin.getRole());
+        if (adminTrack != null && !adminTrack.equals(targetTrack)) {
+            throw new IllegalArgumentException(String.format(
+                    "Track mismatch: %s can only delegate %s-track approvers", admin.getRole(), adminTrack));
         }
         if (Boolean.TRUE.equals(target.getSignupApprovalDelegated())) {
             return toResponse(target);
@@ -532,7 +551,7 @@ public class UserManagementService {
 
         int delegatedCount = userRepository.findByRoleAndSignupApprovalDelegatedTrue(target.getRole()).size();
         if (delegatedCount >= MAX_DELEGATED_APPROVERS_PER_TRACK) {
-            throw new IllegalArgumentException("Maximum of 2 delegated signup approvers reached for the " + track + " track");
+            throw new IllegalArgumentException("Maximum of 2 delegated signup approvers reached for the " + targetTrack + " track");
         }
 
         target.setSignupApprovalDelegated(true);
@@ -541,14 +560,15 @@ public class UserManagementService {
         auditLogger.recordChange(admin, "SIGNUP_APPROVAL_DELEGATED", "USER", String.valueOf(target.getId()),
                 "signupApprovalDelegated", "false", "true",
                 String.format("Delegated signup approval to %s (%s) as backup approver for the %s track",
-                        target.getEmail(), target.getUserId(), track));
+                        target.getEmail(), target.getUserId(), targetTrack));
         return toResponse(target);
     }
 
     @Transactional
     public UserResponse removeSignupApprovalDelegation(Long id, User admin) {
-        if (admin.getRole() != User.Role.ADMIN) {
-            throw new IllegalArgumentException("Access denied: only ADMIN can remove signup approval delegation");
+        if (!PermissionUtil.canManageUsers(admin)) {
+            throw new IllegalArgumentException(
+                    "Access denied: only administrators, Director IA, and Team Leader QMS can remove signup approval delegation");
         }
         User target = requireUser(id);
         if (!Boolean.TRUE.equals(target.getSignupApprovalDelegated())) {

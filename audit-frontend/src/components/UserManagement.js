@@ -563,7 +563,7 @@ function PasswordVisibilityIcon({ visible }) {
 }
 
 function CreateUserModal({ onSave, onCancel }) {
-  const USER_ID_PATTERN = /^\d+$/;
+  const USER_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
   const PW_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
   const [form, setForm] = useState({
     firstName: '', middleName: '', lastName: '', userId: '', email: '', phone: '', password: '', department: '', division: '', subUnit: '', role: ''
@@ -628,8 +628,8 @@ function CreateUserModal({ onSave, onCancel }) {
     const fullName = [form.firstName, form.middleName, form.lastName].map(name => name?.trim()).filter(Boolean).join(' ');
     if (fullName.length > 120) next.firstName = 'Combined name must be 120 characters or fewer';
     if (!form.userId?.trim()) next.userId = 'User ID is required';
-    else if (!USER_ID_PATTERN.test(form.userId)) next.userId = 'User ID must contain numbers only';
-    else if (form.userId.length < 3 || form.userId.length > 50) next.userId = 'User ID must be 3 to 50 digits';
+    else if (!USER_ID_PATTERN.test(form.userId)) next.userId = 'User ID can only contain letters, digits, underscores (_), and hyphens (-)';
+    else if (form.userId.length < 3 || form.userId.length > 50) next.userId = 'User ID must be 3 to 50 characters';
     if (!form.email?.trim()) next.email = 'Email is required';
     else if (!validEmail) next.email = 'Enter a valid email address';
     if (!form.phone?.trim()) next.phone = 'Phone is required';
@@ -712,7 +712,7 @@ function CreateUserModal({ onSave, onCancel }) {
               label="User ID"
               required
               error={fieldError('userId')}
-              hint="Numbers only"
+              hint="Letters, digits, _ or -"
             >
               <input
                 value={form.userId}
@@ -1095,9 +1095,20 @@ const handleUSort = (field) => {
   };
 
   const handleSavePassword = async () => {
-    await userManagementService.resetPassword(resetUser.id, null, 'Reset by administrator');
+    const targetEmail = resetUser.email;
+    const res = await userManagementService.resetPassword(resetUser.id, null, 'Reset by administrator');
     setResetUser(null);
-    showToast({ type: 'success', message: `Temporary password emailed to ${resetUser.email}` });
+    if (res && res.emailSent === 'false') {
+      // Backend truth: password changed but the temp-password email failed —
+      // warn accurately instead of claiming an email that never arrived.
+      showToast({
+        type: 'warning',
+        message: 'Password reset, but the temporary password email failed to send',
+        subMessage: `Contact ${targetEmail} and provide the temporary password through a secure channel.`,
+      });
+    } else {
+      showToast({ type: 'success', message: `Temporary password emailed to ${targetEmail}` });
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -1546,9 +1557,10 @@ const handleUSort = (field) => {
                     <div>
                       <h3 className="um-drawer-title">Signup Approval Delegation</h3>
                       <p className="um-drawer-sub">
-                        Grant an auditor backup approval rights. Internal Audit delegates also
-                        handle Department Staff signups; QMS delegates handle QMS signups.
-                        Admin can't approve directly.
+                        Grant auditors backup approval rights for the Internal Audit and QMS
+                        tracks. Directors and Team Leaders can delegate to INTERNAL_AUDITOR
+                        and QMS_AUDITOR users; delegated auditors approve or reject signup
+                        requests on behalf of the grantor until revoked.
                       </p>
                     </div>
                     <button
