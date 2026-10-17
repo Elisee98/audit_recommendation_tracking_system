@@ -13,12 +13,26 @@ include:
   - template: Security/Secret-Detection.gitlab-ci.yml
   - template: Security/Dependency-Scanning.gitlab-ci.yml
 
+# Hard gate: fail the pipeline if any secret is committed. Runs the locally
+# pinned config (.gitleaks.toml) so placeholder example files stay allowed.
+security:gitleaks:
+  stage: test
+  image:
+    name: zricethezav/gitleaks:latest
+    entrypoint: [""]
+  script:
+    - gitleaks detect --source . --config .gitleaks.toml --redact --verbose --exit-code 1
+  only: [main, merge_requests]
+
 microservices:test:
   stage: test
   image: maven:3.9.9-eclipse-temurin-21
   cache:
     paths: [.m2/]
   script:
+    # rra-common must install to the local repo first: 5 services compile
+    # against com.rra:rra-common and CI starts with an empty .m2.
+    - mvn -q -B -f microservices/rra-common/pom.xml install -DskipTests || exit 1
     - for service in eureka-server api-gateway auth-service audit-service evidence-service notification-service report-service ops-service; do mvn -q -f microservices/$service/pom.xml test || exit 1; done
   only: [main, merge_requests]
 
