@@ -6,7 +6,7 @@ import Navbar from './Navbar';
 import { statusColor } from '../styles/statusTokens';
 import { getUserRole, getUserDepartment, canSubmitDepartmentEvidence, isDepartmentalLeader } from '../utils/roleUtils';
 import { useDepartmentContext } from '../utils/departmentContext';
-import { STATUS_ITEMS, pct, buildDeptStats, buildOverallFromList } from '../utils/stats';
+import { STATUS_ITEMS, pct, buildDeptStats, buildOverallFromList, isFullyImplemented, isOverdueRec } from '../utils/stats';
 import Toast, { useToast } from './Toast';
 import './Dashboard.css';
 
@@ -15,17 +15,14 @@ const DEPT_COLORS = [
   '#06b6d4','#f97316','#84cc16','#ec4899','#6366f1',
 ];
 
-/* Classify a record into a matrix bucket by its reported implementation status
-   (the same dimension the status cards / filters use). */
+/* Classify a record into a matrix bucket with the shared backend-equivalent
+   rule (see utils/stats). Kept as a thin local alias so the matrix and
+   overall stay in sync with buildDeptStats/buildOverallFromList. */
 function implBucket(rec) {
-  switch (rec.implementationStatus || 'PENDING') {
-    case 'FULLY_IMPLEMENTED':             return 'fullyImplemented';
-    case 'PARTIALLY_IMPLEMENTED':
-    case 'IN_PROGRESS':                   return 'partiallyImplemented';
-    case 'BEYOND_RRA_MANAGEMENT_CONTROL': return 'beyondControl';
-    case 'NOT_APPLICABLE':                return 'notApplicable';
-    default:                              return 'notImplemented';
-  }
+  if (isFullyImplemented(rec)) return 'fullyImplemented';
+  const v = `${rec?.implementationStatus || ''} ${rec?.workflowStatus || ''}`;
+  if (v.includes('IN_PROGRESS') || v.includes('PARTIALLY_IMPLEMENTED')) return 'partiallyImplemented';
+  return 'notImplemented';
 }
 
 function buildOverallFromImpl(list) {
@@ -48,24 +45,15 @@ function buildDeptStatsImpl(list) {
   return byDept;
 }
 
-/* Status-card filter predicates (mirror backend DashboardService stats). */
+/* Status-card filter predicates (mirror report-service ReportService stats). */
 function matchesActiveFilter(rec, filter) {
-  const implStatus = rec.implementationStatus || 'PENDING';
   switch (filter) {
     case 'completed':
-      return implStatus === 'FULLY_IMPLEMENTED';
+      return isFullyImplemented(rec);
     case 'pending':
-      return implStatus === 'PENDING';
-    case 'overdue': {
-      if (implStatus === 'FULLY_IMPLEMENTED') return false;
-      if (!rec.deadline) return false;
-      const due = new Date(rec.deadline);
-      due.setHours(0, 0, 0, 0);
-      if (Number.isNaN(due.getTime())) return false;
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
-      return due < today;
-    }
+      return !isFullyImplemented(rec);
+    case 'overdue':
+      return isOverdueRec(rec);
     case 'total':
     default:
       return true;
@@ -96,7 +84,7 @@ function StatCard({ label, value, sub, color, bg, icon, active = false, onClick 
 
 /* ── Pipeline Area Chart ── */
 function PipelineAreaChart({ dsStats }) {
-  const total   = dsStats.totalRecommendations;
+  const total   = dsStats.totalRecommendations || dsStats.total || 0;
   const hasData = total > 0;
 
   const stages = [
@@ -280,6 +268,7 @@ const Dashboard = () => {
   });
   const [allRecs, setAllRecs] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [matrixPage, setMatrixPage] = useState(1);
   const [activeFilter, setActiveFilter] = useState('total');
   const [selectedDept, selectDept, clearDept] = useDepartmentContext();
@@ -296,6 +285,7 @@ const Dashboard = () => {
     (async () => {
       try {
         setLoading(true);
+        setError('');
         const dept = isDeptScoped ? userDept : selectedDept;
         const [stats, recs] = await Promise.all([
           dashboardService.getDashboardStats(dept),
@@ -306,8 +296,10 @@ const Dashboard = () => {
         setAllRecs(isDeptScoped && userDept
           ? recommendationList.filter((rec) => (rec.responsibleDepartment || '').trim().toLowerCase() === userDept.trim().toLowerCase())
           : recommendationList);
-      } catch {
-        showToast({ type: 'error', message: 'Failed to load dashboard data' });
+      } catch (err) {
+        const message = err?.message || 'Failed to load dashboard data';
+        setError(message);
+        showToast({ type: 'error', message: 'Dashboard unavailable', subMessage: message });
       } finally {
         setLoading(false);
       }
@@ -338,7 +330,7 @@ const Dashboard = () => {
   const mTotalPages = Math.max(1, Math.ceil(allDeptsSorted.length / MATRIX_PAGE_SIZE));
   const pagedDepts  = allDeptsSorted.slice((matrixPage - 1) * MATRIX_PAGE_SIZE, matrixPage * MATRIX_PAGE_SIZE);
 
-  const completionRate = pct(dsStats.completed, dsStats.totalRecommendations);
+  const completionRate = pct(dsStats.completed || 0, dsStats.totalRecommendations || dsStats.total || 0);
 
   return (
     <Navbar activePage="dashboard">
@@ -370,6 +362,12 @@ const Dashboard = () => {
         ) : (
           <><div className="jh-content-grid">
 
+            {error && (
+              <div className="jh-error-banner" role="alert" style={{ gridColumn: '1 / -1', background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', borderRadius: '10px', padding: '12px 16px', marginBottom: '12px' }}>
+                <strong>Dashboard unavailable:</strong> {error}
+              </div>
+            )}
+
             {/* Left column */}
             <div className="jh-col-main">
 
@@ -377,7 +375,7 @@ const Dashboard = () => {
               <div className="jh-stat-cards">
                 <StatCard
                   label="Total Recommendations"
-                  value={dsStats.totalRecommendations}
+                  value={dsStats.totalRecommendations ?? dsStats.total ?? 0}
                   sub={`${completionRate}% completion rate`}
                   color="#2563eb" bg="#eff6ff"
                   icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>}
@@ -386,8 +384,8 @@ const Dashboard = () => {
                 />
                 <StatCard
                   label="Completed"
-                  value={dsStats.completed}
-                  sub={`${dsStats.overdue} overdue items`}
+                  value={dsStats.completed ?? 0}
+                  sub={`${dsStats.overdue ?? 0} overdue items`}
                   color="#10b981" bg="#ecfdf5"
                   icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>}
                   active={activeFilter === 'completed'}
@@ -395,7 +393,7 @@ const Dashboard = () => {
                 />
                 <StatCard
                   label="Pending Review"
-                  value={dsStats.pending}
+                  value={dsStats.pending ?? 0}
                   sub="Awaiting implementation"
                   color="#f59e0b" bg="#fffbeb"
                   icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>}
@@ -404,7 +402,7 @@ const Dashboard = () => {
                 />
                 <StatCard
                   label="Overdue"
-                  value={dsStats.overdue}
+                  value={dsStats.overdue ?? 0}
                   sub="Past deadline"
                   color="#ef4444" bg="#fef2f2"
                   icon={<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>}

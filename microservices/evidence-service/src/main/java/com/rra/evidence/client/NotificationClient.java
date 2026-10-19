@@ -72,6 +72,16 @@ public class NotificationClient {
     public void notifyEvidenceUploaded(Long evidenceId, Long recommendationId, String fileName,
                                        String uploader, String authToken, String uploaderDepartment,
                                        List<String> targetRoles) {
+        // Workflow-stage gate: linked uploads are only meaningful once the
+        // recommendation has been dispatched. Creation-time attachments (record
+        // still DRAFT) must not notify anyone — dispatch notifications cover that
+        // stage. Standalone uploads (recommendationId == null) are unaffected.
+        if (recommendationId != null
+                && !auditRecommendationClient.isDispatched(recommendationId, authToken)) {
+            log.info("Skipping evidence notification for recommendation {} (not dispatched yet)",
+                    recommendationId);
+            return;
+        }
         String department = uploaderDepartment;
         String recommendationNumber = null;
         if (recommendationId != null) {

@@ -208,7 +208,7 @@ const AuditEntry = () => {
     responsibleUnit: '',
     responsibleSubUnit: '',
     responsibleStaff: '',
-    implementationStatus: 'Pending',
+    implementationStatus: 'Not Implemented',
     implementationStatusJustification: '',
     auditorFollowUp: '',
     recommendationType: normalizeTypeForRole(null, getUserRole()),
@@ -248,7 +248,7 @@ const AuditEntry = () => {
   const [loading, setLoading] = useState(false);
   const [loadingData, setLoadingData] = useState(isEditMode); // true while fetching existing rec
   const [userRole, setUserRole] = useState(() => getUserRole());
-  const [previousImplementationStatus, setPreviousImplementationStatus] = useState('Pending');
+  const [previousImplementationStatus, setPreviousImplementationStatus] = useState('Not Implemented');
   const [linkedEvidenceIds, setLinkedEvidenceIds] = useState([]);
   // Fetched and cached by the standalone-evidence effect below, but not yet
   // rendered anywhere. Setters are retained so that effect keeps working.
@@ -540,13 +540,13 @@ const AuditEntry = () => {
           responsibleUnit: (rec.responsibleUnit || '').split(' - ')[0],
           responsibleSubUnit: (rec.responsibleUnit || '').includes(' - ') ? (rec.responsibleUnit || '').split(' - ').slice(1).join(' - ') : '',
           responsibleStaff: rec.responsibleStaff || '',
-          implementationStatus: rec.implementationStatus || 'Pending',
+          implementationStatus: rec.implementationStatus || 'Not Implemented',
           implementationStatusJustification: '',
           auditorFollowUp: rec.auditorFollowUp || '',
           recommendationType: rec.recommendationType || 'IA',
         });
         setAuditTypeSelect(rec.auditType || '');
-        setPreviousImplementationStatus(rec.implementationStatus || 'Pending');
+        setPreviousImplementationStatus(rec.implementationStatus || 'Not Implemented');
 
         // Populate the finding card so an edited draft shows its saved finding fields
         setFindings([{
@@ -650,12 +650,9 @@ const AuditEntry = () => {
   }, [isEditMode, formData, findings, activities, auditTeams, responsibleStaffList, auditorFollowUpList, auditTypeSelect, customAuditType, step]);
 
   const implementationStatuses = [
-    'Pending',
-    'In Progress',
+    'Not Implemented',
     'Partially Implemented',
     'Fully Implemented',
-    'Not Implemented',
-    'Not Applicable',
     'Beyond RRA Management Control',
   ];
 
@@ -873,7 +870,7 @@ const AuditEntry = () => {
     // If implementation status changed, require justification (submit only)
     if (isSubmit &&
       formData.implementationStatus !== previousImplementationStatus &&
-      formData.implementationStatus !== 'Pending' &&
+      formData.implementationStatus !== 'Not Implemented' &&
       !formData.implementationStatusJustification?.trim()) {
       setErrors((prev) => ({
         ...prev,
@@ -1604,7 +1601,7 @@ const AuditEntry = () => {
               </div>
 
               {formData.implementationStatus !== previousImplementationStatus &&
-                formData.implementationStatus !== 'Pending' && (
+                formData.implementationStatus !== 'Not Implemented' && (
                   <div className="form-group full-width">
                     <label htmlFor="implementationStatusJustification">
                       Justification for Status Change <span className="required">*</span>

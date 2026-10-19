@@ -85,6 +85,15 @@ public class AuditRecommendation {
     private String targetUnit;
 
     /** Comma-separated auditee identifiers assigned by the department DIRECTOR after IA dispatch. */
+
+    /**
+     * Comma-separated responsible-auditor emails assigned to this recommendation
+     * by the department director after IA dispatch (or immediately on creation).
+     * The validation queue for an auditor is driven by this field + workflow
+     * status — never by the uploader alone.
+     */
+    @Column(columnDefinition = "TEXT")
+    private String assignedAuditorEmails;
     private String assignedAuditeeIds;
 
     @Enumerated(EnumType.STRING)
@@ -280,6 +289,8 @@ public class AuditRecommendation {
     public String getTargetUnit() { return targetUnit; }
     public void setTargetUnit(String targetUnit) { this.targetUnit = targetUnit; }
 
+    public String getAssignedAuditorEmails() { return assignedAuditorEmails; }
+    public void setAssignedAuditorEmails(String assignedAuditorEmails) { this.assignedAuditorEmails = assignedAuditorEmails; }
     public String getAssignedAuditeeIds() { return assignedAuditeeIds; }
     public void setAssignedAuditeeIds(String assignedAuditeeIds) { this.assignedAuditeeIds = assignedAuditeeIds; }
 

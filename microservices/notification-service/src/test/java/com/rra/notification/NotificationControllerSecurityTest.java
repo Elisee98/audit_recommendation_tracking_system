@@ -16,7 +16,7 @@ import com.rra.notification.controller.AdminMailController;
 import com.rra.notification.controller.NotificationController;
 import com.rra.notification.dto.NotificationResponse;
 import com.rra.notification.logging.GlobalExceptionHandler;
-import com.rra.notification.security.CurrentUserArgumentResolver;
+import com.rra.common.security.CurrentUserArgumentResolver;
 import com.rra.notification.security.NotificationAccessPolicy;
 import com.rra.notification.service.EmailService;
 import com.rra.notification.service.NotificationService;

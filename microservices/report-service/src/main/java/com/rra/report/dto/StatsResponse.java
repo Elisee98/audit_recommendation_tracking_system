@@ -40,8 +40,12 @@ public class StatsResponse {
     @JsonProperty("pending")
     public long getPending() { return pending; }
 
+    public void setPending(long pending) { this.pending = pending; }
+
     @JsonProperty("completed")
     public long getCompleted() { return completed; }
+
+    public void setCompleted(long completed) { this.completed = completed; }
 
     public long getNotImplemented() { return notImplemented; }
     public void setNotImplemented(long notImplemented) { this.notImplemented = notImplemented; }

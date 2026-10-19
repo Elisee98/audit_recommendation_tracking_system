@@ -1,11 +1,14 @@
 package com.rra.report.logging;
 
+import com.rra.common.logging.ApiErrorResponse;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import com.rra.report.exception.AuditServiceUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -89,6 +92,17 @@ public class GlobalExceptionHandler {
                                                              HttpServletRequest request) {
         return response(HttpStatus.NOT_FOUND, "NOT_FOUND",
                 "The requested resource was not found", request);
+    }
+
+    /** audit-service unreachable — a downstream fault (502), never a 500. */
+    @ExceptionHandler(AuditServiceUnavailableException.class)
+    public ResponseEntity<ApiErrorResponse> handleAuditServiceUnavailable(AuditServiceUnavailableException ex,
+                                                                          HttpServletRequest request) {
+        log.warn("audit-service unavailable on {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+        return response(HttpStatus.BAD_GATEWAY, "AUDIT_SERVICE_UNAVAILABLE",
+                ex.getMessage() != null ? ex.getMessage()
+                        : "Audit service is currently unavailable. Please try again shortly.",
+                request);
     }
 
     @ExceptionHandler(Exception.class)

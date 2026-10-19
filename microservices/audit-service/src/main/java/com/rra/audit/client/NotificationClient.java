@@ -91,6 +91,40 @@ public class NotificationClient {
                 recommendationNumber, authToken);
     }
 
+    /**
+     * Assignment-stage notification: the department's responsible auditor has
+     * been assigned this recommendation and it is now in their validation
+     * queue. The recId lets the bell route straight to the record.
+     */
+    public void notifyResponsibleAuditorOfAssignment(String recipientEmail, String recommendationNumber,
+                                                     Long recommendationId, String findingTitle,
+                                                     String responsibleDepartment, String authToken) {
+        sendPlan("Audit Recommendation Assigned to You",
+                "A new audit recommendation has been assigned to you as the responsible auditor for its department:\n\n"
+                        + "Recommendation Number: " + recommendationNumber + "\n"
+                        + "Finding Title: " + findingTitle + "\n"
+                        + "Responsible Department: " + responsibleDepartment + "\n\n"
+                        + "Please review it in ARTS (Audit Validation).",
+                "RECOMMENDATION_ASSIGNED_TO_RESPONSIBLE_AUDITOR", recipientEmail, recommendationId,
+                recommendationNumber, authToken);
+    }
+
+    /**
+     * Owner-stage notification: the uploader + the assigned responsible auditor
+     * are told when the record moves through a validation stage. Management and
+     * the department keep their existing, separate fan-outs.
+     */
+    public void notifyValidationStage(String recipientEmail, String recommendationNumber,
+                                      Long recommendationId, String findingTitle,
+                                      String department, String workflowStatus, String authToken) {
+        sendPlan("Audit Recommendation Status Updated",
+                "Audit recommendation " + recommendationNumber + " is now at " + workflowStatus + ":\n\n"
+                        + "Finding Title: " + findingTitle + "\n"
+                        + "Responsible Department: " + department + "\n\n"
+                        + "Check the recommendation in ARTS.",
+                "RECOMMENDATION_VALIDATION_STAGE", recipientEmail, recommendationId, recommendationNumber, authToken);
+    }
+
     public void notifyAuditeesOfAssignment(String recipientEmail, String recommendationNumber,
                                            Long recommendationId, String findingTitle, String department, String authToken) {
         sendPlan("Audit Recommendation Assigned to You",

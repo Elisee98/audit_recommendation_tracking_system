@@ -12,7 +12,7 @@ import java.util.Map;
 
 import com.rra.ops.controller.OpsController;
 import com.rra.ops.logging.GlobalExceptionHandler;
-import com.rra.ops.security.CurrentUserArgumentResolver;
+import com.rra.common.security.CurrentUserArgumentResolver;
 import com.rra.ops.security.OpsAccessPolicy;
 import com.rra.ops.service.OpsService;
 import org.junit.jupiter.api.AfterEach;

@@ -2,6 +2,7 @@ package com.rra.audit.logging;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.rra.common.logging.ApiErrorResponse;
 import com.rra.audit.exception.BusinessRuleException;
 import com.rra.audit.exception.ResourceNotFoundException;
 import org.junit.jupiter.api.Test;

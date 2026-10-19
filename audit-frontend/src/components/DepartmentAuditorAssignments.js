@@ -101,8 +101,7 @@ const DepartmentAuditorAssignments = () => {
   };
 
   return (
-    <>
-      <Navbar />
+    <Navbar>
       <main className="draa-page">
         <header className="draa-header">
           <h1>Department Responsible Auditors</h1>
@@ -218,7 +217,7 @@ const DepartmentAuditorAssignments = () => {
           )}
         </section>
       </main>
-    </>
+    </Navbar>
   );
 };
 

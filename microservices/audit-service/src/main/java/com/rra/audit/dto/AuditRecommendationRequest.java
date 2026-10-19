@@ -37,6 +37,9 @@ public class AuditRecommendationRequest {
     private String targetDepartment;
     private String targetDivision;
     private String targetUnit;
+    private List<String> assignedAuditorEmails;
+    public List<String> getAssignedAuditorEmails() { return assignedAuditorEmails; }
+    public void setAssignedAuditorEmails(List<String> assignedAuditorEmails) { this.assignedAuditorEmails = assignedAuditorEmails; }
     private List<String> assignedAuditeeEmails;
     private List<Long> linkedEvidenceIds;
 

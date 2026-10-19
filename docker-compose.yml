@@ -1,6 +1,6 @@
-# ══════════════════════════════════════════════════════════════════════════════
-# ARTS Microservices — Base compose stack
-# ══════════════════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+# ARTS Microservices â€” Base compose stack
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 #
 # Usage:
 #   docker compose up -d          # start the full stack
@@ -13,10 +13,10 @@
 # Optional (have defaults in this file):
 #   CORS_ALLOWED_ORIGINS, MAIL_HOST, MAIL_PORT, MAIL_USERNAME,
 #   MAIL_PASSWORD, MAIL_FROM, MAIL_ENABLED, MAIL_SKIP_DOMAINS
-# ══════════════════════════════════════════════════════════════════════════════
+# â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
 
 services:
-  # ── Databases (one per service) ──────────────────────────────────────────────
+  # â”€â”€ Databases (one per service) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   db-auth:
     image: postgres:17-alpine
@@ -102,7 +102,7 @@ services:
     volumes:
       - db-ops-data:/var/lib/postgresql/data
 
-  # ── Infrastructure ───────────────────────────────────────────────────────────
+  # â”€â”€ Infrastructure â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   eureka-server:
     build: ./microservices/eureka-server
@@ -129,7 +129,7 @@ services:
       eureka-server:
         condition: service_healthy
 
-  # ── Services ─────────────────────────────────────────────────────────────────
+  # â”€â”€ Services â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   auth-service:
     build: ./microservices/auth-service
@@ -162,7 +162,9 @@ services:
       - auth-uploads:/app/uploads
 
   audit-service:
-    build: ./microservices/audit-service
+    build:
+      context: ./microservices
+      dockerfile: audit-service/Dockerfile
     ports:
       - "8083:8083"
     environment:
@@ -182,7 +184,9 @@ services:
         condition: service_healthy
 
   evidence-service:
-    build: ./microservices/evidence-service
+    build:
+      context: ./microservices
+      dockerfile: evidence-service/Dockerfile
     ports:
       - "8084:8084"
     environment:
@@ -204,7 +208,9 @@ services:
       - evidence-uploads:/app/uploads
 
   notification-service:
-    build: ./microservices/notification-service
+    build:
+      context: ./microservices
+      dockerfile: notification-service/Dockerfile
     ports:
       - "8086:8086"
     environment:
@@ -231,7 +237,9 @@ services:
         condition: service_healthy
 
   report-service:
-    build: ./microservices/report-service
+    build:
+      context: ./microservices
+      dockerfile: report-service/Dockerfile
     ports:
       - "8087:8087"
     environment:
@@ -253,7 +261,9 @@ services:
       - report-uploads:/app/uploads
 
   ops-service:
-    build: ./microservices/ops-service
+    build:
+      context: ./microservices
+      dockerfile: ops-service/Dockerfile
     ports:
       - "8088:8088"
     environment:
@@ -276,7 +286,7 @@ services:
     volumes:
       - ops-uploads:/app/uploads
 
-# ── Named volumes ─────────────────────────────────────────────────────────────
+# â”€â”€ Named volumes â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 volumes:
   db-auth-data:
   db-audit-data:

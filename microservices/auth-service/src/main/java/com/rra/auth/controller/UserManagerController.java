@@ -101,8 +101,12 @@ public class UserManagerController {
     public ResponseEntity<Map<String, String>> resetPassword(@PathVariable Long id,
                                                              @Valid @RequestBody PasswordResetRequest request,
                                                              @CurrentUser User actor) {
-        userManagementService.resetPassword(id, request.getReason(), actor);
-        return ResponseEntity.ok(Map.of("message", "Password reset successfully"));
+        boolean emailSent = userManagementService.resetPassword(id, request.getReason(), actor);
+        String message = emailSent
+                ? "Password reset successfully. Temporary password emailed to the user."
+                : "Password was reset, but the temporary password email could not be sent. "
+                        + "Contact the user and provide the temporary password through a secure channel.";
+        return ResponseEntity.ok(Map.of("message", message, "emailSent", String.valueOf(emailSent)));
     }
 
     @GetMapping("/signup-requests")

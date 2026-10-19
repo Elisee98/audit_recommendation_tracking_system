@@ -51,6 +51,7 @@ public class BackupService {
     private final int retentionDays;
     private final String pgBinPath;
     private final String configuredDatabases;
+    private final int failedRetentionDays;
 
     public BackupService(BackupRepository backupRepository,
                          BackupCommandRunner commandRunner,
@@ -60,7 +61,8 @@ public class BackupService {
                          @Value("${backup.storage.path:./uploads/backups}") String storagePath,
                          @Value("${backup.retention.days:30}") int retentionDays,
                          @Value("${backup.pg-bin-path:}") String pgBinPath,
-                         @Value("${ops.databases:auth_db,audit_recommendation_db,evidence_db,notification_db,report_db,ops_db}") String configuredDatabases) {
+                         @Value("${ops.databases:auth_db,audit_recommendation_db,evidence_db,notification_db,report_db,ops_db}") String configuredDatabases,
+                          @Value("${backup.retention.failed-days:7}") int failedRetentionDays) {
         this.backupRepository = backupRepository;
         this.commandRunner = commandRunner;
         this.datasourceUrl = datasourceUrl;
@@ -70,6 +72,7 @@ public class BackupService {
         this.retentionDays = retentionDays;
         this.pgBinPath = pgBinPath;
         this.configuredDatabases = configuredDatabases;
+        this.failedRetentionDays = failedRetentionDays;
     }
 
     // ------------------------------------------------------------------
@@ -241,8 +244,7 @@ public class BackupService {
             BackupCommandResult result = commandRunner.execute(command, environment);
 
             if (result.timedOut()) {
-                backup.setStatus(BackupStatus.FAILED);
-                backupRepository.save(backup);
+                markFailed(backup, "Backup timed out after 60 minutes (pg_dump was killed)");
                 throw new BusinessRuleException("Backup timed out after 60 minutes (pg_dump was killed)");
             }
 
@@ -256,27 +258,32 @@ public class BackupService {
                 return backup;
             }
 
-            backup.setStatus(BackupStatus.FAILED);
-            backupRepository.save(backup);
             String message = "Backup failed (pg_dump exit code " + result.exitCode() + ")";
             if (result.output() != null && !result.output().isBlank()) {
                 message += ": " + result.output().trim();
             }
+            markFailed(backup, message);
             log.error(message);
             throw new BusinessRuleException(message);
         } catch (BusinessRuleException e) {
             if (backup.getStatus() != BackupStatus.FAILED) {
-                backup.setStatus(BackupStatus.FAILED);
-                backupRepository.save(backup);
+                markFailed(backup, e.getMessage());
             }
             log.error("Backup failed: {}", e.getMessage(), e);
             throw e;
         } catch (Exception e) {
-            backup.setStatus(BackupStatus.FAILED);
-            backupRepository.save(backup);
+            markFailed(backup, "Failed to create backup: " + e.getMessage());
             log.error("Backup failed unexpectedly: {}", e.getMessage(), e);
             throw new BusinessRuleException("Failed to create backup: " + e.getMessage(), e);
         }
+    }
+
+    /** Persist FAILED status together with the reason so the UI can show it. */
+    private void markFailed(Backup backup, String message) {
+        backup.setStatus(BackupStatus.FAILED);
+        String trimmed = message != null && message.length() > 2000 ? message.substring(0, 2000) : message;
+        backup.setErrorMessage(trimmed);
+        backupRepository.save(backup);
     }
 
     /**
@@ -399,13 +406,33 @@ public class BackupService {
         }
     }
 
-    /** Remove backups older than {@code backup.retention.days}; restored ones are kept. */
+    /**
+     * Standalone retention sweep — runs even when no backup succeeds.
+     * Previously cleanup only ran after a successful create, so FAILED rows
+     * accumulated forever whenever pg_dump was broken.
+     */
+    @Scheduled(cron = "${backup.retention.cron:0 30 2 * * ?}")
+    public void scheduledRetentionCleanup() {
+        log.info("Starting scheduled retention cleanup (older than {} days)...", retentionDays);
+        cleanupOldBackups();
+    }
+
+    /**
+     * Remove backups older than {@code backup.retention.days}; restored ones
+     * are kept. FAILED rows are kept for {@code backup.retention.failed-days}
+     * (default 7) so admins can still diagnose recent failures from the UI.
+     */
     private void cleanupOldBackups() {
         try {
-            LocalDateTime cutoffDate = LocalDateTime.now().minusDays(retentionDays);
+            LocalDateTime now = LocalDateTime.now();
+            LocalDateTime generalCutoff = now.minusDays(retentionDays);
+            LocalDateTime failedCutoff = now.minusDays(Math.max(1, failedRetentionDays));
             List<Backup> oldBackups = backupRepository.findAllByOrderByCreatedAtDesc().stream()
-                    .filter(b -> b.getCreatedAt() != null && b.getCreatedAt().isBefore(cutoffDate))
+                    .filter(b -> b.getCreatedAt() != null)
                     .filter(b -> b.getStatus() != BackupStatus.RESTORED)
+                    .filter(b -> b.getStatus() == BackupStatus.FAILED
+                            ? b.getCreatedAt().isBefore(failedCutoff)
+                            : b.getCreatedAt().isBefore(generalCutoff))
                     .toList();
 
             for (Backup backup : oldBackups) {

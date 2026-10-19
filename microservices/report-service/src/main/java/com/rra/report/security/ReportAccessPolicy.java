@@ -25,6 +25,34 @@ public class ReportAccessPolicy {
             "ROLE_DIRECTOR", "ROLE_ASSISTANT_COMMISSIONER", "ROLE_COMMISSIONER",
             "ROLE_COMMISSIONER_GENERAL", "ROLE_ADMIN");
 
+    private static final Set<String> MATRIX_ROLES = Set.of(
+            "ROLE_DIRECTOR_IA", "ROLE_DIRECTOR", "ROLE_TEAM_LEADER_QMS");
+
+    /** Summary Matrix access: Director IA, Unit Director, Team Leader QMS. */
+    public boolean canAccessSummaryMatrix() {
+        return hasAnyAuthority(MATRIX_ROLES);
+    }
+
+    public void requireSummaryMatrixAccess() {
+        if (!canAccessSummaryMatrix()) {
+            throw new AccessDeniedException("Summary Matrix requires Director IA, Unit Director or Team Leader QMS role");
+        }
+    }
+
+    public boolean isDirectorIa() { return hasAnyAuthority(Set.of("ROLE_DIRECTOR_IA")); }
+
+    public boolean isTeamLeaderQms() { return hasAnyAuthority(Set.of("ROLE_TEAM_LEADER_QMS")); }
+
+    /**
+     * Unit Director = ROLE_DIRECTOR with a verified subUnit. ASSISTANT_COMMISSIONER
+     * and COMMISSIONER are department leadership without unit assignment in the
+     * existing model, so they are NOT matrix-authorized (fail closed) even though
+     * the User.subUnit column technically exists for every role.
+     */
+    public boolean isUnitScopedLeader() {
+        return hasAnyAuthority(Set.of("ROLE_DIRECTOR"));
+    }
+
     /** True when the current user may only see/export their own department's data. */
     public boolean isDepartmentScoped() {
         return hasAnyAuthority(DEPARTMENT_SCOPED_ROLES);

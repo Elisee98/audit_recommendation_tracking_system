@@ -60,6 +60,68 @@ public final class PermissionUtil {
         return user.getRole() == auditorRoleForType(rec.getRecommendationType());
     }
 
+    /** Workflow statuses in which an auditor still owns the record for action. */
+    public static final Set<AuditRecommendation.WorkflowStatus> AUDIT_QUEUE_STATUSES = Set.of(
+            AuditRecommendation.WorkflowStatus.FORWARDED_TO_INTERNAL_AUDIT,
+            AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION,
+            AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED,
+            AuditRecommendation.WorkflowStatus.PROPOSED_TO_DIRECTOR,
+            AuditRecommendation.WorkflowStatus.RETURNED_TO_AUDITOR,
+            AuditRecommendation.WorkflowStatus.RETURNED_BY_DIRECTOR);
+
+    /**
+     * Transitions on which the owner (uploader + assigned auditor) is told the
+     * record moved. RETURNED_TO_AUDITOR and RETURNED_TO_FOCAL_PERSON are
+     * excluded: their existing notifications already cover the right people.
+     */
+    public static final Set<AuditRecommendation.WorkflowStatus> VALIDATION_OWNER_NOTIFY_STATUSES = Set.of(
+            AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION,
+            AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED,
+            AuditRecommendation.WorkflowStatus.PROPOSED_TO_DIRECTOR,
+            AuditRecommendation.WorkflowStatus.VALIDATED_BY_DIRECTOR,
+            AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR,
+            AuditRecommendation.WorkflowStatus.RETURNED_BY_DIRECTOR);
+
+    /**
+     * Auditor queue rule. An auditor sees a recommendation only when they are
+     * the department's assigned responsible auditor for it, or a department
+     * staff member assigned to it as an auditee. The uploader is never the
+     * default queue owner; they stay recorded for history.
+     */
+    public static boolean isAuditorForQueue(UserInfo user, AuditRecommendation rec) {
+        if (user == null || rec == null) return false;
+        Role role = user.getRole();
+        if (role == Role.INTERNAL_AUDITOR || role == Role.QMS_AUDITOR) {
+            return isAuditorForAssignment(user, rec);
+        }
+        if (role == Role.DEPARTMENTAL_STAFF) {
+            return isAssignedAuditee(user, rec);
+        }
+        if (isDepartmentalLeader(user)) {
+            return canViewInDepartmentQueue(user, rec);
+        }
+        return true;
+    }
+
+    /**
+     * The department's responsible auditor for this recommendation. The creator
+     * is recorded for history but never gates the queue on their own creation.
+     */
+    public static boolean isAuditorForAssignment(UserInfo user, AuditRecommendation rec) {
+        if (user == null || rec == null) return false;
+        String me = user.getEmail() != null ? user.getEmail().trim().toLowerCase() : null;
+        if (me == null) return false;
+        return hasText(rec.getAssignedAuditorEmails())
+                && java.util.Arrays.stream(rec.getAssignedAuditorEmails().split(","))
+                .map(String::trim).map(String::toLowerCase)
+                .collect(java.util.stream.Collectors.toSet())
+                .contains(me);
+    }
+
+    /**
+     * The department's responsible auditor for this recommendation. The creator
+     * is recorded for history but never gates the queue on their own creation.
+     */
     public static boolean isDirectorForRec(UserInfo user, AuditRecommendation rec) {
         if (user == null || rec == null) return false;
         return user.getRole() == directorRoleForType(rec.getRecommendationType());

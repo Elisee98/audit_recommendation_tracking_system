@@ -72,9 +72,16 @@ const RecommendationDetailPage = () => {
         return;
       }
       setRec(data);
+      // Data-only visibility fix: creation-time uploads live in supporting_files,
+      // department evidence lives in evidence. Merge both so review never shows
+      // "No attachments" when files were already uploaded at create.
       try {
-        const files = await evidenceService.getEvidence(id);
-        setAttachments(files || []);
+        const [ev, supporting] = await Promise.all([
+          evidenceService.getEvidence(id).catch(() => []),
+          evidenceService.getSupportingFiles(id).catch(() => []),
+        ]);
+        const norm = (list, source) => (Array.isArray(list) ? list : []).map((f) => ({ ...f, source: f.source || source }));
+        setAttachments([...norm(ev, 'evidence'), ...norm(supporting, 'supporting-file')]);
       } catch {
         setAttachments([]);
       }
@@ -235,6 +242,7 @@ const RecommendationDetailPage = () => {
               <div className="info-grid">
                 <Row label="Responsible Department" value={rec.responsibleDepartment} />
                 <Row label="Responsible Auditor" value={formatResponsibleStaff(rec.responsibleStaff)} />
+                <Row label="Focal Person" value={rec.assignedFocalPerson || rec.assignedImplementingStaff || '—'} />
               </div>
               <WideRow label="Implementation Timeline" value={rec.implementationTimeline} />
             </section>
@@ -294,13 +302,17 @@ const RecommendationDetailPage = () => {
                         )}
                       </div>
                       <button
-                        onClick={() => evidenceService.openFile(att.id, att.fileName)}
+                        onClick={() => (att.source === 'supporting-file'
+                          ? evidenceService.openSupportingFile(att.id, att.fileName)
+                          : evidenceService.openFile(att.id, att.fileName))}
                         style={{ padding: '0.5rem 1.1rem', borderRadius: '8px', border: 'none', background: 'var(--color-primary)', color: 'var(--color-on-primary)', fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
                       >
                         View
                       </button>
                       <button
-                        onClick={() => evidenceService.downloadFile(att.id, att.fileName)}
+                        onClick={() => (att.source === 'supporting-file'
+                          ? evidenceService.downloadSupportingFile(att.id, att.fileName)
+                          : evidenceService.downloadFile(att.id, att.fileName))}
                         style={{ padding: '0.5rem 1.1rem', borderRadius: '8px', border: '1px solid var(--color-border-strong)', background: 'var(--color-surface)', color: 'var(--color-primary)', fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
                       >
                         Download

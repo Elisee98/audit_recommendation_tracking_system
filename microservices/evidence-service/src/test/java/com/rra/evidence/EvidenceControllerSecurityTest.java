@@ -1,28 +1,34 @@
 package com.rra.evidence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDateTime;
 import java.util.Collections;
+import java.util.Map;
 
 import com.rra.evidence.controller.EvidenceController;
 import com.rra.evidence.dto.EvidenceResponse;
 import com.rra.evidence.logging.GlobalExceptionHandler;
-import com.rra.evidence.security.CurrentUserArgumentResolver;
+import com.rra.common.security.CurrentUserArgumentResolver;
 import com.rra.evidence.security.EvidenceAccessPolicy;
 import com.rra.evidence.service.EvidenceService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.GrantedAuthority;
@@ -154,6 +160,23 @@ class EvidenceControllerSecurityTest {
     void unauthenticatedCannotListAllEvidence() throws Exception {
         mockMvc.perform(get("/api/evidence").header("X-User-Email", "staff@rra.gov.rw"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void departmentStaffCanUploadMultipleEvidenceFiles() throws Exception {
+        authenticate("DEPARTMENTAL_STAFF");
+        when(service.uploadMultiple(any(), anyLong(), any(), anyString(), any(), any(), any()))
+                .thenReturn(Map.of("uploaded", java.util.List.of(), "rejected", java.util.List.of()));
+
+        mockMvc.perform(multipart("/api/evidence/22/upload-multiple")
+                        .file(new MockMultipartFile("files", "a.pdf", "application/pdf", "a".getBytes()))
+                        .file(new MockMultipartFile("files", "b.png", "image/png", "b".getBytes()))
+                        .header("X-User-Email", "staff@rra.gov.rw"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.uploaded").isArray())
+                .andExpect(jsonPath("$.rejected").isArray());
+
+        verify(service).uploadMultiple(any(), eq(22L), any(), eq("staff@rra.gov.rw"), any(), any(), any());
     }
 
     // ── policy semantics ──

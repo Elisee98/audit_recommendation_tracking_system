@@ -54,6 +54,22 @@ class RecommendationRoutingTest {
         assertThat(PermissionUtil.isDirectorForRec(qmsLead, internal)).isFalse();
     }
 
+    @Test
+    void assignedAuditorQueueExcludesUnassignedCreator() {
+        AuditRecommendation rec = new AuditRecommendation();
+        rec.setRecommendationType(AuditRecommendation.RecommendationType.IA);
+        rec.setUploadedByUserEmail("creator@rra.gov.rw");
+        rec.setAssignedAuditorEmails("auditor.dept@rra.gov.rw");
+
+        UserInfo creator = user(Role.INTERNAL_AUDITOR);
+        creator.setEmail("creator@rra.gov.rw");
+        UserInfo assigned = user(Role.INTERNAL_AUDITOR);
+        assigned.setEmail("auditor.dept@rra.gov.rw");
+
+        assertThat(PermissionUtil.isAuditorForQueue(assigned, rec)).isTrue();
+        assertThat(PermissionUtil.isAuditorForQueue(creator, rec)).isFalse();
+    }
+
     private UserInfo user(Role role) {
         UserInfo user = new UserInfo();
         user.setRole(role);

@@ -11,7 +11,7 @@ import com.rra.audit.dto.DeadlineUpdateRequest;
 import com.rra.audit.dto.InternalAuditDispatchRequest;
 import com.rra.audit.dto.ReassignRecommendationRequest;
 import com.rra.audit.dto.WorkflowUpdateRequest;
-import com.rra.audit.security.CurrentUser;
+import com.rra.common.security.CurrentUser;
 import com.rra.audit.service.AuditRecommendationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

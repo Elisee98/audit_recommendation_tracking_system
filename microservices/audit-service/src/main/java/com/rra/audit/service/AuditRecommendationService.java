@@ -16,6 +16,7 @@ import com.rra.audit.dto.InternalAuditDispatchRequest;
 import com.rra.audit.dto.ReassignRecommendationRequest;
 import com.rra.audit.dto.WorkflowUpdateRequest;
 import com.rra.audit.client.EvidenceClient;
+import com.rra.audit.client.UserClient;
 import com.rra.audit.exception.BusinessRuleException;
 import com.rra.audit.exception.ResourceNotFoundException;
 import com.rra.audit.model.AuditRecommendation;
@@ -39,6 +40,7 @@ public class AuditRecommendationService {
     private final AuditRecommendationEntityMapper entityMapper;
     private final AuditRecommendationWorkflowService workflowService;
     private final EvidenceClient evidenceClient;
+    private final UserClient userClient;
 
     public AuditRecommendationService(AuditRecommendationRepository auditRecommendationRepository,
                                       CurrentUserContext currentUserContext,
@@ -46,7 +48,8 @@ public class AuditRecommendationService {
                                       AuditRecommendationChangeLogService changeLogService,
                                       AuditRecommendationEntityMapper entityMapper,
                                       AuditRecommendationWorkflowService workflowService,
-                                      EvidenceClient evidenceClient) {
+                                      EvidenceClient evidenceClient,
+                                      UserClient userClient) {
         this.auditRecommendationRepository = auditRecommendationRepository;
         this.currentUserContext = currentUserContext;
         this.notificationService = notificationService;
@@ -54,6 +57,7 @@ public class AuditRecommendationService {
         this.entityMapper = entityMapper;
         this.workflowService = workflowService;
         this.evidenceClient = evidenceClient;
+        this.userClient = userClient;
     }
 
     public BulkAuditRecommendationResponse createBulkRecommendations(BulkAuditRecommendationRequest request,
@@ -129,6 +133,19 @@ public class AuditRecommendationService {
 
         recommendation = auditRecommendationRepository.save(recommendation);
 
+        // Ownership record (uploader) is kept for history; the department's
+        // responsible auditor is the queue owner for the recommendation.
+        String effectiveDepartment = departmentName != null && !departmentName.trim().isEmpty()
+                ? departmentName.trim() : recommendation.getResponsibleDepartment();
+        if (effectiveDepartment != null && !effectiveDepartment.trim().isEmpty()) {
+            List<String> responsibleAuditors = userClient.findResponsibleAuditors(
+                    effectiveDepartment.trim(), authToken);
+            if (!responsibleAuditors.isEmpty()) {
+                recommendation.setAssignedAuditorEmails(String.join(",", responsibleAuditors));
+                recommendation = auditRecommendationRepository.save(recommendation);
+            }
+        }
+
         linkEvidenceIfRequested(request, recommendation.getId(), authToken);
 
         changeLogService.logChange(recommendation, user,
@@ -139,10 +156,11 @@ public class AuditRecommendationService {
         // notification-service may be down during a demo. Best-effort only.
         if (!isDraft) {
             try {
+                notificationService.notifyResponsibleAuditorOfAssignment(recommendation, authToken);
                 notificationService.notifyDirectorsOfNewRecommendation(recommendation, authToken);
             } catch (Exception notificationError) {
                 org.slf4j.LoggerFactory.getLogger(AuditRecommendationService.class)
-                        .warn("Post-save director notification failed for {}: {}",
+                        .warn("Post-save notification failed for {}: {}",
                                 recommendation.getRecommendationNumber(), notificationError.getMessage());
             }
         }
@@ -412,7 +430,7 @@ public AuditRecommendationResponse getRecommendationById(Long id, String userEma
             if (!PermissionUtil.isQmsRecommendation(rec)) return false;
         }
         if (PermissionUtil.isAuditor(user)) {
-            return rec.getUploadedByUserEmail() != null && rec.getUploadedByUserEmail().equalsIgnoreCase(user.getEmail());
+            return PermissionUtil.isAuditorForQueue(user, rec);
         }
         if (PermissionUtil.isDepartmentScopedUser(user)) {
             return PermissionUtil.canViewInDepartmentQueue(user, rec);

@@ -254,12 +254,6 @@ public class DepartmentResponseService {
         if (!PermissionUtil.isDirectorForRec(user, recommendation)) {
             throw new BusinessRuleException("Only the responsible director can give the final validation.");
         }
-        AuditRecommendation.WorkflowStatus ws = recommendation.getWorkflowStatus();
-        if (ws != AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED
-                || response.getAuditorValidatedBy() == null
-                || response.getAuditorValidatedAt() == null) {
-            throw new BusinessRuleException("The responsible auditor must validate this response before director review.");
-        }
 
         AuditRecommendation.ValidationStatus verdict = parseValidationStatus(validationStatus);
         if (verdict == null) {
@@ -309,12 +303,6 @@ public class DepartmentResponseService {
 
         if (!PermissionUtil.isDirectorForRec(user, recommendation)) {
             throw new BusinessRuleException("Only the responsible director can return this response.");
-        }
-        AuditRecommendation.WorkflowStatus ws = recommendation.getWorkflowStatus();
-        if (ws != AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED
-                || response.getAuditorValidatedBy() == null
-                || response.getAuditorValidatedAt() == null) {
-            throw new BusinessRuleException("The responsible auditor must validate this response before director review.");
         }
 
         response.setStatus(DepartmentResponse.ResponseStatus.RETURNED_TO_DEPARTMENT);

@@ -3,10 +3,11 @@ package com.rra.evidence.controller;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import com.rra.evidence.dto.EvidenceResponse;
 import com.rra.evidence.dto.EvidenceLinkRequest;
-import com.rra.evidence.security.CurrentUser;
+import com.rra.common.security.CurrentUser;
 import com.rra.evidence.security.EvidenceAccessPolicy;
 import com.rra.evidence.service.EvidenceService;
 import org.springframework.core.io.Resource;
@@ -172,6 +173,26 @@ public class EvidenceController {
    @RequestHeader(value = "X-User-Department", required = false) String userDepartment,
    @RequestHeader(value = "X-User-Role", required = false) String userRole) throws IOException {
    return upload(file, recommendationId, description, userEmail, authToken, userDepartment, userRole);
+   }
+
+   /**
+    * Multi-file evidence upload for one recommendation. Lets the focal person
+    * attach several files in a single submission. Each file is persisted via the
+    * same scan/store/notify path as {@link #upload}; oversized/empty files are
+    * reported under {@code rejected} instead of failing the whole request.
+    * Returns {@code { uploaded: [...], rejected: [...] }}.
+    */
+   @PostMapping(value = "/{recommendationId}/upload-multiple", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+   public ResponseEntity<Map<String, Object>> uploadRecommendationEvidenceMultiple(
+   @PathVariable Long recommendationId,
+   @RequestParam("files") MultipartFile[] files,
+   @RequestParam(value = "description", required = false) String description,
+   @CurrentUser String userEmail,
+   @RequestHeader(value = "Authorization", required = false) String authToken,
+   @RequestHeader(value = "X-User-Department", required = false) String userDepartment,
+   @RequestHeader(value = "X-User-Role", required = false) String userRole) throws IOException {
+   return ResponseEntity.status(HttpStatus.CREATED)
+   .body(service.uploadMultiple(files, recommendationId, description, userEmail, authToken, userDepartment, userRole));
    }
 
     @GetMapping

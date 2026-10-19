@@ -240,12 +240,16 @@ public class ReportService {
 
             if (isFullyImplemented(r)) {
                 stats.setFullyImplemented(stats.getFullyImplemented() + 1);
+                stats.setCompleted(stats.getCompleted() + 1);
             } else if (isNotImplemented(r)) {
                 stats.setNotImplemented(stats.getNotImplemented() + 1);
+                stats.setPending(stats.getPending() + 1);
             } else if (isInProgress(r)) {
                 stats.setInProgress(stats.getInProgress() + 1);
+                stats.setPending(stats.getPending() + 1);
             } else {
                 stats.setOpen(stats.getOpen() + 1);
+                stats.setPending(stats.getPending() + 1);
             }
 
             if (r.getDeadline() != null && r.getDeadline().isBefore(today) && !isFullyImplemented(r)) {
@@ -286,7 +290,8 @@ public class ReportService {
                               boolean departmentScoped, String authToken) throws IOException {
         List<AuditRecommendationProjection> data = scopeByDepartment(
                 auditClient.fetchByDepartment(department, authToken), userDepartment, departmentScoped);
-        return exporter.toXlsx(filterForExport(data, scope, sortBy, sortDir, dateFrom, dateTo));
+        return exporter.toXlsx(filterForExport(data, scope, sortBy, sortDir, dateFrom, dateTo),
+                department == null || department.isBlank() ? "All departments" : department);
     }
 
     public byte[] exportPdf(String department, String scope, String sortBy, String sortDir,

@@ -324,6 +324,9 @@ public class AuditRecommendationWorkflowService {
 
         if (request.getWorkflowStatus() != null && recommendation.getWorkflowStatus() != oldWorkflowStatus) {
             AuditRecommendation.WorkflowStatus newStatus = recommendation.getWorkflowStatus();
+            if (PermissionUtil.VALIDATION_OWNER_NOTIFY_STATUSES.contains(newStatus)) {
+                notificationService.notifyOwnerOfValidation(recommendation, authToken);
+            }
             if (newStatus == AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION) {
                 notificationService.notifyRecommendationSubmitted(recommendation, authToken);
             } else if (newStatus == AuditRecommendation.WorkflowStatus.VALIDATED_BY_DIRECTOR) {

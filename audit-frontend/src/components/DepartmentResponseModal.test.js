@@ -8,7 +8,7 @@ jest.mock('../services/api', () => ({
   auditRecommendationService: {
     getRecommendationById: jest.fn().mockResolvedValue({ id: 22, recommendationType: 'IA' }),
   },
-  evidenceService: { uploadEvidence: jest.fn() },
+  evidenceService: { uploadEvidence: jest.fn(), uploadEvidenceMultiple: jest.fn().mockResolvedValue({ uploaded: [], rejected: [] }) },
   departmentResponseService: {
     getByRecommendation: jest.fn().mockResolvedValue(null),
     saveResponse: jest.fn().mockResolvedValue({}),
@@ -74,5 +74,43 @@ describe('DepartmentResponseModal — assessment cards', () => {
     fireEvent.click(screen.getByRole('radio', { name: /In Progress/ }));
     await waitFor(() => expect(screen.getByRole('radio', { name: /In Progress/ })).toBeChecked());
     await waitFor(() => expect(justification()).toBeRequired());
+  });
+
+  it('accepts multiple evidence files and uploads them together on submit', async () => {
+    const { container } = render(<DepartmentResponseModal recommendationId={22} onClose={() => {}} onSuccess={() => {}} />);
+    await waitFor(() => expect(screen.getByText('Partially Implemented')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('radio', { name: /Fully Implemented/ }));
+
+    ['implementationActivities', 'personCarriedOut', 'description', 'attachmentDescription'].forEach((id) => {
+      fireEvent.change(container.querySelector(`#${id}`), { target: { value: 'filled' } });
+    });
+
+    // Attach two files at once via the (now multiple) file input.
+    const fileInput = container.querySelector('#attachment');
+    fireEvent.change(fileInput, {
+      target: {
+        files: [
+          new File(['a'], 'first.pdf', { type: 'application/pdf' }),
+          new File(['b'], 'second.png', { type: 'image/png' }),
+        ],
+      },
+    });
+
+    // Both selected files are listed with a remove control.
+    await waitFor(() => {
+      expect(screen.getByTitle('first.pdf')).toBeInTheDocument();
+      expect(screen.getByTitle('second.png')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /submit|response/i }));
+
+    await waitFor(() => {
+      const { evidenceService } = require('../services/api');
+      expect(evidenceService.uploadEvidenceMultiple).toHaveBeenCalledTimes(1);
+      const [recId, files] = evidenceService.uploadEvidenceMultiple.mock.calls[0];
+      expect(recId).toBe(22);
+      expect(files.map((f) => f.name)).toEqual(['first.pdf', 'second.png']);
+    });
   });
 });

@@ -6,7 +6,7 @@ import com.rra.audit.dto.AuditRecommendationRequest;
 import com.rra.audit.dto.AuditRecommendationResponse;
 import com.rra.audit.dto.BulkAuditRecommendationRequest;
 import com.rra.audit.dto.BulkAuditRecommendationResponse;
-import com.rra.audit.security.CurrentUser;
+import com.rra.common.security.CurrentUser;
 import com.rra.audit.service.QmsAuditService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

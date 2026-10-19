@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   getUserRole, getUserEmail, getUserDepartment, isDepartmentalLeader, logout,
-  canUploadRecommendations, isAuditor,
+  canUploadRecommendations, isAuditor, canAccessSummaryMatrix,
   canAccessAdminFeatures, canAccessUserManagement, canManageExistingUsers, canSubmitDepartmentEvidence,
   getSignupApprovalDelegated, isManagementRole, canRequestMeetings,
 } from '../utils/roleUtils';
@@ -215,27 +215,51 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
                 </button>
 
                 <button
-                  className={`nav-reports-row nav-reports-row--open${statusParam === 'OPEN' ? ' active' : ''}`}
-                  onClick={() => goToReports('OPEN')}
+                  className={`nav-reports-row nav-reports-row--not-implemented${statusParam === 'NOT_IMPLEMENTED' ? ' active' : ''}`}
+                  onClick={() => goToReports('NOT_IMPLEMENTED')}
                 >
                   <span className="nav-reports-chip">
                     <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
                     </svg>
                   </span>
-                  <span className="nav-reports-row-label">Open recommendations</span>
+                  <span className="nav-reports-row-label">Not Implemented</span>
                 </button>
 
                 <button
-                  className={`nav-reports-row nav-reports-row--closed${statusParam === 'CLOSED' ? ' active' : ''}`}
-                  onClick={() => goToReports('CLOSED')}
+                  className={`nav-reports-row nav-reports-row--partially-implemented${statusParam === 'PARTIALLY_IMPLEMENTED' ? ' active' : ''}`}
+                  onClick={() => goToReports('PARTIALLY_IMPLEMENTED')}
                 >
                   <span className="nav-reports-chip">
-                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
+                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
                     </svg>
                   </span>
-                  <span className="nav-reports-row-label">Closed recommendations</span>
+                  <span className="nav-reports-row-label">Partially Implemented</span>
+                </button>
+
+                <button
+                  className={`nav-reports-row nav-reports-row--fully-implemented${statusParam === 'FULLY_IMPLEMENTED' ? ' active' : ''}`}
+                  onClick={() => goToReports('FULLY_IMPLEMENTED')}
+                >
+                  <span className="nav-reports-chip">
+                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                    </svg>
+                  </span>
+                  <span className="nav-reports-row-label">Fully Implemented</span>
+                </button>
+
+                <button
+                  className={`nav-reports-row nav-reports-row--beyond-control${statusParam === 'BEYOND_RRA_MANAGEMENT_CONTROL' ? ' active' : ''}`}
+                  onClick={() => goToReports('BEYOND_RRA_MANAGEMENT_CONTROL')}
+                >
+                  <span className="nav-reports-chip">
+                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                    </svg>
+                  </span>
+                  <span className="nav-reports-row-label">Beyond RRA Management Control</span>
                 </button>
 
                 {userRole && isManagementRole(userRole) && (
@@ -250,6 +274,21 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
                       </svg>
                     </span>
                     <span className="nav-reports-row-label">Action</span>
+                  </button>
+                )}
+                {userRole && canAccessSummaryMatrix(userRole) && (
+                  <button
+                    className={`nav-reports-row nav-reports-row--progress${location.pathname.startsWith('/reports/summary-matrix') ? ' active' : ''}`}
+                    onClick={() => navigate('/reports/summary-matrix')}
+                  >
+                    <span className="nav-reports-chip">
+                      <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="3" width="18" height="18" rx="2" />
+                        <line x1="3" y1="9" x2="21" y2="9" />
+                        <line x1="9" y1="21" x2="9" y2="9" />
+                      </svg>
+                    </span>
+                    <span className="nav-reports-row-label">Summary Matrix</span>
                   </button>
                 )}
                 </div>

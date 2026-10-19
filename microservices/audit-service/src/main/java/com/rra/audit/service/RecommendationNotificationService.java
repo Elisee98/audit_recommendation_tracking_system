@@ -2,6 +2,7 @@ package com.rra.audit.service;
 
 import java.util.List;
 import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import com.rra.audit.client.NotificationClient;
@@ -134,6 +135,51 @@ public void notifyResponsibleAuditorOfDispatch(AuditRecommendation rec, String a
     // ------------------------------------------------------------------
     // Recipient helpers
     // ------------------------------------------------------------------
+
+    /**
+     * Assignment-stage notification: tells the department's responsible auditor
+     * that the recommendation is now in their queue. RecId lets the bell route
+     * to the record.
+     */
+    public void notifyResponsibleAuditorOfAssignment(AuditRecommendation rec, String authToken) {
+        if (rec == null) return;
+        Set<String> recipients = assignedAuditorEmails(rec);
+        if (recipients.isEmpty()) return;
+        String dept = rec.getResponsibleDepartment() != null ? rec.getResponsibleDepartment() : "Not specified";
+        for (String recipient : recipients) {
+            notificationClient.notifyResponsibleAuditorOfAssignment(
+                    recipient, rec.getRecommendationNumber(), rec.getId(), rec.getFindingTitle(), dept, authToken);
+        }
+    }
+
+    /**
+     * Validation-stage notification to the recommendation's owner: the uploader
+     * (recorded for history) plus the assigned responsible auditor. Fired when
+     * the record enters a validation stage; the existing department/management
+     * fan-outs are untouched.
+     */
+    public void notifyOwnerOfValidation(AuditRecommendation rec, String authToken) {
+        if (rec == null) return;
+        LinkedHashSet<String> recipients = new LinkedHashSet<>(assignedAuditorEmails(rec));
+        if (rec.getUploadedByUserEmail() != null) recipients.add(rec.getUploadedByUserEmail());
+        if (recipients.isEmpty()) return;
+        String dept = rec.getResponsibleDepartment() != null ? rec.getResponsibleDepartment() : "Not specified";
+        String status = rec.getWorkflowStatus() != null ? rec.getWorkflowStatus().name() : "UNKNOWN";
+        for (String recipient : recipients) {
+            notificationClient.notifyValidationStage(
+                    recipient, rec.getRecommendationNumber(), rec.getId(), rec.getFindingTitle(), dept, status, authToken);
+        }
+    }
+
+    /** Assigned responsible auditor emails from the recommendation (csv). */
+    private Set<String> assignedAuditorEmails(AuditRecommendation rec) {
+        if (rec == null || rec.getAssignedAuditorEmails() == null || rec.getAssignedAuditorEmails().isBlank()) {
+            return Set.of();
+        }
+        return java.util.Arrays.stream(rec.getAssignedAuditorEmails().split(","))
+                .map(String::trim).filter(s -> !s.isEmpty())
+                .collect(Collectors.toCollection(LinkedHashSet::new));
+    }
 
     private List<UserInfo> usersByRole(String role, String authToken) {
         return userClient.findByRole(role, authToken).stream()

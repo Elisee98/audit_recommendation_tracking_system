@@ -60,6 +60,10 @@ public class Backup {
     @Column(name = "restored_by")
     private String restoredBy;
 
+    /** Why a backup failed (pg_dump exit code + stderr). Null for successes. */
+    @Column(name = "error_message", columnDefinition = "TEXT")
+    private String errorMessage;
+
     @PrePersist
     protected void onCreate() {
         if (createdAt == null) {
@@ -122,4 +126,7 @@ public class Backup {
 
     public String getRestoredBy() { return restoredBy; }
     public void setRestoredBy(String restoredBy) { this.restoredBy = restoredBy; }
+
+    public String getErrorMessage() { return errorMessage; }
+    public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
 }

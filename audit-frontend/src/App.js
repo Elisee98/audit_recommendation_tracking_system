@@ -9,6 +9,7 @@ import Dashboard from './components/Dashboard';
 import Settings from './components/Settings';
 import AuditEntry from './components/AuditEntry';
 import Reports from './components/Reports';
+import SummaryMatrix from './components/SummaryMatrix';
 import Action from './components/Action';
 import DirectorReview from './components/DirectorReview';
 import DirectorMonitoring from './components/DirectorMonitoring';
@@ -83,6 +84,7 @@ const App = () => {
 
         {/* Reports & analytics */}
         <Route path="/reports" element={<Protected><Reports /></Protected>} />
+        <Route path="/reports/summary-matrix" element={<Protected><SummaryMatrix /></Protected>} />
         <Route path="/reports/action" element={<Protected><Action /></Protected>} />
         <Route path="/recommendations/:id" element={<Protected><RecommendationDetailPage /></Protected>} />
 

@@ -21,7 +21,7 @@ import com.rra.ops.logging.GlobalExceptionHandler;
 import com.rra.ops.model.Backup;
 import com.rra.ops.model.Backup.BackupStatus;
 import com.rra.ops.model.Backup.BackupType;
-import com.rra.ops.security.CurrentUserArgumentResolver;
+import com.rra.common.security.CurrentUserArgumentResolver;
 import com.rra.ops.security.OpsAccessPolicy;
 import com.rra.ops.service.BackupService;
 import org.junit.jupiter.api.AfterEach;

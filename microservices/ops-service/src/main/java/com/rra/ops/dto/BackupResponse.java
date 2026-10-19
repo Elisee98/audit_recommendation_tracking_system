@@ -21,6 +21,8 @@ public class BackupResponse {
     private String description;
     private LocalDateTime restoredAt;
     private String restoredBy;
+    /** Populated only for FAILED backups; why the dump failed (exit code + stderr). */
+    private String errorMessage;
 
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
@@ -60,4 +62,7 @@ public class BackupResponse {
 
     public String getRestoredBy() { return restoredBy; }
     public void setRestoredBy(String restoredBy) { this.restoredBy = restoredBy; }
+
+    public String getErrorMessage() { return errorMessage; }
+    public void setErrorMessage(String errorMessage) { this.errorMessage = errorMessage; }
 }

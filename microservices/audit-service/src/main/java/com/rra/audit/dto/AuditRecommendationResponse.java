@@ -33,6 +33,9 @@ public class AuditRecommendationResponse {
     private String targetDivision;
     private String targetUnit;
     private String assignedAuditeeIds;
+    private String assignedAuditorEmails;
+    public String getAssignedAuditorEmails() { return assignedAuditorEmails; }
+    public void setAssignedAuditorEmails(String assignedAuditorEmails) { this.assignedAuditorEmails = assignedAuditorEmails; }
     private String implementationStatus;
     private String implementationStatusJustification;
     private String auditorFollowUp;

@@ -449,7 +449,7 @@ const handleDispatch = async (rec) => {
     // Status filter
     if (filterStatus === 'DISPATCH') list = list.filter((r) => r.workflowStatus === 'PENDING_DISPATCH');
     else if (filterStatus === 'PENDING') list = list.filter((r) => r.workflowStatus === 'PROPOSED_TO_DIRECTOR');
-    else if (filterStatus === 'VALIDATION_PHASE') list = list.filter((r) => r.workflowStatus === 'AUDITOR_VALIDATED');
+    else if (filterStatus === 'VALIDATION_PHASE') list = list.filter((r) => r.workflowStatus === 'AUDITOR_VALIDATED' || r.workflowStatus === 'SUBMITTED_FOR_VALIDATION');
     else if (filterStatus === 'RETURNED') list = list.filter((r) => r.workflowStatus === 'RETURNED_TO_AUDITOR');
     else if (filterStatus === 'VALIDATED') list = list.filter((r) => !!r.validationStatus);
 
@@ -491,7 +491,7 @@ const handleDispatch = async (rec) => {
   };
 
   const pendingDispatchCount = recommendations.filter((r) => r.workflowStatus === 'PENDING_DISPATCH').length;
-  const validationPhaseCount = recommendations.filter((r) => r.workflowStatus === 'AUDITOR_VALIDATED').length;
+  const validationPhaseCount = recommendations.filter((r) => r.workflowStatus === 'AUDITOR_VALIDATED' || r.workflowStatus === 'SUBMITTED_FOR_VALIDATION').length;
   const awaitingValidationCount = recommendations.filter((r) => r.workflowStatus === 'PROPOSED_TO_DIRECTOR').length;
   const returnedCount = recommendations.filter((r) => r.workflowStatus === 'RETURNED_TO_AUDITOR').length;
   const validatedCount = recommendations.filter((r) => Boolean(r.validationStatus)).length;
@@ -847,15 +847,7 @@ const handleDispatch = async (rec) => {
                 </div>
               )}
             </section>
-          ) : selectedRec.workflowStatus === 'SUBMITTED_FOR_VALIDATION' ? (
-          <section className="director-section status-selection">
-            <h2>Awaiting Responsible Auditor</h2>
-            <p style={{ color: 'var(--color-text-secondary)' }}>
-              Department evidence has been submitted and is awaiting review by the auditor assigned to this department.
-              It will appear in your final validation queue after the auditor records a verdict.
-            </p>
-          </section>
-          ) : selectedRec.workflowStatus === 'AUDITOR_VALIDATED' ? (
+          ) : selectedRec.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || selectedRec.workflowStatus === 'AUDITOR_VALIDATED' ? (
           <section className="director-section status-selection">
             <h2>Final Validation — Department Response</h2>
             <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.5rem' }}>
@@ -921,7 +913,8 @@ const handleDispatch = async (rec) => {
                     </>
                   ) : (
                     <p style={{ margin: '0', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
-                      Final validation becomes available after the department's responsible auditor reviews this evidence.
+                      The responsible auditor has not validated this response yet. You may still give your
+                      final validation now — your verdict is final.
                     </p>
                   )}
                 </div>
@@ -948,7 +941,6 @@ const handleDispatch = async (rec) => {
                         name="validationStatus"
                         value={opt.value}
                         checked={selectedStatus === opt.value}
-                        disabled={!departmentResponse?.auditorVerdict}
                         onChange={(e) => setSelectedStatus(e.target.value)}
                       />
                       <div className="option-content">
@@ -975,14 +967,14 @@ const handleDispatch = async (rec) => {
                   <button
                     className="btn-submit"
                     onClick={handleDirectorValidate}
-                    disabled={submitting || !departmentResponse?.auditorVerdict || !selectedStatus || !comment.trim()}
+                    disabled={submitting || !selectedStatus || !comment.trim()}
                     style={{ flex: 'none' }}
                   >
                     {submitting ? 'Submitting...' : 'Submit Final Validation'}
                   </button>
                   <button
                     onClick={() => setShowReturnForm((v) => !v)}
-                    disabled={submitting || !departmentResponse?.auditorVerdict}
+                    disabled={submitting}
                     style={{
                       padding: '0.65rem 1.4rem', borderRadius: '8px',
                       border: '2px solid var(--warning)',
@@ -1299,8 +1291,9 @@ const handleDispatch = async (rec) => {
             </h2>
             {filterStatus === 'VALIDATION_PHASE' && (
               <p style={{ margin: '0 0 1.5rem', color: 'var(--color-text-secondary)', fontSize: '0.9rem' }}>
-                The department has submitted evidence for review by its responsible auditor. After the auditor records a verdict,
-                this response will be ready for <strong>your final validation</strong> or return to the department.
+                The department has submitted evidence. You can give <strong>your final validation</strong> now,
+                or wait for the responsible auditor's verdict first — whichever comes first, your decision is final.
+                You may also return the evidence to the department for revision.
               </p>
             )}
             {filterStatus === 'DISPATCH' && (

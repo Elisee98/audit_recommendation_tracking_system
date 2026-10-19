@@ -1,5 +1,7 @@
 package com.rra.ops.logging;
 
+import com.rra.common.logging.ApiErrorResponse;
+
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;

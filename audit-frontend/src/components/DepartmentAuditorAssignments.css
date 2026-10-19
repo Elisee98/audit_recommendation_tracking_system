@@ -77,11 +77,17 @@
 }
 
 /* ---- assign form ---- */
+/* Top-align the columns so the "Department"/"Auditor" labels sit flush at the
+   top edge. Only the button drops to the dropdown baseline (align-self: end). */
 .draa-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) auto;
   gap: 12px;
-  align-items: end;
+  align-items: start;
+}
+
+.draa-grid .draa-btn {
+  align-self: end;
 }
 
 .draa-field {

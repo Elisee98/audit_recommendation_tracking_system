@@ -20,4 +20,14 @@ class StatsResponseContractTest {
         assertEquals(5, response.getSubmitted());
         assertEquals(3, response.getValidated());
     }
+
+    @Test
+    void pendingCompletedArePopulatedNotStuckAtZero() {
+        StatsResponse response = new StatsResponse();
+        response.setPending(7);
+        response.setCompleted(5);
+
+        assertEquals(7, response.getPending());
+        assertEquals(5, response.getCompleted());
+    }
 }

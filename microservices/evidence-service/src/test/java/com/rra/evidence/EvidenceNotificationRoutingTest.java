@@ -44,6 +44,19 @@ class EvidenceNotificationRoutingTest {
         notificationClient = new NotificationClient(
                 restTemplate, "http://auth-service", "http://notification-service",
                 auditRecommendationClient);
+        // Default: recommendation already dispatched (the notify-worthly stage).
+        when(auditRecommendationClient.isDispatched(anyLong(), anyString())).thenReturn(true);
+    }
+
+    @Test
+    void preDispatchLinkedUploadSendsNoNotification() {
+        // Creation-time attachments: record not dispatched yet → nobody notified.
+        when(auditRecommendationClient.isDispatched(anyLong(), anyString())).thenReturn(false);
+
+        notificationClient.notifyEvidenceUploaded(null, 42L, "attachment.pdf",
+                "a1@rra.gov.rw", "Bearer audit-token", null, null);
+
+        verify(restTemplate, times(0)).postForEntity(anyString(), any(HttpEntity.class), eq(String.class));
     }
 
     @Test

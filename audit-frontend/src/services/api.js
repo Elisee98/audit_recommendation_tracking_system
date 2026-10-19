@@ -1,3 +1,5 @@
+import { buildMatrixParams } from '../utils/summaryMatrix';
+
 export const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || '/api';
 
 // ── Auth helpers ────────────────────────────────────────────────
@@ -9,6 +11,14 @@ const getAuthHeader = () => {
 
 const getHeaders = (includeContentType = true) => {
   const headers = { ...getAuthHeader() };
+  // Identity hints for department-scoped backend rules (dashboard stats,
+  // exports). Server-side these are never trusted blindly: JwtAuthFilter
+  // overrides them with the verified JWT values, and ReportController
+  // prefers the JWT department claim over anything sent here.
+  const department = localStorage.getItem('userDepartment');
+  const role = localStorage.getItem('userRole');
+  if (department) headers['X-User-Department'] = department;
+  if (role) headers['X-User-Role'] = role;
   if (includeContentType) headers['Content-Type'] = 'application/json';
   return headers;
 };
@@ -224,6 +234,34 @@ export const auditRecommendationService = {
     }),
 };
 
+export const summaryMatrixService = {
+  getMatrix: (dateFrom = '', dateTo = '') => {
+    const params = buildMatrixParams(dateFrom, dateTo);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return apiRequest(`/reports/summary-matrix${qs}`, {
+      sendJson: false, fallbackMsg: 'Failed to load Summary Matrix',
+    });
+  },
+
+  async exportToExcel(dateFrom = '', dateTo = '') {
+    const params = buildMatrixParams(dateFrom, dateTo);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const response = await fetch(`${API_BASE_URL}/reports/summary-matrix/export/xlsx${qs}`, {
+      method: 'GET',
+      headers: getHeaders(false),
+    });
+    if (!response.ok) {
+      const msg = await extractErrorMessage(response, 'Failed to export Summary Matrix');
+      throw new Error(msg);
+    }
+    const blob = await response.blob();
+    const from = params.get('dateFrom') || '';
+    const to = params.get('dateTo') || '';
+    const range = from || to ? `_${from || 'start'}_to_${to || 'now'}` : '_all_periods';
+    downloadBlob(blob, response, `ARTS_Summary_Matrix${range}.xlsx`);
+  },
+};
+
 // ── Report exports ──────────────────────────────────────────────
 
 export const reportExportService = {
@@ -243,8 +281,13 @@ export const reportExportService = {
 // ── Notifications ───────────────────────────────────────────────
 
 export const notificationService = {
+  /** Full history (read + unread), newest first. */
   getNotifications: (email) =>
     apiRequest(`/notifications/${encodeURIComponent(email)}`, { fallbackMsg: 'Failed to fetch notifications' }),
+
+  /** Back-compat alias for the history view. */
+  getAllNotifications: (email) =>
+    apiRequest(`/notifications/${encodeURIComponent(email)}`, { fallbackMsg: 'Failed to fetch notification history' }),
 
   getUnreadNotifications: (email) =>
     apiRequest(`/notifications/${encodeURIComponent(email)}/unread`, { fallbackMsg: 'Failed to fetch unread notifications' }),
@@ -309,8 +352,61 @@ export const evidenceService = {
     return apiUpload(`/evidence/${recommendationId}/upload`, formData, { fallbackMsg: 'Failed to upload evidence' });
   },
 
+  /**
+   * Multi-file evidence upload against one recommendation. Lets the focal person
+   * attach several files in a single submission. Each file is stored as its own
+   * evidence row server-side; oversized/empty files come back under `rejected`.
+   * Resolves to { uploaded: [...], rejected: [{ fileName, reason }] }.
+   */
+  uploadEvidenceMultiple(recommendationId, files, description) {
+    const formData = new FormData();
+    (Array.isArray(files) ? files : []).forEach((f) => formData.append('files', f));
+    if (description) formData.append('description', description);
+    return apiUpload(`/evidence/${recommendationId}/upload-multiple`, formData, { fallbackMsg: 'Failed to upload evidence' });
+  },
+
   getEvidence: (recommendationId) =>
     apiRequest(`/evidence/${recommendationId}`, { sendJson: false, fallbackMsg: 'Failed to fetch evidence' }),
+
+  getSupportingFiles: (recommendationId) =>
+    apiRequest(`/supporting-files/recommendation/${recommendationId}`, { sendJson: false, fallbackMsg: 'Failed to fetch attachments' }),
+
+  async openSupportingFile(id, fileName) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/supporting-files/${id}/download`, {
+        method: 'GET',
+        headers: getAuthHeader(),
+      });
+      if (!response.ok) throw new Error('Failed to fetch file');
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(new Blob([blob], { type: blob.type || this.mimeForFile(fileName) }));
+      window.open(blobUrl, '_blank');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 120000);
+    } catch {
+      window.open(`${API_BASE_URL}/supporting-files/${id}/download`, '_blank', 'noopener,noreferrer');
+    }
+  },
+
+  async downloadSupportingFile(id, fileName) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/supporting-files/${id}/download`, {
+        method: 'GET',
+        headers: getAuthHeader(),
+      });
+      if (!response.ok) throw new Error('Download failed');
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = blobUrl;
+      anchor.download = fileName || 'attachment';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch {
+      window.open(`${API_BASE_URL}/supporting-files/${id}/download`, '_blank', 'noopener,noreferrer');
+    }
+  },
 
   deleteEvidence: (id) =>
     apiRequest(`/evidence/${id}`, { method: 'DELETE', fallbackMsg: 'Failed to delete evidence' }),

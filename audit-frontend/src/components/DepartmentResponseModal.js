@@ -33,7 +33,7 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
     departmentClaimedStatus: '',
     departmentClaimedStatusJustification: '',
   });
-  const [attachment, setAttachment] = useState(null);
+  const [attachments, setAttachments] = useState([]);
   const [attachmentDescription, setAttachmentDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -85,25 +85,36 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
     }
   };
 
-  const applyFile = (file) => {
-    if (!file) return;
-    if (file.size > MAX_FILE_BYTES) {
-      setFieldErrors(prev => ({ ...prev, attachment: 'File must be 25 MB or smaller.' }));
-      return;
+  const applyFiles = (fileList) => {
+    const incoming = Array.from(fileList || []);
+    if (incoming.length === 0) return;
+    const valid = [];
+    let rejected = false;
+    incoming.forEach((file) => {
+      if (file.size > MAX_FILE_BYTES) { rejected = true; return; }
+      valid.push(file);
+    });
+    setAttachments((prev) => [...prev, ...valid]);
+    if (rejected) {
+      setFieldErrors(prev => ({ ...prev, attachment: 'Each file must be 25 MB or smaller.' }));
+    } else {
+      setFieldErrors(prev => ({ ...prev, attachment: undefined }));
     }
-    setAttachment(file);
-    setFieldErrors(prev => ({ ...prev, attachment: undefined }));
   };
 
   const handleFileChange = (e) => {
-    applyFile(e.target.files && e.target.files[0]);
+    applyFiles(e.target.files);
     e.target.value = '';
   };
 
   const onDrop = (e) => {
     e.preventDefault();
     setDragging(false);
-    applyFile(e.dataTransfer.files && e.dataTransfer.files[0]);
+    applyFiles(e.dataTransfer.files);
+  };
+
+  const removeAttachment = (index) => {
+    setAttachments((prev) => prev.filter((_, i) => i !== index));
   };
 
   /** Client-side rules for submitting. Draft saving deliberately stays permissive. */
@@ -125,10 +136,10 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
       && !formData.departmentClaimedStatusJustification.trim()) {
       errs.departmentClaimedStatusJustification = 'Explain what has been done and what remains.';
     }
-    if (!attachment) {
-      errs.attachment = 'Attach the evidence file.';
+    if (attachments.length === 0) {
+      errs.attachment = 'Attach at least one evidence file.';
     }
-    if (attachment && !attachmentDescription.trim()) {
+    if (attachments.length > 0 && !attachmentDescription.trim()) {
       errs.attachmentDescription = 'Describe what the attached file shows.';
     }
     return errs;
@@ -143,8 +154,8 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
     requiresJustification(formData.departmentClaimedStatus)
       ? formData.departmentClaimedStatusJustification.trim()
       : true,
-    attachment,
-    attachment ? attachmentDescription.trim() : true,
+    attachments.length > 0,
+    attachments.length > 0 ? attachmentDescription.trim() : true,
   ].filter(Boolean).length;
   const totalCount = 8;
   const progressPct = Math.round((completedCount / totalCount) * 100);
@@ -182,8 +193,8 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
     try {
       await departmentResponseService.saveResponse(recommendationId, formData);
 
-      if (attachment) {
-        await evidenceService.uploadEvidence(recommendationId, attachment, attachmentDescription.trim());
+      if (attachments.length > 0) {
+        await evidenceService.uploadEvidenceMultiple(recommendationId, attachments, attachmentDescription.trim());
       }
 
       await departmentResponseService.submitToAuditor(recommendationId);
@@ -384,7 +395,7 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
             <div className={`drm-field${err('attachment') ? ' has-error' : ''}`}>
               <label htmlFor="attachment">Evidence attachment <span className="required">*</span></label>
               <div
-                className={`drm-dropzone${dragging ? ' dragging' : ''}${attachment ? ' has-file' : ''}`}
+                className={`drm-dropzone${dragging ? ' dragging' : ''}`}
                 onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
                 onDragLeave={() => setDragging(false)}
                 onDrop={onDrop}
@@ -392,31 +403,35 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
                 <input
                   type="file"
                   id="attachment"
+                  multiple
                   onChange={handleFileChange}
                   accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
                 />
-                {attachment ? (
-                  <div className="drm-filecard">
-                    <span className="drm-fileicon" aria-hidden="true">📄</span>
-                    <span className="drm-filemeta">
-                      <span className="drm-filename" title={attachment.name}>{attachment.name}</span>
-                      <span className="drm-filesize">{formatBytes(attachment.size)}</span>
-                    </span>
-                    <button
-                      type="button"
-                      className="drm-fileclear"
-                      onClick={() => setAttachment(null)}
-                      aria-label="Remove attached file"
-                    >
-                      ✕
-                    </button>
-                  </div>
-                ) : (
-                  <span className="drm-dropzone-hint">
-                    <strong>Drop a file here</strong> or click to browse
-                  </span>
-                )}
+                <span className="drm-dropzone-hint">
+                  <strong>Drop files here</strong> or click to browse — you can attach more than one
+                </span>
               </div>
+              {attachments.length > 0 && (
+                <div className="drm-filelist">
+                  {attachments.map((file, index) => (
+                    <div className="drm-filecard" key={`${file.name}-${index}`}>
+                      <span className="drm-fileicon" aria-hidden="true">📄</span>
+                      <span className="drm-filemeta">
+                        <span className="drm-filename" title={file.name}>{file.name}</span>
+                        <span className="drm-filesize">{formatBytes(file.size)}</span>
+                      </span>
+                      <button
+                        type="button"
+                        className="drm-fileclear"
+                        onClick={() => removeAttachment(index)}
+                        aria-label={`Remove ${file.name}`}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
               {err('attachment') && <span className="drm-field-error">{err('attachment')}</span>}
             </div>
 

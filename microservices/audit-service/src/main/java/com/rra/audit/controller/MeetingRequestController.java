@@ -7,7 +7,7 @@ import com.rra.audit.dto.MeetingRespondDto;
 import com.rra.audit.dto.MeetingResponse;
 import com.rra.audit.dto.RequesterMeetingActionDto;
 import com.rra.audit.model.MeetingRequest;
-import com.rra.audit.security.CurrentUser;
+import com.rra.common.security.CurrentUser;
 import com.rra.audit.service.MeetingRequestService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;

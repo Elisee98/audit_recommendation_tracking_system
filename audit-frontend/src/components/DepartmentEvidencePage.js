@@ -48,6 +48,7 @@ const DepartmentEvidencePage = () => {
   const [selectedRecId, setSelectedRecId] = useState('');
   const [formData, setFormData] = useState(BLANK_FORM);
   const [file, setFile] = useState(null);
+  const [files, setFiles] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -132,6 +133,7 @@ const DepartmentEvidencePage = () => {
     setSelectedRecId(String(rec.id));
     setFormData(BLANK_FORM);
     setFile(null);
+    setFiles([]);
     setDrawerOpen(true);
   };
 
@@ -140,6 +142,7 @@ const DepartmentEvidencePage = () => {
     setSelectedRecId('');
     setFormData(BLANK_FORM);
     setFile(null);
+    setFiles([]);
     setError('');
   };
 
@@ -230,8 +233,8 @@ const DepartmentEvidencePage = () => {
       setError('Person / team who carried out the finding is required');
       return;
     }
-    if (!file) {
-      setError('An evidence file is required');
+    if (files.length === 0) {
+      setError('Attach at least one evidence file');
       return;
     }
     // The backend requires a department assessment before the response can be
@@ -258,8 +261,8 @@ const DepartmentEvidencePage = () => {
         departmentClaimedStatusJustification:
           formData.departmentClaimedStatusJustification.trim() || undefined,
       });
-      if (file) {
-        await evidenceService.uploadEvidence(recId, file);
+      if (files.length > 0) {
+        await evidenceService.uploadEvidenceMultiple(recId, files);
       }
       await departmentResponseService.submitToAuditor(recId);
       const rec = recs.find((r) => String(r.id) === String(recId));
@@ -267,6 +270,7 @@ const DepartmentEvidencePage = () => {
         `Evidence submitted successfully${rec ? ` for ${rec.recommendationNumber}` : ''}. The auditor and director have been notified and will validate it — the director gives the final verdict.`
       );
       setFile(null);
+      setFiles([]);
       setSelectedRecId('');
       setFormData(BLANK_FORM);
       setDrawerOpen(false);
@@ -714,19 +718,36 @@ const DepartmentEvidencePage = () => {
 
                   <div className="dep-evidence-field">
                     <label htmlFor="evidenceFile">
-                      Evidence file <span className="dep-evidence-req">*</span>
+                      Evidence files <span className="dep-evidence-req">*</span>
                     </label>
                     <input
                       id="evidenceFile"
                       type="file"
-                      required
+                      multiple
                       onChange={(e) => {
-                        setFile(e.target.files?.[0] || null);
+                        setFiles(Array.from(e.target.files || []));
                         setError('');
                       }}
                       accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
                     />
-                    <p className="dep-evidence-hint">PDF, Word, or image.</p>
+                    <p className="dep-evidence-hint">PDF, Word, or image — you can attach more than one file.</p>
+                    {files.length > 0 && (
+                      <ul className="dep-evidence-selected">
+                        {files.map((f, i) => (
+                          <li key={`${f.name}-${i}`}>
+                            <span>{f.name}</span>
+                            <button
+                              type="button"
+                              className="dep-evidence-remove"
+                              onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                              aria-label={`Remove ${f.name}`}
+                            >
+                              ✕
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
 
                   <div className="dep-evidence-actions">
