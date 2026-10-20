@@ -1,0 +1,26 @@
+# Gitleaks configuration — blocks committed secrets in CI and pre-commit.
+# Docs: https://github.com/gitleaks/gitleaks
+title = "ARTS secret scanning"
+
+[extend]
+# Extend the maintained default ruleset (AWS keys, private keys, JWTs, etc.).
+useDefault = true
+
+[allowlist]
+description = "Template/sample files that legitimately contain placeholder values."
+# These files ship without real secrets; they must never fail the scan.
+paths = [
+  '''(^|/)\.env\.example$''',
+  '''(^|/)\.env\.[^.]+\.example$''',
+  '''(^|/)application-local\.properties\.example$''',
+  '''(^|/)README\.md$''',
+  '''(^|/)CREDENTIAL_ROTATION_RUNBOOK\.md$''',
+  '''(^|/)SECURITY\.md$''',
+]
+# Common placeholder tokens that are not real credentials.
+regexes = [
+  '''changeme''',
+  '''replace-with-[A-Za-z0-9\-]+''',
+  '''your-[A-Za-z0-9\-]+''',
+  '''example\.com''',
+]

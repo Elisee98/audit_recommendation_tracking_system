@@ -1,0 +1,542 @@
+/* ══════════════════════════════════════════════
+   Dashboard — JobHuntly-inspired Analytics Layout
+   ══════════════════════════════════════════════ */
+
+.jh-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  background: var(--color-bg, #f8fafc);
+}
+
+/* ── Header ── */
+.jh-page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.9rem 1.75rem;
+  background: var(--color-surface);
+  border-bottom: 1px solid var(--color-border);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  gap: 1rem;
+  box-shadow: 0 1px 4px rgba(0,0,0,.05);
+}
+.jh-header-left {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+.jh-logo {
+  height: 40px;
+  border-radius: 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.jh-page-title {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--color-text);
+  margin: 0;
+  line-height: 1.2;
+}
+.jh-page-sub {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  margin: 0.1rem 0 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.jh-dept-chip {
+  background: #eff6ff;
+  color: #2563eb;
+  border-radius: 20px;
+  padding: 1px 8px;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.jh-header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.jh-btn-ghost {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.jh-btn-ghost:hover { background: var(--color-surface-alt, #f1f5f9); }
+.jh-btn-primary {
+  padding: 0.45rem 1rem;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: white;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.jh-btn-primary:hover { background: #1d4ed8; }
+
+.btn-export {
+  padding: 0.45rem 0.9rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.18s ease;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.btn-export:hover:not(:disabled) { opacity: 0.9; }
+.btn-export:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+.btn-excel {
+  background: var(--color-surface);
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+}
+.btn-excel:hover:not(:disabled) {
+  background: var(--color-primary);
+  color: #fff;
+}
+.btn-pdf {
+  background: var(--color-primary);
+  color: #fff;
+  border-color: var(--color-primary);
+}
+.btn-pdf:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
+
+/* ── Tabs ── */
+.jh-tabs {
+  display: flex;
+  gap: 0;
+  padding: 0 1.75rem;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.jh-tab {
+  padding: 0.75rem 1.25rem;
+  background: none;
+  border: none;
+  border-bottom: 2.5px solid transparent;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+  text-transform: capitalize;
+}
+.jh-tab:hover { color: var(--color-text); }
+.jh-tab--active {
+  color: #2563eb;
+  border-bottom-color: #2563eb;
+  font-weight: 600;
+}
+
+/* ── Loading ── */
+.jh-spinner-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 4rem;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+.jh-spinner {
+  width: 32px; height: 32px;
+  border: 3px solid var(--color-border);
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: jh-spin 0.7s linear infinite;
+}
+@keyframes jh-spin { to { transform: rotate(360deg); } }
+
+/* ── Content grid ── */
+.jh-content-grid {
+  display: grid;
+  grid-template-columns: 1fr 310px;
+  gap: 1.25rem;
+  padding: 1.25rem 1.75rem;
+  flex: 1;
+  align-items: start;
+}
+@media (max-width: 960px) {
+  .jh-content-grid { grid-template-columns: 1fr; }
+}
+
+/* ── Stat Cards (admin/um-stat-card language: icon + number/label) ── */
+.jh-stat-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-bottom: 1.25rem;
+}
+@media (max-width: 1100px) {
+  .jh-stat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .jh-stat-cards { grid-template-columns: 1fr; }
+}
+
+.jh-stat-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.9rem 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  transition: border-color .15s, background-color .15s;
+}
+.jh-stat-card:hover {
+  border-color: var(--color-border-strong, #cbd5e1);
+  background: var(--color-surface-alt, #f9fafb);
+}
+.jh-stat-card--active {
+  border-color: var(--brand-300, #7fb2f1);
+  background: var(--brand-50, #eff6fe);
+}
+
+.jh-stat-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.jh-stat-icon svg { width: 19px; height: 19px; }
+
+.jh-stat-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.jh-stat-value {
+  font-size: 1.5rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.jh-stat-label {
+  margin-top: 2px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jh-stat-sub {
+  font-size: 0.7rem;
+  color: var(--color-text-muted);
+  opacity: 0.85;
+}
+
+/* ── Pipeline chart card ── */
+.jh-chart-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 1.25rem 1.4rem 0.75rem;
+  box-shadow: 0 1px 3px rgba(0,0,0,.05);
+}
+.jh-chart-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+.jh-chart-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--color-text);
+  margin: 0 0 0.15rem;
+}
+.jh-chart-sub {
+  font-size: 0.74rem;
+  color: var(--color-text-muted);
+  margin: 0;
+}
+.jh-live-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #10b981;
+  background: #ecfdf5;
+  border-radius: 20px;
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+
+/* ── Right column side cards ── */
+.jh-col-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+.jh-side-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 1.2rem 1.3rem;
+  box-shadow: 0 1px 3px rgba(0,0,0,.05);
+}
+.jh-side-title {
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-text);
+  margin: 0 0 0.2rem;
+}
+.jh-side-sub {
+  font-size: 0.73rem;
+  color: var(--color-text-muted);
+  margin: 0 0 1rem;
+}
+
+/* ── Donut ── */
+.jh-donut-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+}
+.jh-donut-svg-wrap {
+  display: flex;
+  justify-content: center;
+}
+.jh-donut-legend {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.4rem 1rem;
+}
+.jh-legend-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+}
+.jh-legend-dot {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.jh-legend-lbl {
+  color: var(--color-text);
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.jh-legend-pct {
+  font-weight: 700;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+/* ── Department list ── */
+.jh-dept-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.jh-dept-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+.jh-dept-avatar {
+  width: 32px; height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-size: 0.8rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.jh-dept-info {
+  flex: 1;
+  min-width: 0;
+}
+.jh-dept-name-line {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 3px;
+}
+.jh-dept-name {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 120px;
+}
+.jh-dept-total {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  font-weight: 500;
+}
+.jh-dept-bar-track {
+  height: 5px;
+  background: var(--color-border);
+  border-radius: 99px;
+  overflow: hidden;
+}
+.jh-dept-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width 0.4s ease;
+}
+.jh-dept-pct-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  min-width: 36px;
+  text-align: right;
+}
+
+/* ── Overview matrix (full-width below grid) ── */
+.jh-overview-matrix {
+  padding: 0 1.75rem 1.25rem;
+}
+
+/* ── Departments tab ── */
+.jh-dept-tab {
+  padding: 1.25rem 1.75rem;
+  flex: 1;
+}
+.jh-table-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  padding: 1.25rem 1.4rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+.jh-table-scroll {
+  overflow-x: auto;
+  margin-top: 0.75rem;
+}
+.jh-table {
+  width: max-content;
+  min-width: 100%;
+  max-width: none;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.jh-table th {
+  text-align: left;
+  padding: 0.625rem 1rem;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-text-secondary);
+  border-bottom: 1px solid var(--color-border-strong, #cbd5e1);
+  white-space: nowrap;
+}
+.jh-table td {
+  padding: 0.625rem 1rem;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: 0.8125rem;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.jh-table tfoot td {
+  border-top: 2px solid var(--color-border);
+  border-bottom: none;
+  background: var(--color-surface-alt, #f8fafc);
+}
+.jh-table tbody tr:last-child td { border-bottom: none; }
+.jh-td-dept { font-weight: 600; max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.jh-td-num { text-align: right; font-variant-numeric: tabular-nums; }
+.jh-table th.jh-td-num { text-align: right; }
+.jh-td-bold { font-weight: 700; }
+.jh-td-count { display: block; font-weight: 600; }
+.jh-td-pct { display: block; font-size: 0.68rem; color: var(--color-text-muted); margin-top: 1px; }
+.jh-rate-wrap { display: flex; align-items: center; gap: 6px; }
+.jh-rate-bar { flex: 1; height: 5px; background: var(--color-border); border-radius: 99px; overflow: hidden; min-width: 48px; }
+.jh-rate-fill { height: 100%; background: #10b981; border-radius: 99px; }
+.jh-rate-pct { font-size: 0.75rem; font-weight: 600; color: #10b981; min-width: 32px; }
+
+/* ── Empty state ── */
+.jh-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: 4rem;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+}
+.jh-no-data {
+  color: var(--color-text-muted);
+  font-size: 0.82rem;
+  text-align: center;
+  padding: 1rem 0;
+}
+
+/* ── Footer ── */
+.jh-footer {
+  text-align: center;
+  font-size: 0.72rem;
+  color: var(--color-text-muted);
+  padding: 0.85rem 1.75rem;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+  margin-top: auto;
+}
+
+/* ── Dark mode tweaks ── */
+[data-theme="dark"] .jh-stat-card,
+[data-theme="dark"] .jh-chart-card,
+[data-theme="dark"] .jh-side-card,
+[data-theme="dark"] .jh-table-card {
+  box-shadow: none;
+}
+[data-theme="dark"] .jh-dept-chip { background: #1e3a5f; color: #60a5fa; }
+[data-theme="dark"] .jh-live-badge { background: #052e16; color: #34d399; }
+[data-theme="dark"] .jh-table tfoot td { background: var(--color-surface-alt); }
+
+/* ── Department context selection (matrix rows) ── */
+.jh-matrix-row { transition: background-color 0.15s ease; }
+.jh-matrix-row:hover td { background-color: rgba(249, 250, 251, 0.5); }
+.jh-matrix-row:hover td.jh-td-dept { color: var(--color-primary); }
+[data-theme="dark"] .jh-matrix-row:hover td { background-color: rgba(51, 65, 85, 0.35); }

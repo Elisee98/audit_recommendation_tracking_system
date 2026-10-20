@@ -1,0 +1,96 @@
+stages:
+  - test
+  - build
+  - performance
+  - docker
+
+variables:
+  MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2"
+
+# Security scanning (SAST + Secret Detection + Dependency Scanning)
+include:
+  - template: Security/SAST.gitlab-ci.yml
+  - template: Security/Secret-Detection.gitlab-ci.yml
+  - template: Security/Dependency-Scanning.gitlab-ci.yml
+
+# Hard gate: fail the pipeline if any secret is committed. Runs the locally
+# pinned config (.gitleaks.toml) so placeholder example files stay allowed.
+security:gitleaks:
+  stage: test
+  image:
+    name: zricethezav/gitleaks:latest
+    entrypoint: [""]
+  script:
+    - gitleaks detect --source . --config .gitleaks.toml --redact --verbose --exit-code 1
+  only: [main, merge_requests]
+
+microservices:test:
+  stage: test
+  image: maven:3.9.9-eclipse-temurin-21
+  cache:
+    paths: [.m2/]
+  script:
+    # rra-common must install to the local repo first: 5 services compile
+    # against com.rra:rra-common and CI starts with an empty .m2.
+    - mvn -q -B -f microservices/rra-common/pom.xml install -DskipTests || exit 1
+    - for service in eureka-server api-gateway auth-service audit-service evidence-service notification-service report-service ops-service; do mvn -q -f microservices/$service/pom.xml test || exit 1; done
+  only: [main, merge_requests]
+
+# ── Frontend ─────────────────────────────────────────────────────────────────
+frontend:test:
+  stage: test
+  image: node:20-alpine
+  cache:
+    paths: [audit-frontend/node_modules/]
+  script:
+    - cd audit-frontend
+    - npm ci --silent
+    - npm test -- --watchAll=false --passWithNoTests
+  only: [main, merge_requests]
+
+frontend:build:
+  stage: build
+  image: node:20-alpine
+  cache:
+    paths: [audit-frontend/node_modules/]
+  script:
+    - cd audit-frontend
+    - npm ci --silent
+    - npm run build
+  artifacts:
+    paths: [audit-frontend/build/]
+    expire_in: 1 hour
+  only: [main]
+
+# ── Performance benchmarking (k6, decoupled from app code) ───────────────────
+performance:load:
+  stage: performance
+  image: grafana/k6:latest
+  script:
+    - k6 run --env PROFILE=load --env BASE_URL=$PERF_BASE_URL --out json=load-test.json performance/k6/load-test.js
+  artifacts:
+    paths: [load-test.json]
+    expire_in: 1 week
+    when: always
+  variables:
+    PERF_BASE_URL: "${PERF_BASE_URL:-http://staging.example.com/api}"
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $PERF_RUN == "load"'
+    - if: '$CI_PIPELINE_SOURCE == "web" && $PERF_RUN == "load"'
+
+# ── Docker images ─────────────────────────────────────────────────────────────
+microservices:docker:
+  stage: docker
+  image: docker:24
+  services:
+    - docker:24-dind
+  needs: [microservices:test]
+  script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - |
+      for service in eureka-server api-gateway auth-service audit-service evidence-service notification-service report-service ops-service; do
+        echo "Building microservices/$service ..."
+        docker build -t $CI_REGISTRY_IMAGE/microservices/$service:$CI_COMMIT_SHORT_SHA microservices/$service
+        docker push $CI_REGISTRY_IMAGE/microservices/$service:$CI_COMMIT_SHORT_SHA
+      done
+  only: [main]

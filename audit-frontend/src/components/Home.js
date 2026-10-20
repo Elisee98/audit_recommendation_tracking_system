@@ -1,0 +1,544 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { dashboardService, auditRecommendationService } from '../services/api';
+import NotificationBell from './NotificationBell';
+import { isManagementRole, isDepartmentalLeader, getDirectorTitle, getUserRole, getUserDepartment, getUserSubUnit, canAccessAdminFeatures, canManageExistingUsers, canSubmitDepartmentEvidence, canUploadRecommendations, isAuditor, logout } from '../utils/roleUtils';
+import { renderIcon, ChevronIcon } from '../utils/icons';
+import Navbar from './Navbar';
+import './Home.css';
+
+const DEPARTMENT_DISPLAY_NAME = 'Internal Audit and Integrity Dept';
+
+const LEGACY_DEPARTMENT_NAMES = [
+  'Internal Audit and Integrity Department',
+  'Internal audit and Integrity Department (IAID)',
+  'Internal Audit & Integrity Department',
+  'Internal Audit Department',
+];
+
+const mapDepartmentName = (name) => {
+  if (!name) return name;
+  const trimmed = String(name).trim();
+  const isLegacy = LEGACY_DEPARTMENT_NAMES.some(
+    (old) => trimmed.toLowerCase() === old.toLowerCase(),
+  );
+  return isLegacy ? DEPARTMENT_DISPLAY_NAME : trimmed;
+};
+
+const fmtWorkflow = (status) => (status || '').replace(/_/g, ' ');
+
+const Home = () => {
+  const navigate = useNavigate();
+  const [selectedDepartment, setSelectedDepartment] = useState('');
+  const [dashboardStats, setDashboardStats] = useState({
+    totalRecommendations: 0, pending: 0, inProgress: 0,
+    completed: 0, overdue: 0, uploaded: 0, submitted: 0, validated: 0,
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError]     = useState('');
+  const [userEmail, setUserEmail]       = useState('');
+  const [userRole, setUserRole]         = useState(null);
+  const [userDepartment, setUserDepartment] = useState('');
+
+  const [assignedRecs, setAssignedRecs] = useState([]);
+  const [assignedLoading, setAssignedLoading] = useState(false);
+
+  useEffect(() => {
+    const email      = localStorage.getItem('userEmail');
+    const role       = getUserRole();
+    const department = getUserDepartment();
+    setUserEmail(email || '');
+    setUserRole(role);
+    setUserDepartment(department || '');
+    if (role && (canSubmitDepartmentEvidence(role) || isDepartmentalLeader(role)) && department) setSelectedDepartment(department);
+  }, []);
+
+  useEffect(() => {
+    fetchDashboardStats();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDepartment]);
+
+  // Department leaders see only the recommendations officially dispatched to their
+  // department by the Internal Audit Director — never pre-dispatch records.
+  const isDeptLeader = userRole && isDepartmentalLeader(userRole);
+
+  useEffect(() => {
+    const dept = getUserDepartment();
+    if (!isDeptLeader || !dept) return;
+    let alive = true;
+    (async () => {
+      setAssignedLoading(true);
+      try {
+        const all = await auditRecommendationService.getAllRecommendations();
+        if (!alive) return;
+        const subUnit = getUserSubUnit();
+        const mine = (all || []).filter(
+          (r) => {
+            if (!r || !r.dispatchedAt) return false;
+            if ((r.responsibleDepartment || '').trim().toLowerCase() !== dept.trim().toLowerCase()) return false;
+            if (!subUnit) return true;
+            const unit = r.targetUnit || r.responsibleUnit || '';
+            const normalizedUnit = unit.trim().toLowerCase();
+            const normalizedDirectorUnit = subUnit.trim().toLowerCase();
+            return !normalizedUnit || normalizedUnit === normalizedDirectorUnit
+              || normalizedUnit.startsWith(`${normalizedDirectorUnit} - `);
+          }
+        );
+        setAssignedRecs(mine);
+      } catch (_) {
+        if (alive) setAssignedRecs([]);
+      } finally {
+        if (alive) setAssignedLoading(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, [isDeptLeader]);
+
+  const fetchDashboardStats = async () => {
+    try {
+      setLoading(true); setError('');
+      const stats = await dashboardService.getDashboardStats(selectedDepartment || null);
+      setDashboardStats(stats);
+    } catch (err) {
+      setError(err.message || 'Failed to load dashboard statistics');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLogout = () => { logout(navigate); };
+
+  const activityStatus = [
+    { label: 'Recommendations Uploaded',  count: dashboardStats.uploaded,  total: dashboardStats.totalRecommendations, color: 'var(--success)',        iconType: 'upload'   },
+    { label: 'Submissions by Departments', count: dashboardStats.submitted, total: dashboardStats.totalRecommendations, color: 'var(--color-primary)',  iconType: 'building' },
+    { label: 'Validated by Auditors',     count: dashboardStats.validated, total: dashboardStats.totalRecommendations, color: 'var(--warning)',        iconType: 'check'    },
+  ];
+
+  const isDirectorUser = userRole && isManagementRole(userRole);
+  const isDeptStaff    = userRole && canSubmitDepartmentEvidence(userRole);
+  const directorTitle  = userRole ? getDirectorTitle(userRole) : '';
+
+  const getPageTitle = () => {
+    if (isDirectorUser) return directorTitle;
+    if (isDeptStaff) return 'Department Homepage';
+    return 'Homepage';
+  };
+
+  const getPageSubtitle = () => {
+    if (isDirectorUser) return 'Audit Recommendation Validation';
+    if (isDeptStaff) return `Rwanda Revenue Authority${userDepartment ? ` — ${mapDepartmentName(userDepartment)}` : ''}`;
+    return `Rwanda Revenue Authority — ${DEPARTMENT_DISPLAY_NAME}`;
+  };
+
+  const pct = (part, total) => (total > 0 ? Math.round((part / total) * 100) : 0);
+
+  const getActionCards = () => {
+    const cards = [];
+    if (isDirectorUser) {
+      cards.push({ label: 'Dispatch',        sub: 'Send to departments',  iconType: 'dispatch',  onClick: () => navigate('/director-review?view=dispatch') });
+      cards.push({ label: 'Validate',         sub: 'Review evidence',      iconType: 'validate',  onClick: () => navigate('/director-review') });
+    }
+    if (userRole && canUploadRecommendations(userRole)) {
+      cards.push({ label: 'New Entry',        sub: 'Create recommendation', iconType: 'plus',     onClick: () => navigate('/audit-entry') });
+      cards.push({ label: 'Saved Drafts',     sub: 'Continue later',        iconType: 'draft',    onClick: () => navigate('/audit/drafts') });
+    }
+    if (userRole && isAuditor(userRole)) {
+      cards.push({ label: 'Validate Evidence', sub: 'Review submissions',   iconType: 'validate', onClick: () => navigate('/audit/validation') });
+    }
+    if (isDeptStaff) {
+      cards.push({ label: 'Submit Evidence',  sub: 'Upload files',          iconType: 'upload',   onClick: () => navigate('/department/evidence') });
+    }
+    cards.push({ label: 'Reports',           sub: 'View analytics',        iconType: 'reports',  onClick: () => navigate('/reports') });
+    cards.push({ label: 'Analytics',         sub: 'Full dashboard',        iconType: 'grid',     onClick: () => navigate('/dashboard') });
+    if (userRole && canManageExistingUsers(userRole)) {
+      cards.push({ label: 'Manage Users',    sub: 'User accounts',         iconType: 'users',    onClick: () => navigate('/user-management') });
+    }
+    cards.push({ label: 'Help',              sub: 'Get support',           iconType: 'help',     onClick: () => navigate('/help') });
+    return cards;
+  };
+
+  /* ── Donut + pipeline analytics ── */
+  const AnalyticsChart = () => {
+    const total = Math.max(dashboardStats.totalRecommendations, 1);
+    const r     = 56; const circ = 2 * Math.PI * r;
+    const segs  = [
+      { val: dashboardStats.completed, color: '#10b981' },
+      { val: dashboardStats.pending,   color: '#f59e0b' },
+      { val: dashboardStats.overdue,   color: '#ef4444' },
+    ];
+    const usedFrac = segs.reduce((s, x) => s + x.val / total, 0);
+    const allSegs  = [...segs, { val: Math.max((1 - usedFrac) * total, 0), color: null }];
+    let angle = -90;
+
+    return (
+      <section className="h-section h-analytics-section">
+        <div className="h-eyebrow"><ChevronIcon /> ANALYTICS</div>
+        <h2 className="h-section-title">Completion Analytics</h2>
+        <div className="h-analytics-layout">
+
+          {/* Donut card */}
+          <div className="h-donut-card">
+            <div className="h-donut-wrap">
+              <svg viewBox="0 0 160 160" width="160" height="160">
+                <circle cx="80" cy="80" r={r} fill="none" stroke="var(--color-surface-alt)" strokeWidth="20"/>
+                {allSegs.map((seg, i) => {
+                  if (seg.val <= 0) return null;
+                  const frac = seg.val / total;
+                  const dash = frac * circ;
+                  const rot  = angle;
+                  angle += frac * 360;
+                  if (!seg.color) return null;
+                  return (
+                    <circle key={i} cx="80" cy="80" r={r} fill="none"
+                      stroke={seg.color} strokeWidth="20"
+                      strokeDasharray={`${dash} ${circ - dash}`}
+                      strokeLinecap="butt"
+                      transform={`rotate(${rot} 80 80)`}
+                    />
+                  );
+                })}
+                <circle cx="80" cy="80" r="40" fill="var(--color-surface)"/>
+                <text x="80" y="76" textAnchor="middle" fill="var(--color-heading)" fontSize="22" fontWeight="800">
+                  {pct(dashboardStats.completed, dashboardStats.totalRecommendations)}%
+                </text>
+                <text x="80" y="94" textAnchor="middle" fill="var(--color-text-muted)" fontSize="10">
+                  Complete
+                </text>
+              </svg>
+            </div>
+            <div className="h-donut-legend">
+              {[
+                { label: 'Completed', val: dashboardStats.completed, color: '#10b981' },
+                { label: 'Pending',   val: dashboardStats.pending,   color: '#f59e0b' },
+                { label: 'Overdue',   val: dashboardStats.overdue,   color: '#ef4444' },
+              ].map(l => (
+                <div key={l.label} className="h-leg-item">
+                  <span className="h-leg-dot" style={{ background: l.color }}/>
+                  <span className="h-leg-label">{l.label}</span>
+                  <span className="h-leg-val">{l.val}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Pipeline bars */}
+          <div className="h-pipeline-card">
+            <h3 className="h-pipeline-title">Implementation Pipeline</h3>
+            <div className="h-pipeline-bars">
+              {[
+                { label: 'Uploaded by Auditors',      val: dashboardStats.uploaded,   color: '#1976d2' },
+                { label: 'Submitted by Departments',  val: dashboardStats.submitted,  color: '#8b5cf6' },
+                { label: 'Validated by Auditors',     val: dashboardStats.validated,  color: '#f59e0b' },
+                { label: 'Completed',                 val: dashboardStats.completed,  color: '#10b981' },
+                { label: 'Overdue',                   val: dashboardStats.overdue,    color: '#ef4444' },
+              ].map(stage => {
+                const p = pct(stage.val, dashboardStats.totalRecommendations);
+                return (
+                  <div key={stage.label} className="h-pipe-row">
+                    <div className="h-pipe-meta">
+                      <span className="h-pipe-label">{stage.label}</span>
+                      <span className="h-pipe-nums">
+                        <span style={{ color: stage.color, fontWeight: 700 }}>{stage.val}</span>
+                        <span className="h-pipe-pct"> — {p}%</span>
+                      </span>
+                    </div>
+                    <div className="h-pipe-track">
+                      <div className="h-pipe-fill" style={{ width: `${p}%`, background: stage.color }}/>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+        </div>
+      </section>
+    );
+  };
+
+  return (
+    <Navbar activePage="home">
+        <header className="home-header-compact">
+          <div className="header-content-compact">
+            <div className="header-brand-left">
+              <img src="/Logo.jpeg" alt="RRA" className="home-header-logo" onClick={() => navigate('/home')} title="Homepage" />
+              <div className="header-title-compact">
+                <h1>{getPageTitle()}</h1>
+                <p>{getPageSubtitle()}</p>
+              </div>
+            </div>
+            <div className="header-actions-compact">
+              <NotificationBell userEmail={userEmail} />
+              <button className="home-header-logout-btn logout-orb" onClick={handleLogout} title="Logout" aria-label="Logout">
+                <svg className="logout-orb__icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5z" />
+                  <path d="M4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z" />
+                </svg>
+                <span className="logout-orb__label">Logout</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="home-main-with-sidebar">
+          {error && (
+            <div className="error-message">
+              {error}
+              <button onClick={fetchDashboardStats} className="retry-btn">Retry</button>
+            </div>
+          )}
+          {loading && !error && (
+            <div className="loading-message" role="status">Refreshing dashboard statistics…</div>
+          )}
+
+              {/* ── Hero Banner with mini chart ── */}
+              <div className="h-hero">
+                <div className="h-hero-shapes">
+                  <div className="h-shape h-shape-1" />
+                  <div className="h-shape h-shape-2" />
+                  <div className="h-shape h-shape-3" />
+                </div>
+                <div className="h-hero-layout">
+                  {/* Left: role-specific content */}
+                  <div className="h-hero-inner">
+                    <p className="h-hero-eyebrow">
+                      {isDirectorUser ? 'Director — Internal Audit & Integrity'
+                        : isAuditor(userRole) ? DEPARTMENT_DISPLAY_NAME
+                        : isDeptStaff ? mapDepartmentName(userDepartment) || 'Department Staff'
+                        : 'Rwanda Revenue Authority — ARTS'}
+                    </p>
+                    <h1 className="h-hero-title">
+                      {isDirectorUser ? (<>Validate &amp; Dispatch<br />Audit Recommendations</>)
+                        : isAuditor(userRole) ? (<>Track &amp; Manage<br />Audit Recommendations</>)
+                        : isDeptStaff ? (<>Submit Evidence for<br />Audit Recommendations</>)
+                        : (<>Audit Recommendation<br />Tracking System</>)}
+                    </h1>
+                    <p className="h-hero-desc">
+                      {isDirectorUser
+                        ? 'Review department evidence, classify implementation statuses, and dispatch recommendations across Rwanda Revenue Authority.'
+                        : isAuditor(userRole)
+                        ? 'Create recommendations, validate department responses, and track implementation progress across all RRA departments.'
+                        : isDeptStaff
+                        ? `Upload implementation evidence for recommendations assigned to ${mapDepartmentName(userDepartment) || 'your department'} and monitor compliance status.`
+                        : 'Manage users, generate reports, and oversee audit recommendation compliance across all RRA departments.'}
+                    </p>
+                    <div className="h-hero-btns">
+                      {isDirectorUser && (<>
+                        <button className="h-btn-primary" onClick={() => navigate('/director-review')}>Validate &amp; Review <span className="h-btn-arrow">→</span></button>
+                        <button className="h-btn-outline" onClick={() => navigate('/director-review?view=dispatch')}>Dispatch to Departments</button>
+                      </>)}
+                      {!isDirectorUser && isAuditor(userRole) && (<>
+                        <button className="h-btn-primary" onClick={() => navigate('/audit-entry')}>New Recommendation <span className="h-btn-arrow">→</span></button>
+                        <button className="h-btn-outline" onClick={() => navigate('/audit/validation')}>Validate Evidence</button>
+                      </>)}
+                      {isDeptStaff && (<>
+                        <button className="h-btn-primary" onClick={() => navigate('/department/evidence')}>Submit Evidence <span className="h-btn-arrow">→</span></button>
+                        <button className="h-btn-outline" onClick={() => navigate('/reports')}>View Reports</button>
+                      </>)}
+                      {!isDirectorUser && !isAuditor(userRole) && !isDeptStaff && (
+                        <>
+                          {userRole && canAccessAdminFeatures(userRole)
+                            ? <button className="h-btn-primary" onClick={() => navigate('/user-management')}>Manage Users <span className="h-btn-arrow">→</span></button>
+                            : <button className="h-btn-primary" onClick={() => navigate('/dashboard')}>View Analytics <span className="h-btn-arrow">→</span></button>}
+                          <button className="h-btn-outline" onClick={() => navigate('/reports')}>View Reports</button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* ── Floating Stats Bar ── */}
+              <div className="h-statsbar-wrap">
+                <div className="h-statsbar">
+                  {[
+                    { label: 'Total Recs', value: dashboardStats.totalRecommendations, color: 'var(--color-primary)' },
+                    { label: 'Completed',  value: dashboardStats.completed,            color: '#10b981' },
+                    { label: 'Pending',    value: dashboardStats.pending,              color: '#f59e0b' },
+                    { label: 'Overdue',    value: dashboardStats.overdue,              color: '#ef4444' },
+                  ].map((s, i) => (
+                    <React.Fragment key={s.label}>
+                      {i > 0 && <div className="h-stat-div" />}
+                      <div className="h-stat-item">
+                        <span className="h-stat-val" style={{ color: s.color }}>{s.value}</span>
+                        <span className="h-stat-lbl">{s.label}</span>
+                      </div>
+                    </React.Fragment>
+                  ))}
+                  <button className="h-stats-btn" onClick={() => navigate('/reports')}>View Full Report →</button>
+                </div>
+              </div>
+
+              {/* ── Assigned to my department — departmental leaders only ── */}
+              {isDeptLeader && (
+                <section className="h-section h-assigned-section">
+                  <div className="h-eyebrow"><ChevronIcon /> MY DEPARTMENT</div>
+                  <div className="h-assigned-head">
+                    <div>
+                      <h2 className="h-section-title">
+                        Assigned to {mapDepartmentName(userDepartment) || 'My Department'}
+                      </h2>
+                      <p className="h-assigned-sub">
+                        Recommendations officially dispatched to your department by the Internal
+                        Audit Director.
+                      </p>
+                    </div>
+
+                  </div>
+
+                  {assignedLoading ? (
+                    <div className="loading-message">Loading recommendations…</div>
+                  ) : assignedRecs.length === 0 ? (
+                    <div className="h-assigned-empty">
+                      No recommendations have been dispatched to your department yet.
+                    </div>
+                  ) : (
+                    <div className="h-assigned-table-wrap">
+                      <table className="h-assigned-table">
+                        <thead>
+                          <tr>
+                            <th>No.</th>
+                            <th>Finding Title</th>
+                            <th>Division / Unit</th>
+                            <th>Status</th>
+                            <th></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {assignedRecs.map((rec) => (
+                            <tr key={rec.id}>
+                              <td>{rec.recommendationNumber || '—'}</td>
+                              <td title={rec.findingTitle}>{rec.findingTitle || '—'}</td>
+                              <td>
+                                {[rec.responsibleDivision, rec.responsibleUnit]
+                                  .filter(Boolean)
+                                  .join(' / ') || '—'}
+                              </td>
+                              <td>
+                                <span className="h-assigned-status">
+                                  {fmtWorkflow(rec.workflowStatus)}
+                                </span>
+                              </td>
+                              <td className="h-assigned-actions">
+                                <button
+                                  className="h-assigned-link"
+                                  onClick={() => navigate(`/recommendations/${rec.id}`)}
+                                >
+                                  View
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              )}
+
+              {/* ── About ARTS ── */}
+              <section className="h-section h-about-section">
+                <div className="h-eyebrow"><ChevronIcon /> ABOUT ARTS</div>
+                <h2 className="h-section-title">Built for Internal Audit Compliance</h2>
+                <div className="h-about-grid">
+                  {[
+                    { iconType: 'plus',     color: '#1976d2', bg: 'rgba(25,118,210,0.1)',  title: 'Create & Track',    desc: 'Auditors create detailed recommendations with activities, findings, and responsible teams — all tracked from a single platform.' },
+                    { iconType: 'upload',   color: '#10b981', bg: 'rgba(16,185,129,0.1)',  title: 'Submit Evidence',   desc: 'Departments upload implementation evidence directly, creating a verifiable audit trail for every recommendation.' },
+                    { iconType: 'chart',    color: '#f59e0b', bg: 'rgba(245,158,11,0.1)',  title: 'Analyse & Report',  desc: 'Real-time dashboards show completion rates, overdue items, and compliance status across all RRA departments.' },
+                    { iconType: 'shield',   color: '#8b5cf6', bg: 'rgba(139,92,246,0.1)',  title: 'Ensure Compliance', desc: 'Automated tracking of deadlines and escalation paths keeps every recommendation moving toward full implementation.' },
+                  ].map(card => (
+                    <div key={card.title} className="h-about-card">
+                      <div className="h-about-icon" style={{ background: card.bg }}>
+                        {renderIcon(card.iconType, card.color)}
+                      </div>
+                      <h3 className="h-about-title">{card.title}</h3>
+                      <p className="h-about-desc">{card.desc}</p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {/* ── Quick Actions ── */}
+              <section className="h-section">
+                <div className="h-eyebrow"><ChevronIcon /> QUICK ACTIONS</div>
+                <h2 className="h-section-title">What would you like to do?</h2>
+                <div className="h-actions-row">
+                  {getActionCards().map((card, idx) => (
+                    <button key={idx} className="h-action-card" onClick={card.onClick}>
+                      <div className="h-action-icon-wrap">{renderIcon(card.iconType, '#fff')}</div>
+                      <span className="h-action-lbl">{card.label}</span>
+                      <span className="h-action-sub">{card.sub}</span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              {/* ── KPI Feature Cards ── */}
+              <section className="h-section h-featured-section">
+                <div className="h-eyebrow"><ChevronIcon /> PERFORMANCE</div>
+                <h2 className="h-section-title">Implementation Overview</h2>
+                <div className="h-featured-grid">
+                  {[
+                    { label: 'Total Recommendations', value: dashboardStats.totalRecommendations, sub: 'All audit recommendations tracked',   color: '#1976d2', bg: 'linear-gradient(135deg,#1565c0,#1976d2)', iconType: 'chart'   },
+                    { label: 'Completed',              value: dashboardStats.completed,            sub: `${pct(dashboardStats.completed, dashboardStats.totalRecommendations)}% completion rate`, color: '#10b981', bg: 'linear-gradient(135deg,#059669,#10b981)', iconType: 'check'   },
+                    { label: 'Pending Review',         value: dashboardStats.pending,              sub: 'Awaiting implementation',             color: '#f59e0b', bg: 'linear-gradient(135deg,#d97706,#f59e0b)', iconType: 'clock'   },
+                    { label: 'Overdue',                value: dashboardStats.overdue,              sub: 'Past implementation deadline',        color: '#ef4444', bg: 'linear-gradient(135deg,#dc2626,#ef4444)', iconType: 'warning' },
+                  ].map(card => (
+                    <div key={card.label} className="h-feat-card">
+                      <div className="h-feat-top" style={{ background: card.bg }}>
+                        <div className="h-feat-icon">{renderIcon(card.iconType, '#fff')}</div>
+                        <div className="h-feat-val">{card.value}</div>
+                      </div>
+                      <div className="h-feat-body">
+                        <h3 className="h-feat-title">{card.label}</h3>
+                        <p className="h-feat-sub">{card.sub}</p>
+                        <button className="h-feat-btn" onClick={() => navigate('/reports')}>
+                          View Details →
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+
+              {/* ── Completion Analytics ── */}
+              <AnalyticsChart />
+
+              {/* ── Workflow Progress ── */}
+              <section className="h-section">
+                <div className="h-eyebrow"><ChevronIcon /> WORKFLOW</div>
+                <h2 className="h-section-title">Implementation Progress</h2>
+                <div className="h-workflow-grid">
+                  {activityStatus.map((activity, index) => {
+                    const percentage = activity.total > 0 ? Math.round((activity.count / activity.total) * 100) : 0;
+                    return (
+                      <div key={index} className="h-workflow-card">
+                        <div className="h-wf-icon" style={{ background: `color-mix(in srgb, ${activity.color} 12%, var(--color-surface))` }}>
+                          {renderIcon(activity.iconType, activity.color)}
+                        </div>
+                        <div className="h-wf-content">
+                          <div className="h-wf-label">{activity.label}</div>
+                          <div className="h-wf-count">
+                            <span style={{ color: activity.color, fontWeight: 700 }}>{activity.count}</span>
+                            <span className="h-wf-total"> / {activity.total}</span>
+                          </div>
+                          <div className="h-wf-bar">
+                            <div className="h-wf-fill" style={{ width: `${percentage}%`, background: activity.color }} />
+                          </div>
+                          <div className="h-wf-pct" style={{ color: activity.color }}>{percentage}%</div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+        </main>
+
+        <footer className="home-footer-compact">
+          <p>&copy; 2026 Rwanda Revenue Authority — {DEPARTMENT_DISPLAY_NAME}</p>
+        </footer>
+    </Navbar>
+  );
+};
+
+export default Home;

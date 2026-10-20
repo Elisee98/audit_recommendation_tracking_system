@@ -1,0 +1,139 @@
+/* =====================================================================
+   ARTS Design Tokens — single source of truth for the visual system.
+   Phase 1 of the UI/UX modernization plan (color consolidation).
+   Components must consume the SEMANTIC tokens (--color-*) and never the
+   raw primitives (--brand-*, --gray-*) directly, so a rebrand is one edit.
+   Mirror of src/styles/statusTokens.js for data-driven (JS) colors.
+   ===================================================================== */
+:root {
+  /* ---- Brand / Primary scale (the one and only accent) ---- */
+  --brand-50: #eff6fe;
+  --brand-100: #d8e9fc;
+  --brand-200: #b3d2f8;
+  --brand-300: #7fb2f1;
+  --brand-400: #4a90e2;
+  --brand-500: #1976d2; /* primary */
+  --brand-600: #1565c0; /* hover */
+  --brand-700: #0f4f9e; /* active */
+  --brand-800: #0d3f7d;
+  --brand-900: #0a2e5c; /* deepest ink (replaces stray #1a237e) */
+
+  /* ---- Neutral / Gray scale (one slate ramp) ---- */
+  --gray-50: #f8fafc;
+  --gray-100: #f1f5f9;
+  --gray-200: #e2e8f0;
+  --gray-300: #cbd5e1;
+  --gray-400: #94a3b8;
+  --gray-500: #64748b;
+  --gray-600: #475569;
+  --gray-700: #334155;
+  --gray-800: #1e293b;
+  --gray-900: #0f172a;
+
+  /* ---- Semantic status: solid (text/icon) / soft bg / border ---- */
+  --success: #16a34a;
+  --success-bg: #dcfce7;
+  --success-border: #bbf7d0;
+  --success-ink: #166534;
+
+  --warning: #d97706;
+  --warning-bg: #fef3c7;
+  --warning-border: #fde68a;
+  --warning-ink: #92400e;
+
+  --danger: #dc2626;
+  --danger-bg: #fee2e2;
+  --danger-border: #fecaca;
+  --danger-ink: #991b1b;
+
+  --info: #1976d2;
+  --info-bg: #eff6fe;
+  --info-border: #bfdbfe;
+  --info-ink: #0d3f7d;
+
+  --neutral-status: #475569;
+  --neutral-status-bg: #f1f5f9;
+  --neutral-status-border: #e2e8f0;
+  --neutral-status-ink: #334155;
+
+  /* ---- Surface / border / text roles (semantic aliases) ---- */
+  --color-bg: var(--gray-50);            /* flat page background (kills the f5f7fa->c3cfe2 gradient) */
+  --color-surface: #ffffff;              /* cards, modals, table bodies */
+  --color-surface-alt: var(--gray-100);  /* zebra rows, table headers */
+  --color-border: var(--gray-200);       /* dividers, card borders */
+  --color-border-strong: var(--gray-300);/* input borders */
+  --color-text: var(--gray-800);         /* primary body text */
+  --color-text-secondary: var(--gray-600);/* replaces #666 (AA-safe) */
+  --color-text-muted: var(--gray-500);   /* replaces #999 (AA-safe on white) */
+  --color-heading: var(--brand-900);
+  --color-text-on-brand: #ffffff;
+
+  /* ---- Primary action ---- */
+  --color-primary: var(--brand-500);
+  --color-primary-hover: var(--brand-600);
+  --color-primary-active: var(--brand-700);
+  --color-on-primary: #ffffff;
+  --color-link: var(--brand-600);
+  --color-focus-ring: var(--brand-500);
+
+  /* ---- Radius scale ---- */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  /* ---- Spacing scale (4px base) ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  /* ---- Elevation (one calm shadow system) ---- */
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.10);
+  --shadow-2: 0 2px 8px rgba(15, 23, 42, 0.08);
+  --shadow-3: 0 8px 24px rgba(15, 23, 42, 0.12);
+
+  /* ---- Typography ---- */
+  --font-sans: 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: 'Courier New', monospace;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-base: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 1.875rem;
+}
+
+/* ── Dark mode overrides ── */
+[data-theme="dark"] {
+  --color-bg: #111827;
+  --color-surface: #1f2937;
+  --color-surface-alt: #243040;
+  --color-border: #374151;
+  --color-border-strong: #4b5563;
+  --color-text: #f9fafb;
+  --color-text-secondary: #d1d5db;
+  --color-text-muted: #9ca3af;
+  --color-heading: #f3f4f6;
+
+  --shadow-1: 0 1px 2px rgba(0,0,0,.3), 0 1px 3px rgba(0,0,0,.4);
+  --shadow-2: 0 2px 8px rgba(0,0,0,.35);
+  --shadow-3: 0 8px 24px rgba(0,0,0,.5);
+
+  --success-bg: #052e16;
+  --warning-bg: #1c1108;
+  --danger-bg:  #1f0707;
+  --info-bg:    #0c1a2e;
+  --neutral-status-bg: #1e293b;
+
+  /* Brand primitives — sidebars/footers reference these directly */
+  --brand-50:  #0d1f38;
+  --brand-100: #192a42;
+  --brand-200: #253e5e;
+}

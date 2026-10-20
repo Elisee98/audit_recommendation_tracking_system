@@ -1,0 +1,64 @@
+# ── Node / React ──────────────────────────
+node_modules/
+audit-frontend/build/
+.env
+.env.*
+!.env.example
+!.deployment/*.env.example
+audit-frontend/.env
+audit-frontend/.env.local
+audit-frontend/.env.*.local
+
+# ── Maven / Spring Boot ───────────────────
+microservices/*/target/
+*.class
+*.jar
+*.war
+*.nar
+*.ear
+
+# ── Spring Boot secrets (never commit real credentials) ──
+# Global: any service's local profile secrets, at any depth.
+application-local.properties
+**/application-local.properties
+!**/application-local.properties.example
+
+# ── Secrets of any kind (keys / keystores / dotenv) ──
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+secrets/
+
+# ── IDE / OS ──────────────────────────────
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# ── User uploads (runtime data, not source code) ──
+uploads/
+
+# ── Backups (may contain database dumps) ──
+backups/
+
+# ── Logs ──────────────────────────────────
+*.log
+logs/
+
+# ── Test server deployment artifacts ──────
+deployment/.env
+deployment/backend-test-server.env
+deployment/frontend-test-server.env
+
+# Local dev junctions that alias the microservice dirs (must never be committed)
+arts-evidence/
+arts-notification/
+arts-report/
