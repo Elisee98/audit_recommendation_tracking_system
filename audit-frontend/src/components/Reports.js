@@ -725,7 +725,6 @@ const Reports = () => {
                         <th>Audit Type</th>
                         <th>Recommendation Type</th>
                         <th>Status</th>
-                        <th>Dispatched to dept.</th>
                         <th>Initial impl. deadline</th>
                         <th>Actual implementation</th>
                         <th>Red flag</th>
@@ -817,15 +816,19 @@ const Reports = () => {
                                   )}
                                 </div>
                               )}
-                              {rec.validationStatus ? (
-                                <span className={`status-badge ${statusBadgeMeta(rec.validationStatus).className}`}>
-                                  {statusBadgeMeta(rec.validationStatus).label}
-                                </span>
-                              ) : (
-                                <span style={{color: 'var(--color-text-muted)', fontStyle: 'italic'}}>Pending Review</span>
-                              )}
+                              {(() => {
+                                const displayStatus = rec.validationStatus || rec.implementationStatus;
+                                if (!displayStatus) {
+                                  return <span style={{color: 'var(--color-text-muted)', fontStyle: 'italic'}}>Pending Review</span>;
+                                }
+                                const meta = statusBadgeMeta(displayStatus);
+                                return (
+                                  <span className={`status-badge ${meta.className}`}>
+                                    {meta.label}
+                                  </span>
+                                );
+                              })()}
                             </td>
-                            <td>{rec.dispatchedAt ? new Date(rec.dispatchedAt).toLocaleDateString() : 'N/A'}</td>
                             <td>{rec.initialDeadline ? new Date(rec.initialDeadline).toLocaleDateString() : 'N/A'}</td>
                             <td>{rec.actualImplementationDate ? new Date(rec.actualImplementationDate).toLocaleDateString() : 'N/A'}</td>
                             <td>

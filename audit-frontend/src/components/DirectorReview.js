@@ -1479,13 +1479,18 @@ const handleDispatch = async (rec) => {
                             </span>
                           </td>
                           <td>
-                            {rec.validationStatus ? (
-                              <span className={`status-badge ${statusBadgeMeta(rec.validationStatus).className}`}>
-                                {statusBadgeMeta(rec.validationStatus).label}
-                              </span>
-                            ) : (
-                              <span className="status-pending">Pending Review</span>
-                            )}
+                            {(() => {
+                              const displayStatus = rec.validationStatus || rec.implementationStatus;
+                              if (!displayStatus) {
+                                return <span className="status-pending">Pending Review</span>;
+                              }
+                              const meta = statusBadgeMeta(displayStatus);
+                              return (
+                                <span className={`status-badge ${meta.className}`}>
+                                  {meta.label}
+                                </span>
+                              );
+                            })()}
                           </td>
                           <td>
                             <div style={{ display: 'flex', justifyContent: 'center' }}>

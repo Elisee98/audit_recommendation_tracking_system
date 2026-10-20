@@ -44,17 +44,18 @@ class ReportExporterLayoutTest {
             assertTrue(title.getCell(0).getStringCellValue().contains("Rwanda Revenue Authority"));
             assertTrue(title.getCell(0).getStringCellValue().contains("ARTS Recommendations Report"));
             Row header = sheet.getRow(1);
-            assertEquals(14, header.getLastCellNum());
+            assertEquals(12, header.getLastCellNum());
             assertEquals("Division / Unit", header.getCell(4).getStringCellValue());
-            assertEquals("Validation Status", header.getCell(6).getStringCellValue());
-            assertEquals("Red Flag", header.getCell(11).getStringCellValue());
+            assertEquals("Recommendation Type", header.getCell(5).getStringCellValue());
+            assertEquals("Validation Status", header.getCell(7).getStringCellValue());
+            assertEquals("Red Flag", header.getCell(10).getStringCellValue());
             Row row = sheet.getRow(2);
-            assertTrue(row.getCell(11).getStringCellValue().startsWith("Overdue"));
+            assertTrue(row.getCell(10).getStringCellValue().startsWith("Overdue"));
             assertEquals("Treasury / Revenue Accounting Unit", row.getCell(4).getStringCellValue());
             // CLEAR: human status label + colored status fill.
-            assertEquals("In progress", row.getCell(5).getStringCellValue());
+            assertEquals("In progress", row.getCell(6).getStringCellValue());
             org.apache.poi.xssf.usermodel.XSSFCellStyle st =
-                    (org.apache.poi.xssf.usermodel.XSSFCellStyle) row.getCell(5).getCellStyle();
+                    (org.apache.poi.xssf.usermodel.XSSFCellStyle) row.getCell(6).getCellStyle();
             byte[] rgb = st.getFillForegroundColorColor().getRGB();
             assertEquals((byte) 0xFE, rgb[0]);
             assertEquals((byte) 0xF3, rgb[1]);

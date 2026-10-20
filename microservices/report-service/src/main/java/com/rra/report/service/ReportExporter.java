@@ -30,10 +30,10 @@ public class ReportExporter {
 
     private static final String[] HEADERS = {
             "Number", "Finding Title", "Recommendation",
-            "Department", "Division / Unit",
-            "Implementation Status", "Validation Status", "Workflow Status",
-            "Deadline", "Actual Implementation", "Dispatched At", "Red Flag",
-            "Uploaded By", "Uploaded At"
+            "Department", "Division / Unit", "Recommendation Type",
+            "Implementation Status", "Validation Status",
+            "Deadline", "Actual Implementation", "Red Flag",
+            "Uploaded At"
     };
 
     public byte[] toCsv(List<AuditRecommendationProjection> data) throws IOException {
@@ -59,7 +59,7 @@ public class ReportExporter {
     public byte[] toXlsx(List<AuditRecommendationProjection> data, String departmentLabel) throws IOException {
         try (Workbook workbook = new XSSFWorkbook()) {
             Sheet sheet = workbook.createSheet("Recommendations");
-            int[] widths = {14, 40, 60, 22, 22, 18, 18, 20, 12, 12, 16, 22, 22, 16};
+            int[] widths = {14, 40, 60, 22, 22, 20, 18, 18, 12, 12, 22, 16};
             Row titleRow = sheet.createRow(0);
             titleRow.setHeightInPoints(22);
             Cell titleCell = titleRow.createCell(0);
@@ -98,16 +98,16 @@ public class ReportExporter {
                             cell.setCellValue("");
                             cell.setCellStyle(wrapCenter);
                         }
-                    } else if (i == 5 || i == 6) {
+                    } else if (i == 6 || i == 7) {
                         cell.setCellValue(values[i]);
-                        String raw = i == 5 ? r.getImplementationStatus() : r.getValidationStatus();
+                        String raw = i == 6 ? r.getImplementationStatus() : r.getValidationStatus();
                         cell.setCellStyle(ReportExportStyles.statusCell(workbook, raw));
-                    } else if (i == 11) {
+                    } else if (i == 10) {
                         cell.setCellValue(values[i]);
                         cell.setCellStyle(ReportExportStyles.flagCell(workbook, values[i]));
                     } else {
                         cell.setCellValue(values[i]);
-                        boolean center = i == 0 || i == 3 || i == 4 || i == 7 || i == 10 || i == 12 || i == 13;
+                        boolean center = i == 0 || i == 3 || i == 4 || i == 5 || i == 11;
                         cell.setCellStyle(center ? wrapCenter : wrap);
                     }
                 }
@@ -344,14 +344,12 @@ public class ReportExporter {
                 safe(r.getRecommendation()).replace('\n', ' ').replace('\r', ' '),
                 safe(r.getResponsibleDepartment()),
                 divisionUnit(r),
+                recommendationTypeLabel(r.getRecommendationType()),
                 ReportExportStyles.humanStatus(r.getImplementationStatus()),
                 ReportExportStyles.humanStatus(r.getValidationStatus()),
-                ReportExportStyles.humanStatus(r.getWorkflowStatus()),
                 date(r.getDeadline()),
                 date(r.getActualImplementationDate()),
-                datetime(r.getCreatedAt() != null ? r.getCreatedAt() : r.getUploadedAt()),
                 redFlag(r),
-                safe(r.getUploadedByEmail()),
                 datetime(r.getUploadedAt() != null ? r.getUploadedAt() : r.getCreatedAt())
         };
     }
@@ -363,15 +361,26 @@ public class ReportExporter {
                 safe(recommendation(r)),
                 safe(r.getResponsibleDepartment()),
                 divisionUnit(r),
+                recommendationTypeLabel(r.getRecommendationType()),
                 safe(r.getImplementationStatus()),
                 safe(r.getValidationStatus()),
-                safe(r.getWorkflowStatus()),
                 date(r.getDeadline()),
                 date(r.getActualImplementationDate()),
-                datetime(r.getCreatedAt() != null ? r.getCreatedAt() : r.getUploadedAt()),
                 redFlag(r),
-                safe(r.getUploadedByEmail()),
                 datetime(r.getUploadedAt() != null ? r.getUploadedAt() : r.getCreatedAt())
+        };
+    }
+
+    /** Excel-friendly type label so the director can filter Internal / External / OAG alone. */
+    private String recommendationTypeLabel(String type) {
+        if (type == null) return "";
+        return switch (type.trim().toUpperCase()) {
+            case "IA" -> "Internal Audit (IA)";
+            case "EA" -> "External Audit (EA)";
+            case "OAG" -> "OAG (Office of the Auditor General)";
+            case "QMS_IA" -> "QMS Internal";
+            case "QMS_EA" -> "QMS External";
+            default -> type.trim();
         };
     }
 
