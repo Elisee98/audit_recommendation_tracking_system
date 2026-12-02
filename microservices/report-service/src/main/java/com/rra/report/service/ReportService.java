@@ -39,14 +39,17 @@ public class ReportService {
     private final ReportRepository reportRepository;
     private final AuditClient auditClient;
     private final ReportExporter exporter;
+    private final ReportExportEnricher exportEnricher;
 
     @Value("${report.storage.path:./uploads/reports}")
     private String storagePath;
 
-    public ReportService(ReportRepository reportRepository, AuditClient auditClient, ReportExporter exporter) {
+    public ReportService(ReportRepository reportRepository, AuditClient auditClient, ReportExporter exporter,
+                         ReportExportEnricher exportEnricher) {
         this.reportRepository = reportRepository;
         this.auditClient = auditClient;
         this.exporter = exporter;
+        this.exportEnricher = exportEnricher;
     }
 
     @PostConstruct
@@ -86,6 +89,9 @@ public class ReportService {
                 auditClient.fetchByDepartment(request.getFilterValue(), authToken),
                 userDepartment, departmentScoped);
 
+        if (!"PDF".equals(format)) {
+            exportEnricher.enrich(data, authToken);
+        }
         byte[] content = switch (format) {
             case "CSV" -> exporter.toCsv(data);
             case "PDF" -> exporter.toPdf(data);
@@ -290,7 +296,10 @@ public class ReportService {
                               boolean departmentScoped, String authToken) throws IOException {
         List<AuditRecommendationProjection> data = scopeByDepartment(
                 auditClient.fetchByDepartment(department, authToken), userDepartment, departmentScoped);
-        return exporter.toXlsx(filterForExport(data, scope, sortBy, sortDir, dateFrom, dateTo),
+        List<AuditRecommendationProjection> filtered =
+                filterForExport(data, scope, sortBy, sortDir, dateFrom, dateTo);
+        exportEnricher.enrich(filtered, authToken);
+        return exporter.toXlsx(filtered,
                 department == null || department.isBlank() ? "All departments" : department);
     }
 

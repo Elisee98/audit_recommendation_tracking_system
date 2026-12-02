@@ -29,11 +29,10 @@ public class ReportExporter {
     private static final DateTimeFormatter DATETIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private static final String[] HEADERS = {
-            "Number", "Finding Title", "Recommendation",
-            "Department", "Division / Unit", "Recommendation Type",
-            "Implementation Status", "Validation Status",
-            "Deadline", "Actual Implementation", "Red Flag",
-            "Uploaded At"
+            "S/N", "Audit Engagement Title", "Audit Findings", "Recommendation",
+            "Comments", "Date of Reception", "Responsible Department",
+            "Commissioner / Assistant Commissioner", "Officer Responsible",
+            "Implementation Status", "Responsible Auditor", "Submission Date"
     };
 
     public byte[] toCsv(List<AuditRecommendationProjection> data) throws IOException {
@@ -55,11 +54,10 @@ public class ReportExporter {
         return toXlsx(data, "All departments");
     }
 
-    /** CLEAR reorg: title band + filter/freeze + wrapped cols + status/flag colors. */
     public byte[] toXlsx(List<AuditRecommendationProjection> data, String departmentLabel) throws IOException {
         try (Workbook workbook = new XSSFWorkbook()) {
             Sheet sheet = workbook.createSheet("Recommendations");
-            int[] widths = {14, 40, 60, 22, 22, 20, 18, 18, 12, 12, 22, 16};
+            int[] widths = {10, 32, 48, 48, 38, 20, 28, 32, 28, 22, 30, 20};
             Row titleRow = sheet.createRow(0);
             titleRow.setHeightInPoints(22);
             Cell titleCell = titleRow.createCell(0);
@@ -85,29 +83,20 @@ public class ReportExporter {
             for (AuditRecommendationProjection r : data) {
                 String[] values = displayRow(r);
                 Row row = sheet.createRow(rowIdx++);
-                int longest = Math.max(values[1].length(), values[2].length());
+                int longest = Math.max(Math.max(values[1].length(), values[2].length()),
+                        Math.max(values[3].length(), values[4].length()));
                 row.setHeightInPoints(longest > 120 ? 60 : longest > 60 ? 45 : 30);
                 for (int i = 0; i < values.length; i++) {
                     Cell cell = row.createCell(i);
-                    if (i == 8 || i == 9) {
-                        java.time.LocalDate d = i == 8 ? r.getDeadline() : r.getActualImplementationDate();
-                        if (d != null) {
-                            cell.setCellValue(java.sql.Date.valueOf(d));
-                            cell.setCellStyle(dateStyle);
-                        } else {
-                            cell.setCellValue("");
-                            cell.setCellStyle(wrapCenter);
-                        }
-                    } else if (i == 6 || i == 7) {
+                    if (i == 5 || i == 11) {
                         cell.setCellValue(values[i]);
-                        String raw = i == 6 ? r.getImplementationStatus() : r.getValidationStatus();
-                        cell.setCellStyle(ReportExportStyles.statusCell(workbook, raw));
-                    } else if (i == 10) {
+                        cell.setCellStyle(dateStyle);
+                    } else if (i == 9) {
                         cell.setCellValue(values[i]);
-                        cell.setCellStyle(ReportExportStyles.flagCell(workbook, values[i]));
+                        cell.setCellStyle(ReportExportStyles.statusCell(workbook, r.getImplementationStatus()));
                     } else {
                         cell.setCellValue(values[i]);
-                        boolean center = i == 0 || i == 3 || i == 4 || i == 5 || i == 11;
+                        boolean center = i == 0 || i == 6 || i == 7 || i == 8 || i == 10;
                         cell.setCellStyle(center ? wrapCenter : wrap);
                     }
                 }
@@ -129,7 +118,7 @@ public class ReportExporter {
 
     private static final int ROWS_PER_PAGE = 22;
 
-    private static final float[] COL_WIDTHS = {0.11f, 0.37f, 0.17f, 0.13f, 0.10f, 0.12f};
+    private static final float[] COL_WIDTHS = {0.07f, 0.28f, 0.14f, 0.12f, 0.08f, 0.12f, 0.19f};
 
     public byte[] toPdf(List<AuditRecommendationProjection> data) throws IOException {
         try (PDDocument document = new PDDocument()) {
@@ -225,7 +214,8 @@ public class ReportExporter {
         ReportPdfCells.navy(cs);
         cs.addRect(x, y - barH + 6, width, barH);
         cs.fill();
-        String[] cols = {"Number", "Finding / Recommendation", "Department", "Impl. Status", "Deadline", "Red Flag"};
+        String[] cols = {"S/N", "Audit Engagement Title", "Department", "Impl. Status",
+                "Deadline", "Red Flag", "Responsible Auditors"};
         float[] xs = colX(x, width);
         for (int i = 0; i < cols.length; i++) {
             cs.beginText();
@@ -245,19 +235,22 @@ public class ReportExporter {
         float rowH = 30;
         ReportPdfCells.textAt(cs, ascii(fit(safe(r.getRecommendationNumber()), 16)), xs[0] + 4, y - 8, 7f);
         String finding = ascii(safe(r.getFindingTitle()) + " - " + recommendation(r));
-        String[] lines = ReportPdfCells.wrap2(finding, 95);
+        String[] lines = ReportPdfCells.wrap2(finding, 55);
         ReportPdfCells.textAt(cs, lines[0], xs[1] + 4, y - 8, 8f);
         if (lines.length > 1) ReportPdfCells.textAt(cs, lines[1], xs[1] + 4, y - 19, 8f);
-        String dept = ascii(fit(safe(r.getResponsibleDepartment()), 34));
-        ReportPdfCells.textAt(cs, dept.length() > 26 ? dept.substring(0, 26) : dept, xs[2] + 4, y - 8, 8f);
-        if (dept.length() > 26) ReportPdfCells.textAt(cs, dept.substring(26), xs[2] + 4, y - 19, 8f);
+        String dept = ascii(fit(safe(r.getResponsibleDepartment()), 25));
+        ReportPdfCells.textAt(cs, dept, xs[2] + 4, y - 8, 7f);
         float[] cw = colW(width);
         ReportPdfCells.pill(cs, xs[3] + 2, y - 21, cw[3] - 4, 13,
                 ReportExportStyles.humanStatus(r.getImplementationStatus()),
                 r.getImplementationStatus(), this::ascii);
-        ReportPdfCells.textAt(cs, ascii(date(r.getDeadline())), xs[4] + 6, y - 12, 8f);
+        ReportPdfCells.textAt(cs, ascii(date(r.getDeadline())), xs[4] + 4, y - 12, 7f);
         String flag = redFlag(r);
         ReportPdfCells.pill(cs, xs[5] + 2, y - 21, cw[5] - 4, 13, flag, ReportPdfCells.flagRole(flag), this::ascii);
+        String auditors = ascii(r.getAssignedAuditorEmails()).replace(',', ' ');
+        String[] auditorLines = ReportPdfCells.wrap2(auditors, 27);
+        ReportPdfCells.textAt(cs, auditorLines[0], xs[6] + 4, y - 8, 7f);
+        if (auditorLines.length > 1) ReportPdfCells.textAt(cs, auditorLines[1], xs[6] + 4, y - 19, 7f);
         cs.setStrokingColor(0.89f, 0.91f, 0.94f);
         cs.setLineWidth(0.5f);
         cs.moveTo(x, y - rowH);
@@ -273,7 +266,8 @@ public class ReportExporter {
     }
 
     private void drawColumnHeader(PDPageContentStream cs, float x, float y) throws IOException {
-        String[] cols = {"Number", "Finding / Recommendation", "Department", "Impl. Status", "Deadline", "Red Flag"};
+        String[] cols = {"S/N", "Audit Engagement Title", "Department", "Impl. Status",
+                "Deadline", "Red Flag", "Responsible Auditors"};
         float[] xs = colX(x, 515);
         for (int i = 0; i < cols.length; i++) {
             cs.beginText();
@@ -294,7 +288,8 @@ public class ReportExporter {
                 fit(safe(r.getResponsibleDepartment()), 30),
                 fit(safe(r.getImplementationStatus()), 20),
                 fit(date(r.getDeadline()), 12),
-                fit(redFlag(r), 22)
+                fit(redFlag(r), 22),
+                fit(safe(r.getAssignedAuditorEmails()).replace(',', ' '), 40)
         };
         for (int i = 0; i < cells.length; i++) {
             cs.beginText();
@@ -336,59 +331,45 @@ public class ReportExporter {
         return s.length() <= max ? s : s.substring(0, Math.max(0, max - 3)) + "...";
     }
 
-    /** Display row: human status labels, full finding + recommendation text (wrap handles clarity). */
     private String[] displayRow(AuditRecommendationProjection r) {
         return new String[]{
                 safe(r.getRecommendationNumber()),
-                safe(r.getFindingTitle()),
-                safe(r.getRecommendation()).replace('\n', ' ').replace('\r', ' '),
+                auditEngagementTitle(r),
+                auditFinding(r),
+                recommendation(r),
+                flatten(r.getDepartmentResponseComment()),
+                datetime(r.getDateOfReception()),
                 safe(r.getResponsibleDepartment()),
-                divisionUnit(r),
-                recommendationTypeLabel(r.getRecommendationType()),
+                safe(r.getDepartmentHeadNames()),
+                flatten(r.getResponsibleStaff()),
                 ReportExportStyles.humanStatus(r.getImplementationStatus()),
-                ReportExportStyles.humanStatus(r.getValidationStatus()),
-                date(r.getDeadline()),
-                date(r.getActualImplementationDate()),
-                redFlag(r),
-                datetime(r.getUploadedAt() != null ? r.getUploadedAt() : r.getCreatedAt())
+                safe(r.getAssignedAuditorNames()),
+                datetime(r.getDepartmentResponseSubmittedAt())
         };
     }
 
     private String[] row(AuditRecommendationProjection r) {
         return new String[]{
                 safe(r.getRecommendationNumber()),
-                safe(r.getFindingTitle()),
+                auditEngagementTitle(r),
+                auditFinding(r),
                 safe(recommendation(r)),
+                flatten(r.getDepartmentResponseComment()),
+                datetime(r.getDateOfReception()),
                 safe(r.getResponsibleDepartment()),
-                divisionUnit(r),
-                recommendationTypeLabel(r.getRecommendationType()),
+                safe(r.getDepartmentHeadNames()),
+                flatten(r.getResponsibleStaff()),
                 safe(r.getImplementationStatus()),
-                safe(r.getValidationStatus()),
-                date(r.getDeadline()),
-                date(r.getActualImplementationDate()),
-                redFlag(r),
-                datetime(r.getUploadedAt() != null ? r.getUploadedAt() : r.getCreatedAt())
+                safe(r.getAssignedAuditorNames()),
+                datetime(r.getDepartmentResponseSubmittedAt())
         };
     }
 
-    /** Excel-friendly type label so the director can filter Internal / External / OAG alone. */
-    private String recommendationTypeLabel(String type) {
-        if (type == null) return "";
-        return switch (type.trim().toUpperCase()) {
-            case "IA" -> "Internal Audit (IA)";
-            case "EA" -> "External Audit (EA)";
-            case "OAG" -> "OAG (Office of the Auditor General)";
-            case "QMS_IA" -> "QMS Internal";
-            case "QMS_EA" -> "QMS External";
-            default -> type.trim();
-        };
-    }
-
-    private String divisionUnit(AuditRecommendationProjection r) {
-        String division = safe(r.getResponsibleDivision()).trim();
-        String unit = safe(r.getResponsibleUnit()).trim();
-        if (!division.isEmpty() && !unit.isEmpty()) return division + " / " + unit;
-        return division + unit;
+    private String auditEngagementTitle(AuditRecommendationProjection r) {
+        if (r.getAuditEngagementTitle() != null && !r.getAuditEngagementTitle().isBlank()) {
+            return r.getAuditEngagementTitle();
+        }
+        return safe(r.getReportTitle());
     }
 
     /**
@@ -416,7 +397,19 @@ public class ReportExporter {
     private String recommendation(AuditRecommendationProjection r) {
         String rec = r.getRecommendation();
         if (rec == null || rec.isBlank()) return "";
-        return rec.replace('\n', ' ').replace('\r', ' ');
+        return flatten(rec);
+    }
+
+    private String auditFinding(AuditRecommendationProjection r) {
+        String title = flatten(r.getFindingTitle()).trim();
+        String description = flatten(r.getDescription()).trim();
+        if (title.isEmpty()) return description;
+        if (description.isEmpty() || title.equals(description)) return title;
+        return title + " - " + description;
+    }
+
+    private String flatten(String value) {
+        return safe(value).replace('\n', ' ').replace('\r', ' ');
     }
 
     private String safe(String s) {

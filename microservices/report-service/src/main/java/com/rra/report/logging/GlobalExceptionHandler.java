@@ -9,6 +9,7 @@ import java.util.List;
 import jakarta.servlet.http.HttpServletRequest;
 
 import com.rra.report.exception.AuditServiceUnavailableException;
+import com.rra.report.exception.ReportExportDataUnavailableException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
@@ -102,6 +103,17 @@ public class GlobalExceptionHandler {
         return response(HttpStatus.BAD_GATEWAY, "AUDIT_SERVICE_UNAVAILABLE",
                 ex.getMessage() != null ? ex.getMessage()
                         : "Audit service is currently unavailable. Please try again shortly.",
+                request);
+    }
+
+    @ExceptionHandler(ReportExportDataUnavailableException.class)
+    public ResponseEntity<ApiErrorResponse> handleReportExportDataUnavailable(
+            ReportExportDataUnavailableException ex, HttpServletRequest request) {
+        log.warn("Report export data unavailable on {} {}: {}",
+                request.getMethod(), request.getRequestURI(), ex.getMessage());
+        return response(HttpStatus.BAD_GATEWAY, "REPORT_EXPORT_DATA_UNAVAILABLE",
+                ex.getMessage() != null ? ex.getMessage()
+                        : "Additional report data is currently unavailable. Please try again shortly.",
                 request);
     }
 
