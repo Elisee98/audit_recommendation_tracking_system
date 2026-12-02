@@ -14,12 +14,14 @@ public class AuditRecommendationProjection {
     private String auditEngagementTitle;
     private String reportTitle;
     private String findingTitle;
+    private String description;
     private String recommendation;
     private String recommendationType;
     private String category;
     private String responsibleDepartment;
     private String responsibleDivision;
     private String responsibleUnit;
+    private String responsibleStaff;
     private String targetDepartment;
     private String targetDivision;
     private String targetUnit;
@@ -31,7 +33,13 @@ public class AuditRecommendationProjection {
     private LocalDate actualImplementationDate;
     private String uploadedByEmail;
     private String validatedByEmail;
+    private String assignedAuditorEmails;
+    private String assignedAuditorNames;
+    private String departmentHeadNames;
+    private String departmentResponseComment;
     private LocalDateTime uploadedAt;
+    private LocalDateTime dateOfReception;
+    private LocalDateTime departmentResponseSubmittedAt;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private List<String> activities;
@@ -51,6 +59,9 @@ public class AuditRecommendationProjection {
     public String getFindingTitle() { return findingTitle; }
     public void setFindingTitle(String findingTitle) { this.findingTitle = findingTitle; }
 
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
+
     public String getRecommendation() { return recommendation; }
     public void setRecommendation(String recommendation) { this.recommendation = recommendation; }
 
@@ -68,6 +79,9 @@ public class AuditRecommendationProjection {
 
     public String getResponsibleUnit() { return responsibleUnit; }
     public void setResponsibleUnit(String responsibleUnit) { this.responsibleUnit = responsibleUnit; }
+
+    public String getResponsibleStaff() { return responsibleStaff; }
+    public void setResponsibleStaff(String responsibleStaff) { this.responsibleStaff = responsibleStaff; }
 
     public String getTargetDepartment() { return targetDepartment; }
     public void setTargetDepartment(String targetDepartment) { this.targetDepartment = targetDepartment; }
@@ -102,8 +116,28 @@ public class AuditRecommendationProjection {
     public String getValidatedByEmail() { return validatedByEmail; }
     public void setValidatedByEmail(String validatedByEmail) { this.validatedByEmail = validatedByEmail; }
 
+    public String getAssignedAuditorEmails() { return assignedAuditorEmails; }
+    public void setAssignedAuditorEmails(String assignedAuditorEmails) { this.assignedAuditorEmails = assignedAuditorEmails; }
+
+    public String getAssignedAuditorNames() { return assignedAuditorNames; }
+    public void setAssignedAuditorNames(String assignedAuditorNames) { this.assignedAuditorNames = assignedAuditorNames; }
+
+    public String getDepartmentHeadNames() { return departmentHeadNames; }
+    public void setDepartmentHeadNames(String departmentHeadNames) { this.departmentHeadNames = departmentHeadNames; }
+
+    public String getDepartmentResponseComment() { return departmentResponseComment; }
+    public void setDepartmentResponseComment(String departmentResponseComment) { this.departmentResponseComment = departmentResponseComment; }
+
     public LocalDateTime getUploadedAt() { return uploadedAt; }
     public void setUploadedAt(LocalDateTime uploadedAt) { this.uploadedAt = uploadedAt; }
+
+    public LocalDateTime getDateOfReception() { return dateOfReception; }
+    public void setDateOfReception(LocalDateTime dateOfReception) { this.dateOfReception = dateOfReception; }
+
+    public LocalDateTime getDepartmentResponseSubmittedAt() { return departmentResponseSubmittedAt; }
+    public void setDepartmentResponseSubmittedAt(LocalDateTime departmentResponseSubmittedAt) {
+        this.departmentResponseSubmittedAt = departmentResponseSubmittedAt;
+    }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

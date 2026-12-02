@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import com.rra.report.client.AuditClient;
 import com.rra.report.exception.AuditServiceUnavailableException;
 import com.rra.report.service.ReportExporter;
+import com.rra.report.service.ReportExportEnricher;
 import com.rra.report.service.ReportService;
 import java.lang.reflect.Field;
 import org.junit.jupiter.api.Test;
@@ -22,7 +23,7 @@ class AuditClientUnavailableTest {
         when(failing.fetchAll(anyString())).thenThrow(new AuditServiceUnavailableException("down"));
         when(failing.fetchByDepartment(any(), anyString())).thenThrow(new AuditServiceUnavailableException("down"));
         ReportService service = new ReportService(mock(com.rra.report.repository.ReportRepository.class),
-                failing, mock(ReportExporter.class));
+                failing, mock(ReportExporter.class), mock(ReportExportEnricher.class));
         Field statsField = ReportService.class.getDeclaredField("auditClient");
         statsField.setAccessible(true);
         statsField.set(service, failing);

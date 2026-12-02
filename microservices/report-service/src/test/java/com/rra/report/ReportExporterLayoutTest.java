@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.rra.report.dto.AuditRecommendationProjection;
 import com.rra.report.service.ReportExporter;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -22,11 +23,18 @@ class ReportExporterLayoutTest {
     private AuditRecommendationProjection sample() {
         AuditRecommendationProjection r = new AuditRecommendationProjection();
         r.setRecommendationNumber("RRA-2026-001");
+        r.setAuditEngagementTitle("Finance Controls Audit");
         r.setFindingTitle("Weak access controls");
+        r.setDescription("Shared accounts were not reviewed.");
         r.setRecommendation("Enforce MFA for all finance staff.");
+        r.setAssignedAuditorEmails("auditor.one@example.com,auditor.two@example.com");
+        r.setAssignedAuditorNames("Auditor One, Auditor Two");
         r.setResponsibleDepartment("Finance Department (FIND)");
-        r.setResponsibleDivision("Treasury");
-        r.setResponsibleUnit("Revenue Accounting Unit");
+        r.setDepartmentHeadNames("Commissioner One, Assistant Commissioner Two");
+        r.setResponsibleStaff("Aline Mukamana");
+        r.setDepartmentResponseComment("Supporting evidence was submitted.");
+        r.setDateOfReception(LocalDateTime.of(2026, 11, 29, 10, 15));
+        r.setDepartmentResponseSubmittedAt(LocalDateTime.of(2026, 11, 30, 14, 30));
         r.setImplementationStatus("IN_PROGRESS");
         r.setValidationStatus("PARTIALLY_IMPLEMENTED");
         r.setWorkflowStatus("SUBMITTED_FOR_VALIDATION");
@@ -45,17 +53,34 @@ class ReportExporterLayoutTest {
             assertTrue(title.getCell(0).getStringCellValue().contains("ARTS Recommendations Report"));
             Row header = sheet.getRow(1);
             assertEquals(12, header.getLastCellNum());
-            assertEquals("Division / Unit", header.getCell(4).getStringCellValue());
-            assertEquals("Recommendation Type", header.getCell(5).getStringCellValue());
-            assertEquals("Validation Status", header.getCell(7).getStringCellValue());
-            assertEquals("Red Flag", header.getCell(10).getStringCellValue());
+            assertEquals("S/N", header.getCell(0).getStringCellValue());
+            assertEquals("Audit Engagement Title", header.getCell(1).getStringCellValue());
+            assertEquals("Audit Findings", header.getCell(2).getStringCellValue());
+            assertEquals("Recommendation", header.getCell(3).getStringCellValue());
+            assertEquals("Comments", header.getCell(4).getStringCellValue());
+            assertEquals("Date of Reception", header.getCell(5).getStringCellValue());
+            assertEquals("Responsible Department", header.getCell(6).getStringCellValue());
+            assertEquals("Commissioner / Assistant Commissioner", header.getCell(7).getStringCellValue());
+            assertEquals("Officer Responsible", header.getCell(8).getStringCellValue());
+            assertEquals("Implementation Status", header.getCell(9).getStringCellValue());
+            assertEquals("Responsible Auditor", header.getCell(10).getStringCellValue());
+            assertEquals("Submission Date", header.getCell(11).getStringCellValue());
             Row row = sheet.getRow(2);
-            assertTrue(row.getCell(10).getStringCellValue().startsWith("Overdue"));
-            assertEquals("Treasury / Revenue Accounting Unit", row.getCell(4).getStringCellValue());
-            // CLEAR: human status label + colored status fill.
-            assertEquals("In progress", row.getCell(6).getStringCellValue());
+            assertEquals("RRA-2026-001", row.getCell(0).getStringCellValue());
+            assertEquals("Finance Controls Audit", row.getCell(1).getStringCellValue());
+            assertEquals("Weak access controls - Shared accounts were not reviewed.",
+                    row.getCell(2).getStringCellValue());
+            assertEquals("Enforce MFA for all finance staff.", row.getCell(3).getStringCellValue());
+            assertEquals("Supporting evidence was submitted.", row.getCell(4).getStringCellValue());
+            assertEquals("2026-11-29 10:15", row.getCell(5).getStringCellValue());
+            assertEquals("Finance Department (FIND)", row.getCell(6).getStringCellValue());
+            assertEquals("Commissioner One, Assistant Commissioner Two", row.getCell(7).getStringCellValue());
+            assertEquals("Aline Mukamana", row.getCell(8).getStringCellValue());
+            assertEquals("In progress", row.getCell(9).getStringCellValue());
+            assertEquals("Auditor One, Auditor Two", row.getCell(10).getStringCellValue());
+            assertEquals("2026-11-30 14:30", row.getCell(11).getStringCellValue());
             org.apache.poi.xssf.usermodel.XSSFCellStyle st =
-                    (org.apache.poi.xssf.usermodel.XSSFCellStyle) row.getCell(6).getCellStyle();
+                    (org.apache.poi.xssf.usermodel.XSSFCellStyle) row.getCell(9).getCellStyle();
             byte[] rgb = st.getFillForegroundColorColor().getRGB();
             assertEquals((byte) 0xFE, rgb[0]);
             assertEquals((byte) 0xF3, rgb[1]);
@@ -70,9 +95,25 @@ class ReportExporterLayoutTest {
             String text = new PDFTextStripper().getText(document);
             assertTrue(text.contains("Rwanda Revenue Authority"));
             assertTrue(text.contains("ARTS - Recommendations Report"));
-            assertTrue(text.contains("Finding / Recommendation"));
+            assertTrue(text.contains("S/N"));
+            assertTrue(text.contains("Audit Engagement Title"));
+            assertTrue(text.contains("Responsible Auditors"));
+            assertTrue(text.contains("Weak access controls"));
+            assertTrue(text.replaceAll("\\s+", " ").contains("Enforce MFA for all finance staff."));
+            assertTrue(text.contains("auditor.one@example.com"));
             assertTrue(text.contains("Overdue"));
         }
+    }
+
+    @Test
+    void csvUsesTheSameNewColumnNamesAndIncludesAssignedAuditors() throws Exception {
+        String csv = new String(exporter.toCsv(List.of(sample())), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(csv.contains("S/N,Audit Engagement Title,Audit Findings,Recommendation,Comments,Date of Reception,"
+                + "Responsible Department,Commissioner / Assistant Commissioner,Officer Responsible,"
+                + "Implementation Status,Responsible Auditor,Submission Date"));
+        assertTrue(csv.contains("\"Finance Controls Audit\""));
+        assertTrue(csv.contains("\"Weak access controls - Shared accounts were not reviewed.\""));
+        assertTrue(csv.contains("\"Auditor One, Auditor Two\""));
     }
 
     @Test
