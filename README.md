@@ -46,8 +46,8 @@ ARTS digitises the audit recommendation lifecycle at Rwanda Revenue Authority (R
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19, React Router v7, Create React App |
-| Backend | Spring Boot microservices, Java 21 |
+| Frontend | React 19, React Router v6, Create React App |
+| Backend | Spring Boot 3.2 microservices, Java 21 |
 | Database | PostgreSQL 17+ (service databases) |
 | Auth | Spring Security + JWT (stateless) |
 | Service discovery | Eureka |
@@ -63,10 +63,10 @@ audit_tracking_system/
 │   ├── src/components/          # Home, Dashboard, Reports, DirectorReview, Evidence, UserMgmt, Backup
 │   ├── src/services/api.js      # /api client (auth, audit, evidence, reports, notifications, backups)
 │   └── src/utils/               # roleUtils, departments, implementationStatus, workflow, stats
-├── microservices/               # Spring Boot / Java 17, Spring Boot 3.2, Cloud 2023.0.0
+├── microservices/               # Spring Boot 3.2 / Java 21, Spring Cloud 2023.0.0
 │   ├── eureka-server/           # :8761 service registry
 │   ├── api-gateway/             # :8085 routes + CORS + CorrelationIdGlobalFilter
-│   ├── auth-service/            # :8081 login/signup/OTP, users, dept-auditors, ia-delegations
+│   ├── auth-service/            # :8082 login/signup/OTP, users, dept-auditors, ia-delegations
 │   ├── audit-service/           # :8083 recommendations, workflow, comments, meetings, reminders
 │   ├── evidence-service/        # :8084 evidence + supporting-files
 │   ├── notification-service/    # :8086 in-app + email (Brevo SMTP)
@@ -90,36 +90,97 @@ audit_tracking_system/
 
 | Tool | Version |
 |---|---|
-| Java (JDK) | 17+ |
-| Maven | 3.9+ (or use `./mvnw` wrapper) |
+| Java (JDK) | 21+ |
+| Maven | 3.9+ (installed as `mvn` on PATH) |
 | Node.js | 18+ |
 | npm | 9+ |
-| PostgreSQL | 14+ |
+| PostgreSQL | 17+ (local server; Docker is optional) |
 
 ---
 
 ### Credentials
 
-Never put real credentials inside tracked files like `application.properties`.
-They are resolved from environment variables in the root `.env` file for local
-Docker Compose runs:
+Never commit credentials. Docker Compose reads secrets from the root `.env`.
+Native local service runs read environment variables or each service's ignored
+`src/main/resources/application-local.properties`; the root `.env` is not
+automatically loaded by every service.
 
-```properties
-DB_PASSWORD=...
-JWT_SECRET=...          # generate: openssl rand -base64 48
-ADMIN_EMAIL=admin@rra.gov.rw
-ADMIN_PASSWORD=...
-```
+For Docker Compose, `.env.example` lists the expected environment variable names.
+For native service runs, configure those values in the current PowerShell
+environment or in each service's ignored local profile file.
 
 ---
 
-### Microservices
+### Native local backend (no Docker)
 
-```bash
-docker compose up -d --build
+Install JDK 21 and Maven 3.9+, set `JAVA_HOME` to the JDK 21 directory, and
+confirm `java -version` and `mvn -version` both show Java 21. Start a local
+PostgreSQL server and create six databases owned by the `arts_app` user:
+`auth_db`, `audit_recommendation_db`, `evidence_db`, `notification_db`,
+`report_db`, and `ops_db`. Configure database credentials and the shared JWT
+secret in environment variables or the ignored local profile properties. Never
+commit those secrets.
+
+Install the shared module once before starting services individually:
+
+```powershell
+mvn -f microservices\rra-common\pom.xml install
 ```
 
-The API gateway is available on **http://localhost:8085**.
+Start Eureka in its own PowerShell window:
+
+```powershell
+cd microservices\eureka-server
+mvn spring-boot:run
+```
+
+For each application service, activate the local profile and point Spring to
+the ignored local configuration file in that PowerShell window, then run the
+Maven command. For example:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = "local"
+cd microservices\auth-service
+$env:SPRING_CONFIG_ADDITIONAL_LOCATION = "file:$((Resolve-Path .\src\main\resources\application-local.properties).Path.Replace('\', '/'))"
+mvn spring-boot:run
+```
+
+Repeat for `audit-service`, `evidence-service`, `notification-service`,
+`report-service`, and `ops-service`. Start `api-gateway` after those services:
+
+```powershell
+cd microservices\api-gateway
+mvn spring-boot:run
+```
+
+The gateway is at **http://localhost:8085**, Eureka is at
+**http://localhost:8761**, and auth listens on **8082**.
+
+To start all backend services from one PowerShell window, use the development
+launcher. It installs `rra-common`, starts Eureka and waits for its health
+endpoint, then launches the application services and gateway with Maven:
+
+```powershell
+.\microservices\scripts\run-all-dev.ps1
+```
+
+If port 8085 is already occupied on your machine, choose a free gateway port
+with `-GatewayPort` (for example, `-GatewayPort 8089`) and set
+`REACT_APP_API_BASE_URL` in the frontend development environment to
+`http://localhost:8089`.
+
+Each service writes `*.dev.out.log` and `*.dev.err.log` files in its directory.
+Stop the backend Java processes with:
+
+```powershell
+.\microservices\scripts\stop-all.ps1
+```
+
+Docker Compose remains available as an optional full-stack runtime:
+
+```powershell
+docker compose up -d --build
+```
 
 ---
 
@@ -133,6 +194,7 @@ npm start
 
 The frontend starts on **http://localhost:3000** and calls relative `/api`
 URLs. Configure its development proxy to the API gateway at **http://localhost:8085**.
+This starts the frontend only; start the local backend services separately.
 
 In a server deployment, keep the same relative `/api` URL. Nginx serves the
 React build and proxies `/api/` to Spring Boot, so no server IP is baked into
@@ -148,15 +210,15 @@ the JavaScript bundle. See [MANUAL_TEST_SERVER_DEPLOYMENT.md](MANUAL_TEST_SERVER
 
 ## User Accounts
 
-There are **no pre-seeded demo users**. Accounts are created in one of two ways:
+There are no pre-seeded demo users. On a fresh auth database, the auth service
+creates one ADMIN account only when both `APP_SEED_ADMIN_EMAIL` and
+`APP_SEED_ADMIN_PASSWORD` are configured. Other accounts are created through
+signup approval or User Management.
 
-1. **First ADMIN** — on startup the app bootstraps a single ADMIN account from
-   environment variables (`ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_USER_ID`) if
-   no ADMIN exists yet. The password is never logged and never written to
-   source control.
-2. **Everyone else** — sign up via `/api/auth/signup` (departmental staff) or
-   have a DIRECTOR_IA / TEAM_LEADER_QMS create accounts through the User
-   Management page.
+Authenticated browser sessions log out after four minutes without pointer,
+keyboard, touch, or scroll activity. Activity is shared across open tabs. The
+backend JWT still expires after 24 hours; this browser idle timeout does not
+shorten token validity at the server.
 
 > Never commit real email addresses, passwords, or API keys to documentation,
 > configuration, or tests.

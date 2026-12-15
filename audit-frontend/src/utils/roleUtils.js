@@ -25,6 +25,7 @@ export const getSignupApprovalDelegated = () =>
 
 export const logout = (navigateFn) => {
   localStorage.removeItem('jwtToken');
+  localStorage.removeItem('sessionLastActivity');
   localStorage.removeItem('userEmail');
   localStorage.removeItem('userRole');
   localStorage.removeItem('userDepartment');

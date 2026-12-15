@@ -1,8 +1,8 @@
 # =====================================================================
-# start-all.ps1 — build + start the full microservice stack (Java 17).
+# start-all.ps1 — build + start the full microservice stack (Java 21).
 #
 # Order: eureka-server -> gateway -> services.
-# Every JVM is launched with $JAVA_HOME (JDK 17) by run-service.ps1, which also
+# Every JVM is launched with $JAVA_HOME (JDK 21) by run-service.ps1, which also
 # activates the local profile (--spring.profiles.active=local) and loads the
 # gitignored application-local.properties as an external config location.
 #

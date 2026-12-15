@@ -1,12 +1,12 @@
 # =====================================================================
-# run-service.ps1 — start ONE microservice jar using the JDK 17 runtime.
+# run-service.ps1 — start ONE microservice jar using the JDK 21 runtime.
 #
 # Why this exists:
-#   * mvn uses JAVA_HOME (JDK 17) so builds target Java 17 bytecode.
+#   * mvn uses JAVA_HOME (JDK 21) so builds target Java 21 bytecode.
 #   * A bare `java` on PATH may resolve to an old JRE (e.g. Java 8),
 #     which throws UnsupportedClassVersionError when running the jar.
 #   * This script ALWAYS launches with $JAVA_HOME\bin\java.exe and fails
-#     loudly if JAVA_HOME is missing or is not Java 17+.
+#     loudly if JAVA_HOME is missing or is not Java 21+.
 #
 # Local dev configuration:
 #   application-local.properties is gitignored and NOT packaged into the jar, so the
@@ -28,18 +28,18 @@ $Repo  = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $Root  = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $ServiceDir = Join-Path $Repo "microservices\$Service"
 
-# ---- 1. Resolve a Java 17 (or newer) runtime ------------------------
+# ---- 1. Resolve a Java 21 (or newer) runtime ------------------------
 if (-not $JavaHome) { $JavaHome = $env:JAVA_HOME }
 if (-not $JavaHome -or -not (Test-Path (Join-Path $JavaHome "bin\java.exe"))) {
-    throw "JAVA_HOME is not set (or invalid). Set JAVA_HOME to a JDK 17 installation, e.g. `"C:\Program Files\Java\jdk-17`"."
+    throw "JAVA_HOME is not set (or invalid). Set JAVA_HOME to a JDK 21 installation, e.g. `"C:\Program Files\Java\jdk-21`"."
 }
 $javaExe = Join-Path $JavaHome "bin\java.exe"
 $javaVerOutput = & cmd /c "`"$javaExe`" -version 2>&1"
 $javaVerLine = ($javaVerOutput | Select-String 'version' | Select-Object -First 1).ToString()
 $javaMajor = 0
 if ($javaVerLine -match 'version "(?:1\.)?(\d+)') { $javaMajor = [int]$Matches[1] }
-if ($javaMajor -lt 17) {
-    throw "JAVA_HOME points to Java $javaMajor but Java 17+ is required (`"$javaExe`"). Please set JAVA_HOME to a JDK 17 installation."
+if ($javaMajor -lt 21) {
+    throw "JAVA_HOME points to Java $javaMajor but Java 21+ is required (`"$javaExe`"). Please set JAVA_HOME to a JDK 21 installation."
 }
 Write-Host "[run-service] Using $javaExe ($javaVerLine)" -ForegroundColor Green
 

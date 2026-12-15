@@ -228,6 +228,7 @@ function Login() {
       // Store user information in localStorage
       if (response.token) {
         localStorage.setItem('jwtToken', response.token);
+        localStorage.setItem('sessionLastActivity', String(Date.now()));
       }
       if (response.email) {
         localStorage.setItem('userEmail', response.email);

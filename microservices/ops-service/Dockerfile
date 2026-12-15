@@ -1,4 +1,4 @@
-FROM maven:3.9.9-eclipse-temurin-17 AS build
+FROM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
 
 # Install the shared library first.
@@ -11,7 +11,7 @@ COPY ops-service/pom.xml ops-service/pom.xml
 RUN mvn -q -B -f ops-service/pom.xml -DskipTests dependency:go-offline
 COPY ops-service/src ops-service/src
 RUN mvn -q -B -f ops-service/pom.xml -DskipTests package
-FROM eclipse-temurin:17-jre-alpine
+FROM eclipse-temurin:21-jre-alpine
 RUN apk add --no-cache postgresql16-client
 WORKDIR /app
 COPY --from=build /workspace/ops-service/target/*.jar app.jar
