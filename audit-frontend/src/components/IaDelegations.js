@@ -60,8 +60,7 @@ export default function IaDelegations() {
   );
 
   return (
-    <>
-      <Navbar />
+    <Navbar activePage="ia-delegations">
       <main className="delegations-page">
         <div className="delegations-card">
           <header className="delegations-card-header">
@@ -145,6 +144,6 @@ export default function IaDelegations() {
           </div>
         </div>
       </main>
-    </>
+    </Navbar>
   );
 }

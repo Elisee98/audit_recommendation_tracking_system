@@ -161,6 +161,33 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
             <span className="nav-label">Dashboard</span>
           </button>
 
+          {(canAccessAdminFeatures(userRole) || userRole === 'DIRECTOR_IA') && (
+            <>
+              <div className="nav-section-label"><span>Administration</span></div>
+              {canAccessAdminFeatures(userRole) && (
+                <button className={`nav-item${active('department-auditors')}`} onClick={() => navigate('/department-auditors')} title="Department Auditors">
+                  <svg className="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="9" cy="8" r="3" />
+                    <path d="M3 20v-1a6 6 0 0 1 12 0v1" />
+                    <path d="M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.6V20" />
+                  </svg>
+                  <span className="nav-label">Department Auditors</span>
+                </button>
+              )}
+              {userRole === 'DIRECTOR_IA' && (
+                <button className={`nav-item${active('ia-delegations')}`} onClick={() => navigate('/ia-delegations')} title="IA Delegations">
+                  <svg className="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="8" cy="8" r="3" />
+                    <path d="M2.5 20v-1a5.5 5.5 0 0 1 11 0v1" />
+                    <path d="M16 11h6m-3-3v6" />
+                    <path d="M16 4h5v5" />
+                  </svg>
+                  <span className="nav-label">IA Delegations</span>
+                </button>
+              )}
+            </>
+          )}
+
           {/* ── Reports dropdown ── */}
           <div className="nav-reports">
             <button
@@ -498,18 +525,6 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
                     <path d="M23 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" />
                   </svg>
                   <span className="nav-label">{canManageExistingUsers(userRole) ? 'Users' : 'Signup Requests'}</span>
-                </button>
-              )}
-
-              {userRole && canAccessAdminFeatures(userRole) && (
-                <button className={`nav-item${active('department-auditors')}`} onClick={() => navigate('/department-auditors')} title="Department Auditors">
-                  <span className="nav-label">Department Auditors</span>
-                </button>
-              )}
-
-              {userRole === 'DIRECTOR_IA' && (
-                <button className={`nav-item${active('ia-delegations')}`} onClick={() => navigate('/ia-delegations')} title="IA Delegations">
-                  <span className="nav-label">IA Delegations</span>
                 </button>
               )}
 

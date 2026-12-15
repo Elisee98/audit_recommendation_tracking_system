@@ -31,4 +31,13 @@ class GatewayRouteContractTest {
             assertTrue(configuration.contains("lb://auth-service"));
         }
     }
+
+    @Test
+    void deduplicatesCorsHeadersFromRoutedServices() throws IOException {
+        try (InputStream stream = getClass().getResourceAsStream("/application.properties")) {
+            String configuration = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            assertTrue(configuration.contains(
+                    "DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin RETAIN_UNIQUE"));
+        }
+    }
 }

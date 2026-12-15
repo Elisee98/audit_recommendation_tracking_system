@@ -9,9 +9,9 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface NotificationRepository extends JpaRepository<Notification, Long> {
 
-    List<Notification> findByRecipientEmailOrderByCreatedAtDesc(String email);
+    List<Notification> findByRecipientEmailIgnoreCaseOrderByCreatedAtDesc(String email);
 
-    List<Notification> findByRecipientEmailAndIsReadFalseOrderByCreatedAtDesc(String email);
+    List<Notification> findByRecipientEmailIgnoreCaseAndIsReadFalseOrderByCreatedAtDesc(String email);
 
-    long countByRecipientEmailAndIsReadFalse(String email);
+    long countByRecipientEmailIgnoreCaseAndIsReadFalse(String email);
 }

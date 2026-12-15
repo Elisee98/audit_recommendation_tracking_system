@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import ProtectedRoute from './components/ProtectedRoute';
+import IdleSessionManager from './components/IdleSessionManager';
 
 // Page components (lazy-loaded in production would be ideal but kept static to avoid bundle changes)
 import Login from './components/Login';
@@ -68,6 +69,7 @@ const App = () => {
 
   return (
     <Router>
+      <IdleSessionManager />
       <Routes>
         {/* Public routes */}
         <Route path="/" element={<Navigate to="/login" replace />} />
