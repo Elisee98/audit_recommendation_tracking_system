@@ -98,6 +98,18 @@ public class AuditRecommendationService {
         if (!PermissionUtil.canUploadOrEditRecommendations(user)) {
             throw new BusinessRuleException("You do not have permission to create audit recommendations");
         }
+        String createRequestKey = request.getCreateRequestKey() != null
+                ? request.getCreateRequestKey().trim() : "";
+        if (!createRequestKey.isEmpty()) {
+            AuditRecommendation alreadyCreated = auditRecommendationRepository
+                    .findByCreateRequestKey(createRequestKey).orElse(null);
+            if (alreadyCreated != null) {
+                if (!user.getEmail().equalsIgnoreCase(alreadyCreated.getUploadedByUserEmail())) {
+                    throw new BusinessRuleException("The submission key has already been used.");
+                }
+                return entityMapper.mapToResponse(alreadyCreated);
+            }
+        }
 
         boolean isDraft = isDraftRequest(request);
         if (!isDraft) {
@@ -105,11 +117,14 @@ public class AuditRecommendationService {
         }
 
         AuditRecommendation recommendation = entityMapper.mapToEntity(request);
+        // A new recommendation cannot carry a final verdict before director review.
+        recommendation.setValidationStatus(null);
         if (isDraft) {
             applyDraftDefaults(recommendation);
         }
         recommendation.setUploadedByUserEmail(user.getEmail());
         recommendation.setUploadedAt(LocalDateTime.now());
+        recommendation.setCreateRequestKey(createRequestKey.isEmpty() ? null : createRequestKey);
         PermissionUtil.validateRecommendationTypeForCreator(user, recommendation.getRecommendationType());
 
         if (!isDraft) {
@@ -165,7 +180,7 @@ public class AuditRecommendationService {
             }
         }
 
-        return entityMapper.mapToResponse(recommendation);
+        return responseForUser(recommendation, user);
     }
 
 /**
@@ -236,7 +251,7 @@ public AuditRecommendationResponse getRecommendationById(Long id, String userEma
                 && !PermissionUtil.canViewAllRecommendations(user)) {
             throw new AccessDeniedException("You do not have permission to view this recommendation");
         }
-        return entityMapper.mapToResponse(recommendation);
+        return responseForUser(recommendation, user);
     }
 
     @Transactional(readOnly = true)
@@ -260,8 +275,21 @@ public AuditRecommendationResponse getRecommendationById(Long id, String userEma
                     }
                     return true;
                 })
-                .map(entityMapper::mapToResponse)
+                .map(rec -> responseForUser(rec, user))
                 .collect(Collectors.toList());
+    }
+
+    private AuditRecommendationResponse responseForUser(AuditRecommendation recommendation, UserInfo user) {
+        AuditRecommendationResponse response = entityMapper.mapToResponse(recommendation);
+        if (user.getRole() == Role.DEPARTMENTAL_STAFF
+                && recommendation.getWorkflowStatus() != AuditRecommendation.WorkflowStatus.VALIDATED_BY_DIRECTOR) {
+            response.setImplementationStatus(null);
+            response.setImplementationStatusJustification(null);
+            response.setValidationStatus(null);
+            response.setValidatedAt(null);
+            response.setValidatedByEmail(null);
+        }
+        return response;
     }
 
     public AuditRecommendationResponse updateRecommendation(Long id, AuditRecommendationRequest request,
@@ -275,6 +303,9 @@ public AuditRecommendationResponse getRecommendationById(Long id, String userEma
         }
         if (!PermissionUtil.canEditAnyRecommendation(user) && !PermissionUtil.canUploadOrEditRecommendations(user)) {
             throw new BusinessRuleException("You do not have permission to update this recommendation");
+        }
+        if (request.getValidationStatus() != null && !PermissionUtil.isDirectorForRec(user, recommendation)) {
+            throw new BusinessRuleException("Only the responsible director or team leader can set the final validation status.");
         }
 
         boolean isDraft = isDraftRequest(request);

@@ -13,7 +13,7 @@
  *     }
  *
  * The backend (audit-service and friends) runs Spring's `CorsFilter`, which
- * sees `Origin: http://localhost:8085`, finds it absent from its allowlist, and
+ * sees the gateway origin, finds it absent from its allowlist, and
  * rejects the request with a 403 "Invalid CORS request" and an empty body -
  * surfaced in the UI as a generic "Failed to create audit recommendation
  * (HTTP 403)".

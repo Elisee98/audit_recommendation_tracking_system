@@ -35,7 +35,9 @@ class ReportExporterLayoutTest {
         r.setDepartmentResponseComment("Supporting evidence was submitted.");
         r.setDateOfReception(LocalDateTime.of(2026, 11, 29, 10, 15));
         r.setDepartmentResponseSubmittedAt(LocalDateTime.of(2026, 11, 30, 14, 30));
+        r.setSubmittedAt(LocalDateTime.of(2026, 12, 1, 9, 45));
         r.setImplementationStatus("IN_PROGRESS");
+        r.setImplementationStatusJustification("Awaiting evidence for remaining control gaps.");
         r.setValidationStatus("PARTIALLY_IMPLEMENTED");
         r.setWorkflowStatus("SUBMITTED_FOR_VALIDATION");
         r.setDeadline(LocalDate.now().minusDays(3));
@@ -52,19 +54,20 @@ class ReportExporterLayoutTest {
             assertTrue(title.getCell(0).getStringCellValue().contains("Rwanda Revenue Authority"));
             assertTrue(title.getCell(0).getStringCellValue().contains("ARTS Recommendations Report"));
             Row header = sheet.getRow(1);
-            assertEquals(12, header.getLastCellNum());
+            assertEquals(13, header.getLastCellNum());
             assertEquals("S/N", header.getCell(0).getStringCellValue());
             assertEquals("Audit Engagement Title", header.getCell(1).getStringCellValue());
             assertEquals("Audit Findings", header.getCell(2).getStringCellValue());
             assertEquals("Recommendation", header.getCell(3).getStringCellValue());
-            assertEquals("Comments", header.getCell(4).getStringCellValue());
+            assertEquals("Management Comment", header.getCell(4).getStringCellValue());
             assertEquals("Date of Reception", header.getCell(5).getStringCellValue());
             assertEquals("Responsible Department", header.getCell(6).getStringCellValue());
             assertEquals("Commissioner / Assistant Commissioner", header.getCell(7).getStringCellValue());
             assertEquals("Officer Responsible", header.getCell(8).getStringCellValue());
             assertEquals("Implementation Status", header.getCell(9).getStringCellValue());
-            assertEquals("Responsible Auditor", header.getCell(10).getStringCellValue());
-            assertEquals("Submission Date", header.getCell(11).getStringCellValue());
+            assertEquals("Auditor Validation Comment", header.getCell(10).getStringCellValue());
+            assertEquals("Responsible Auditor", header.getCell(11).getStringCellValue());
+            assertEquals("Submission Date", header.getCell(12).getStringCellValue());
             Row row = sheet.getRow(2);
             assertEquals("RRA-2026-001", row.getCell(0).getStringCellValue());
             assertEquals("Finance Controls Audit", row.getCell(1).getStringCellValue());
@@ -77,8 +80,9 @@ class ReportExporterLayoutTest {
             assertEquals("Commissioner One, Assistant Commissioner Two", row.getCell(7).getStringCellValue());
             assertEquals("Aline Mukamana", row.getCell(8).getStringCellValue());
             assertEquals("In progress", row.getCell(9).getStringCellValue());
-            assertEquals("Auditor One, Auditor Two", row.getCell(10).getStringCellValue());
-            assertEquals("2026-11-30 14:30", row.getCell(11).getStringCellValue());
+            assertEquals("Awaiting evidence for remaining control gaps.", row.getCell(10).getStringCellValue());
+            assertEquals("Auditor One, Auditor Two", row.getCell(11).getStringCellValue());
+            assertEquals("2026-12-01 09:45", row.getCell(12).getStringCellValue());
             org.apache.poi.xssf.usermodel.XSSFCellStyle st =
                     (org.apache.poi.xssf.usermodel.XSSFCellStyle) row.getCell(9).getCellStyle();
             byte[] rgb = st.getFillForegroundColorColor().getRGB();
@@ -108,9 +112,9 @@ class ReportExporterLayoutTest {
     @Test
     void csvUsesTheSameNewColumnNamesAndIncludesAssignedAuditors() throws Exception {
         String csv = new String(exporter.toCsv(List.of(sample())), java.nio.charset.StandardCharsets.UTF_8);
-        assertTrue(csv.contains("S/N,Audit Engagement Title,Audit Findings,Recommendation,Comments,Date of Reception,"
+        assertTrue(csv.contains("S/N,Audit Engagement Title,Audit Findings,Recommendation,Management Comment,Date of Reception,"
                 + "Responsible Department,Commissioner / Assistant Commissioner,Officer Responsible,"
-                + "Implementation Status,Responsible Auditor,Submission Date"));
+                + "Implementation Status,Auditor Validation Comment,Responsible Auditor,Submission Date"));
         assertTrue(csv.contains("\"Finance Controls Audit\""));
         assertTrue(csv.contains("\"Weak access controls - Shared accounts were not reviewed.\""));
         assertTrue(csv.contains("\"Auditor One, Auditor Two\""));

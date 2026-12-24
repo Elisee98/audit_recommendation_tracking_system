@@ -9,7 +9,7 @@
 #
 # Optional: -OutFile to change destination, -Watch to stay running.
 # The output is one JSON object per line so it can also be shipped to
-# Loki/Grafana later (see docker-compose.logging.yml).
+# Loki/Grafana can consume these logs in a separate observability deployment.
 #
 # Usage:
 #   .\scripts\aggregate-logs.ps1            # dump current logs + watch

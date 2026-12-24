@@ -29,6 +29,7 @@ import AuditorValidation from './components/AuditorValidation';
 import AuditorMonitoring from './components/AuditorMonitoring';
 import DepartmentAuditorAssignments from './components/DepartmentAuditorAssignments';
 import IaDelegations from './components/IaDelegations';
+import WorkflowActivityPage from './components/WorkflowActivityPage';
 
 import './App.css';
 
@@ -103,6 +104,7 @@ const App = () => {
         <Route path="/audit/sent-evidence" element={<UploadAllowed><AuditorSentEvidencePage /></UploadAllowed>} />
         <Route path="/audit/drafts" element={<UploadAllowed><DraftRecommendationsPage /></UploadAllowed>} />
         <Route path="/audit/validation" element={<UploadAllowed><AuditorValidation /></UploadAllowed>} />
+        <Route path="/audit/activity" element={<Protected><WorkflowActivityPage /></Protected>} />
         <Route path="/audit/monitoring" element={<UploadAllowed><AuditorMonitoring /></UploadAllowed>} />
 
         {/* Director monitoring */}

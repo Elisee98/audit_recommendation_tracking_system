@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.rra.audit.client.NotificationClient;
 import com.rra.audit.client.UserClient;
@@ -63,6 +64,19 @@ class RecommendationNotificationServiceTest {
         service.notifyResponsibleAuditorOfAssignment(rec, "token");
         verify(notificationClient, never()).notifyResponsibleAuditorOfAssignment(
                 any(), any(), anyLong(), any(), any(), any());
+    }
+
+    @Test
+    void dispatchNotificationTargetsEachResponsibleDepartmentAuditorOnce() {
+        AuditRecommendation rec = rec(null, "creator@rra.gov.rw");
+        when(userClient.findResponsibleAuditors("Finance Department (FIND)", "token"))
+                .thenReturn(java.util.List.of("auditor.dept@rra.gov.rw", "auditor.dept@rra.gov.rw"));
+
+        service.notifyResponsibleAuditorOfDispatch(rec, "token");
+
+        verify(notificationClient).notifyResponsibleAuditorOfDispatch(
+                eq("auditor.dept@rra.gov.rw"), eq("AR-20261012-0001"), eq(42L),
+                eq("Weak controls"), eq("Finance Department (FIND)"), eq("token"));
     }
 
     @Test

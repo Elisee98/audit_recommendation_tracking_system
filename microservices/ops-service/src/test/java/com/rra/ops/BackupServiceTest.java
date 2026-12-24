@@ -241,7 +241,7 @@ class BackupServiceTest {
     }
 
     @Test
-    void crossDatabaseBackupTargetsOwnContainerHost() throws Exception {
+    void crossDatabaseBackupUsesLocalPostgresHost() throws Exception {
         when(repository.save(any(Backup.class))).thenAnswer(invocation -> {
             Backup b = invocation.getArgument(0);
             if (b.getStatus() == BackupStatus.IN_PROGRESS) {
@@ -258,8 +258,7 @@ class BackupServiceTest {
         verify(runner).execute(commandCaptor.capture(), any());
         List<String> command = commandCaptor.getValue();
         int hostIndex = command.indexOf("-h") + 1;
-        // auth_db lives on db-auth, NOT on the ops-service's own host (127.0.0.1 in tests).
-        assertEquals("db-auth", command.get(hostIndex));
+        assertEquals("127.0.0.1", command.get(hostIndex));
     }
 
     @Test

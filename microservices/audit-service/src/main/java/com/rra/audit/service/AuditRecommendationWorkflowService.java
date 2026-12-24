@@ -119,10 +119,6 @@ public class AuditRecommendationWorkflowService {
         if (entityMapper.isBlank(finalDepartment)) {
             throw new BusinessRuleException("A target department must be specified before dispatch.");
         }
-        if (entityMapper.isBlank(finalUnit)) {
-            throw new BusinessRuleException("A target unit must be specified before dispatch.");
-        }
-
         recommendation.setResponsibleDepartment(finalDepartment);
         recommendation.setResponsibleDivision(finalDivision);
         recommendation.setResponsibleUnit(finalUnit);
@@ -255,6 +251,9 @@ public class AuditRecommendationWorkflowService {
         if (!canEdit && !canValidate) {
             throw new BusinessRuleException("You do not have permission to update workflow status");
         }
+        if (request.getValidationStatus() != null && !PermissionUtil.isDirectorForRec(user, recommendation)) {
+            throw new BusinessRuleException("Only the responsible director or team leader can set the final validation status.");
+        }
 
         if (request.getValidationStatus() != null) {
             recommendation.setValidationStatus(entityMapper.convertValidationStatus(request.getValidationStatus()));
@@ -289,8 +288,11 @@ public class AuditRecommendationWorkflowService {
 
             if (newStatus == AuditRecommendation.WorkflowStatus.RETURNED_TO_AUDITOR) {
                 if (oldWorkflowStatus != AuditRecommendation.WorkflowStatus.PENDING_DISPATCH
-                        && oldWorkflowStatus != AuditRecommendation.WorkflowStatus.PROPOSED_TO_DIRECTOR) {
-                    throw new BusinessRuleException("A recommendation can only be returned to the auditor from Pending Dispatch or Proposed to Director status.");
+                        && oldWorkflowStatus != AuditRecommendation.WorkflowStatus.FORWARDED_TO_INTERNAL_AUDIT
+                        && oldWorkflowStatus != AuditRecommendation.WorkflowStatus.PROPOSED_TO_DIRECTOR
+                        && oldWorkflowStatus != AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION
+                        && oldWorkflowStatus != AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED) {
+                    throw new BusinessRuleException("A recommendation can only be returned to the auditor while it is awaiting dispatch, director review, or director validation.");
                 }
                 if (!PermissionUtil.isDirectorForRec(user, recommendation)) {
                     throw new BusinessRuleException("Only the responsible director or team leader can return this recommendation to the auditor.");
@@ -311,12 +313,13 @@ public class AuditRecommendationWorkflowService {
             recommendation.setValidatedByUserEmail(user.getEmail());
         }
 
-        if (recommendation.getWorkflowStatus() == AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION
-                && recommendation.getSubmittedAt() == null) {
+        if ((recommendation.getWorkflowStatus() == AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION
+                || recommendation.getWorkflowStatus() == AuditRecommendation.WorkflowStatus.PROPOSED_TO_DIRECTOR)
+                && recommendation.getWorkflowStatus() != oldWorkflowStatus) {
             recommendation.setSubmittedAt(LocalDateTime.now());
         }
         if (recommendation.getWorkflowStatus() == AuditRecommendation.WorkflowStatus.VALIDATED_BY_DIRECTOR
-                && recommendation.getValidatedAt() == null) {
+                && recommendation.getWorkflowStatus() != oldWorkflowStatus) {
             recommendation.setValidatedAt(LocalDateTime.now());
         }
 
@@ -343,7 +346,7 @@ public class AuditRecommendationWorkflowService {
                     AuditRecommendationChangeLog.ChangeType.WORKFLOW_STATUS_CHANGED,
                     oldWorkflowStatus != null ? oldWorkflowStatus.name() : null,
                     recommendation.getWorkflowStatus() != null ? recommendation.getWorkflowStatus().name() : null,
-                    "workflowStatus", null);
+                    "workflowStatus", request.getComment());
                     auditLogService.log(user.getEmail(), "WORKFLOW_STATUS_CHANGED",
                         "/api/audit-recommendations/" + id + "/workflow", "PUT", null, null,
                         200, oldWorkflowStatus + " -> " + recommendation.getWorkflowStatus(), null);

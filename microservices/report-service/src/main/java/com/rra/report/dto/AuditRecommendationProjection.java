@@ -26,8 +26,10 @@ public class AuditRecommendationProjection {
     private String targetDivision;
     private String targetUnit;
     private String implementationStatus;
+    private String implementationStatusJustification;
     private String workflowStatus;
     private String validationStatus;
+    private LocalDateTime submittedAt;
     private String status;
     private LocalDate deadline;
     private LocalDate actualImplementationDate;
@@ -95,11 +97,17 @@ public class AuditRecommendationProjection {
     public String getImplementationStatus() { return implementationStatus; }
     public void setImplementationStatus(String implementationStatus) { this.implementationStatus = implementationStatus; }
 
+    public String getImplementationStatusJustification() { return implementationStatusJustification; }
+    public void setImplementationStatusJustification(String value) { this.implementationStatusJustification = value; }
+
     public String getWorkflowStatus() { return workflowStatus; }
     public void setWorkflowStatus(String workflowStatus) { this.workflowStatus = workflowStatus; }
 
     public String getValidationStatus() { return validationStatus; }
     public void setValidationStatus(String validationStatus) { this.validationStatus = validationStatus; }
+
+    public LocalDateTime getSubmittedAt() { return submittedAt; }
+    public void setSubmittedAt(LocalDateTime submittedAt) { this.submittedAt = submittedAt; }
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }

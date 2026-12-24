@@ -12,6 +12,8 @@ import org.springframework.stereotype.Repository;
 
         Optional<AuditRecommendation> findByRecommendationNumber(String recommendationNumber);
 
+        Optional<AuditRecommendation> findByCreateRequestKey(String createRequestKey);
+
         List<AuditRecommendation> findByResponsibleDepartment(String department);
 
         List<AuditRecommendation> findByResponsibleDepartmentAndDispatchedAtIsNotNull(String department);

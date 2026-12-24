@@ -30,9 +30,9 @@ public class ReportExporter {
 
     private static final String[] HEADERS = {
             "S/N", "Audit Engagement Title", "Audit Findings", "Recommendation",
-            "Comments", "Date of Reception", "Responsible Department",
+            "Management Comment", "Date of Reception", "Responsible Department",
             "Commissioner / Assistant Commissioner", "Officer Responsible",
-            "Implementation Status", "Responsible Auditor", "Submission Date"
+            "Implementation Status", "Auditor Validation Comment", "Responsible Auditor", "Submission Date"
     };
 
     public byte[] toCsv(List<AuditRecommendationProjection> data) throws IOException {
@@ -57,7 +57,7 @@ public class ReportExporter {
     public byte[] toXlsx(List<AuditRecommendationProjection> data, String departmentLabel) throws IOException {
         try (Workbook workbook = new XSSFWorkbook()) {
             Sheet sheet = workbook.createSheet("Recommendations");
-            int[] widths = {10, 32, 48, 48, 38, 20, 28, 32, 28, 22, 30, 20};
+            int[] widths = {10, 32, 48, 48, 38, 20, 28, 32, 28, 22, 42, 30, 20};
             Row titleRow = sheet.createRow(0);
             titleRow.setHeightInPoints(22);
             Cell titleCell = titleRow.createCell(0);
@@ -88,7 +88,7 @@ public class ReportExporter {
                 row.setHeightInPoints(longest > 120 ? 60 : longest > 60 ? 45 : 30);
                 for (int i = 0; i < values.length; i++) {
                     Cell cell = row.createCell(i);
-                    if (i == 5 || i == 11) {
+                    if (i == 5 || i == 12) {
                         cell.setCellValue(values[i]);
                         cell.setCellStyle(dateStyle);
                     } else if (i == 9) {
@@ -96,7 +96,7 @@ public class ReportExporter {
                         cell.setCellStyle(ReportExportStyles.statusCell(workbook, r.getImplementationStatus()));
                     } else {
                         cell.setCellValue(values[i]);
-                        boolean center = i == 0 || i == 6 || i == 7 || i == 8 || i == 10;
+                        boolean center = i == 0 || i == 6 || i == 7 || i == 8 || i == 11;
                         cell.setCellStyle(center ? wrapCenter : wrap);
                     }
                 }
@@ -118,7 +118,7 @@ public class ReportExporter {
 
     private static final int ROWS_PER_PAGE = 22;
 
-    private static final float[] COL_WIDTHS = {0.07f, 0.28f, 0.14f, 0.12f, 0.08f, 0.12f, 0.19f};
+    private static final float[] COL_WIDTHS = {0.05f, 0.15f, 0.07f, 0.08f, 0.12f, 0.12f, 0.09f, 0.07f, 0.06f, 0.19f};
 
     public byte[] toPdf(List<AuditRecommendationProjection> data) throws IOException {
         try (PDDocument document = new PDDocument()) {
@@ -214,8 +214,8 @@ public class ReportExporter {
         ReportPdfCells.navy(cs);
         cs.addRect(x, y - barH + 6, width, barH);
         cs.fill();
-        String[] cols = {"S/N", "Audit Engagement Title", "Department", "Impl. Status",
-                "Deadline", "Red Flag", "Responsible Auditors"};
+        String[] cols = {"S/N", "Audit Engagement Title", "Department", "Impl. Status", "Auditor Validation Comment",
+                "Management Comment", "Submission Date", "Deadline", "Red Flag", "Responsible Auditors"};
         float[] xs = colX(x, width);
         for (int i = 0; i < cols.length; i++) {
             cs.beginText();
@@ -228,11 +228,11 @@ public class ReportExporter {
         return y - barH;
     }
 
-    /** Two-line CLEAR row: wrapped finding + colored status/flag pills. */
+    /** Report row with both audit comments and the latest workflow submission date. */
     private float drawDataRowClear(PDPageContentStream cs, AuditRecommendationProjection r,
                                    float x, float y, float width) throws IOException {
         float[] xs = colX(x, width);
-        float rowH = 30;
+        float rowH = 38;
         ReportPdfCells.textAt(cs, ascii(fit(safe(r.getRecommendationNumber()), 16)), xs[0] + 4, y - 8, 7f);
         String finding = ascii(safe(r.getFindingTitle()) + " - " + recommendation(r));
         String[] lines = ReportPdfCells.wrap2(finding, 55);
@@ -244,13 +244,18 @@ public class ReportExporter {
         ReportPdfCells.pill(cs, xs[3] + 2, y - 21, cw[3] - 4, 13,
                 ReportExportStyles.humanStatus(r.getImplementationStatus()),
                 r.getImplementationStatus(), this::ascii);
-        ReportPdfCells.textAt(cs, ascii(date(r.getDeadline())), xs[4] + 4, y - 12, 7f);
+        String auditorComment = ascii(safe(r.getImplementationStatusJustification()));
+        ReportPdfCells.textAt(cs, auditorComment.substring(0, Math.min(38, auditorComment.length())), xs[4] + 4, y - 8, 6f);
+        String managementComment = ascii(safe(r.getDepartmentResponseComment()));
+        ReportPdfCells.textAt(cs, managementComment.substring(0, Math.min(38, managementComment.length())), xs[5] + 4, y - 8, 6f);
+        ReportPdfCells.textAt(cs, ascii(datetime(r.getSubmittedAt())), xs[6] + 4, y - 12, 6f);
+        ReportPdfCells.textAt(cs, ascii(date(r.getDeadline())), xs[7] + 4, y - 12, 7f);
         String flag = redFlag(r);
-        ReportPdfCells.pill(cs, xs[5] + 2, y - 21, cw[5] - 4, 13, flag, ReportPdfCells.flagRole(flag), this::ascii);
+        ReportPdfCells.pill(cs, xs[8] + 2, y - 21, cw[8] - 4, 13, flag, ReportPdfCells.flagRole(flag), this::ascii);
         String auditors = ascii(r.getAssignedAuditorEmails()).replace(',', ' ');
-        String[] auditorLines = ReportPdfCells.wrap2(auditors, 27);
-        ReportPdfCells.textAt(cs, auditorLines[0], xs[6] + 4, y - 8, 7f);
-        if (auditorLines.length > 1) ReportPdfCells.textAt(cs, auditorLines[1], xs[6] + 4, y - 19, 7f);
+        String[] auditorLines = ReportPdfCells.wrap2(auditors, 32);
+        ReportPdfCells.textAt(cs, auditorLines[0], xs[9] + 4, y - 8, 6f);
+        if (auditorLines.length > 1) ReportPdfCells.textAt(cs, auditorLines[1], xs[9] + 4, y - 19, 6f);
         cs.setStrokingColor(0.89f, 0.91f, 0.94f);
         cs.setLineWidth(0.5f);
         cs.moveTo(x, y - rowH);
@@ -267,7 +272,7 @@ public class ReportExporter {
 
     private void drawColumnHeader(PDPageContentStream cs, float x, float y) throws IOException {
         String[] cols = {"S/N", "Audit Engagement Title", "Department", "Impl. Status",
-                "Deadline", "Red Flag", "Responsible Auditors"};
+                "Auditor Validation Comment", "Management Comment", "Submission Date", "Deadline", "Red Flag", "Responsible Auditors"};
         float[] xs = colX(x, 515);
         for (int i = 0; i < cols.length; i++) {
             cs.beginText();
@@ -287,6 +292,9 @@ public class ReportExporter {
                 fit(finding, 110),
                 fit(safe(r.getResponsibleDepartment()), 30),
                 fit(safe(r.getImplementationStatus()), 20),
+                fit(safe(r.getImplementationStatusJustification()), 42),
+                fit(safe(r.getDepartmentResponseComment()), 42),
+                fit(datetime(r.getSubmittedAt()), 18),
                 fit(date(r.getDeadline()), 12),
                 fit(redFlag(r), 22),
                 fit(safe(r.getAssignedAuditorEmails()).replace(',', ' '), 40)
@@ -343,8 +351,9 @@ public class ReportExporter {
                 safe(r.getDepartmentHeadNames()),
                 flatten(r.getResponsibleStaff()),
                 ReportExportStyles.humanStatus(r.getImplementationStatus()),
+                flatten(r.getImplementationStatusJustification()),
                 safe(r.getAssignedAuditorNames()),
-                datetime(r.getDepartmentResponseSubmittedAt())
+                datetime(r.getSubmittedAt())
         };
     }
 
@@ -360,8 +369,9 @@ public class ReportExporter {
                 safe(r.getDepartmentHeadNames()),
                 flatten(r.getResponsibleStaff()),
                 safe(r.getImplementationStatus()),
+                flatten(r.getImplementationStatusJustification()),
                 safe(r.getAssignedAuditorNames()),
-                datetime(r.getDepartmentResponseSubmittedAt())
+                datetime(r.getSubmittedAt())
         };
     }
 

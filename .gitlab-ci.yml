@@ -2,7 +2,6 @@ stages:
   - test
   - build
   - performance
-  - docker
 
 variables:
   MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2"
@@ -77,20 +76,3 @@ performance:load:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $PERF_RUN == "load"'
     - if: '$CI_PIPELINE_SOURCE == "web" && $PERF_RUN == "load"'
-
-# ── Docker images ─────────────────────────────────────────────────────────────
-microservices:docker:
-  stage: docker
-  image: docker:24
-  services:
-    - docker:24-dind
-  needs: [microservices:test]
-  script:
-    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
-    - |
-      for service in eureka-server api-gateway auth-service audit-service evidence-service notification-service report-service ops-service; do
-        echo "Building microservices/$service ..."
-        docker build -t $CI_REGISTRY_IMAGE/microservices/$service:$CI_COMMIT_SHORT_SHA microservices/$service
-        docker push $CI_REGISTRY_IMAGE/microservices/$service:$CI_COMMIT_SHORT_SHA
-      done
-  only: [main]

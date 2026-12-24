@@ -42,6 +42,10 @@ public class AuditRecommendationRequest {
     public void setAssignedAuditorEmails(List<String> assignedAuditorEmails) { this.assignedAuditorEmails = assignedAuditorEmails; }
     private List<String> assignedAuditeeEmails;
     private List<Long> linkedEvidenceIds;
+    private String createRequestKey;
+
+    public String getCreateRequestKey() { return createRequestKey; }
+    public void setCreateRequestKey(String createRequestKey) { this.createRequestKey = createRequestKey; }
 
     public String getAuditTeam() { return auditTeam; }
     public void setAuditTeam(String auditTeam) { this.auditTeam = auditTeam; }

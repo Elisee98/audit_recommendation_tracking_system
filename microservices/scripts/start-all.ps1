@@ -1,41 +1,9 @@
-# =====================================================================
-# start-all.ps1 — build + start the full microservice stack (Java 21).
-#
-# Order: eureka-server -> gateway -> services.
-# Every JVM is launched with $JAVA_HOME (JDK 21) by run-service.ps1, which also
-# activates the local profile (--spring.profiles.active=local) and loads the
-# gitignored application-local.properties as an external config location.
-#
-# Usage:
-#   .\scripts\start-all.ps1                # builds and starts everything
-#   .\scripts\start-all.ps1 -SkipBuild     # start only (jars must exist)
-# =====================================================================
-param([switch]$SkipBuild)
-$ErrorActionPreference = "Stop"
-
-$ScriptDir = $PSScriptRoot
-$Order = @(
-    "eureka-server",
-    "auth-service",
-    "audit-service",
-    "evidence-service",
-    "notification-service",
-    "report-service",
-    "ops-service",
-    "api-gateway"
+﻿# Compatibility entry point for the supported native backend launcher.
+param(
+    [int]$ServiceTimeoutSeconds = 180,
+    [int]$GatewayPort = 8089
 )
 
-foreach ($svc in $Order) {
-    Write-Host "==============================================" -ForegroundColor Cyan
-    if ($SkipBuild) {
-        & (Join-Path $ScriptDir "run-service.ps1") -Service $svc -SkipBuild
-    } else {
-        & (Join-Path $ScriptDir "run-service.ps1") -Service $svc
-    }
-}
-
-Write-Host ""
-Write-Host "All services launched. Check status:" -ForegroundColor Green
-Write-Host "  Eureka dashboard : http://localhost:8761" -ForegroundColor Green
-Write-Host "  Central logs     : .\scripts\aggregate-logs.ps1" -ForegroundColor Green
-Write-Host "  Correlation search: .\scripts\search-logs.ps1 -CorrelationId <id>" -ForegroundColor Green
+$ErrorActionPreference = 'Stop'
+$Launcher = Join-Path $PSScriptRoot 'run-all-dev.ps1'
+& $Launcher -ServiceTimeoutSeconds $ServiceTimeoutSeconds -GatewayPort $GatewayPort

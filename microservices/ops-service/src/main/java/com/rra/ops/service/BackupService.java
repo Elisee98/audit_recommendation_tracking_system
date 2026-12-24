@@ -115,12 +115,10 @@ public class BackupService {
     /**
      * Resolve the Postgres host/port for a target database.
      *
-     * <p>Ops-service talks to several sibling containers (db-auth, db-audit,
-     * db-evidence, db-notification, db-report, db-ops) that share credentials
-     * but NOT hostnames. Deriving host/port from the ops datasource URL works
-     * only for ops_db; cross-database pg_dump/psql must map each database to
-     * its own container host (overridable via OPS_DB_HOSTS when deployed
-     * outside docker compose).</p>
+     * <p>All local service databases live on the same PostgreSQL server, so
+     * the ops datasource host and port are also used for sibling databases.
+     * Deployments with separate database hosts can override those addresses
+     * with OPS_DB_HOSTS.</p>
      */
     private String[] resolveHostAndPort(String databaseName) {
         if (databaseName == null || databaseName.isBlank()) {
@@ -143,14 +141,7 @@ public class BackupService {
                 }
             }
         }
-        // Default docker-compose service hostnames: db-<suffix> where the
-        // database name is <name>_db (e.g. auth_db -> db-auth).
-        String base = databaseName.endsWith("_db")
-                ? databaseName.substring(0, databaseName.length() - 3)
-                : databaseName;
-        String normalized = base.replace("_recommendation", "").replace("_", "-");
-        String[] own = extractHostAndPort(datasourceUrl);
-        return new String[]{"db-" + normalized, own[1]};
+        return extractHostAndPort(datasourceUrl);
     }
 
     private Path ensureStorageDirectory() {

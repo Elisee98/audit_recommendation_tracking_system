@@ -1,5 +1,6 @@
 import {
   IMPL_OPTIONS,
+  DEPARTMENT_IMPL_OPTIONS,
   implLabel,
   implOption,
   requiresJustification,
@@ -12,6 +13,11 @@ import {
  * They are asserted here so the two forms cannot drift apart.
  */
 describe('implementationStatus', () => {
+  it('omits In Progress from department choices while retaining it for auditors', () => {
+    expect(DEPARTMENT_IMPL_OPTIONS.map(o => o.value)).not.toContain('IN_PROGRESS');
+    expect(IMPL_OPTIONS.map(o => o.value)).toContain('IN_PROGRESS');
+  });
+
   it('offers the six statuses with human labels', () => {
     expect(IMPL_OPTIONS).toHaveLength(6);
     expect(IMPL_OPTIONS.map(o => o.value)).toEqual([

@@ -76,8 +76,10 @@ public class DepartmentResponseService {
         response.setRecommendation(recommendation);
         response.setImplementationActivities(request.getImplementationActivities());
         response.setPersonCarriedOut(request.getPersonCarriedOut());
-        response.setDescription(request.getDescription());
-        response.setComment(request.getComment());
+        // These fields are no longer collected by the department form. Keep
+        // historical values when newer clients omit them from an update.
+        if (request.getDescription() != null) response.setDescription(request.getDescription());
+        if (request.getComment() != null) response.setComment(request.getComment());
         response.setSubmittedByEmail(user.getEmail());
         response.setSubmittedByName(user.getUserId());
         response.setStatus(DepartmentResponse.ResponseStatus.DRAFT);
@@ -118,6 +120,15 @@ public class DepartmentResponseService {
                 claimed != null ? claimed.name() : null,
                 "departmentClaimedStatus",
                 response.getDepartmentClaimedStatusJustification());
+    }
+
+    private void logWorkflowTransition(AuditRecommendation recommendation, UserInfo user,
+                                       AuditRecommendation.WorkflowStatus oldStatus, String comment) {
+        changeLogService.logChange(recommendation, user,
+                AuditRecommendationChangeLog.ChangeType.WORKFLOW_STATUS_CHANGED,
+                oldStatus != null ? oldStatus.name() : null,
+                recommendation.getWorkflowStatus() != null ? recommendation.getWorkflowStatus().name() : null,
+                "workflowStatus", comment);
     }
 
     /** Lenient parser: an absent or unrecognised value means "no assessment yet". */
@@ -178,11 +189,12 @@ public class DepartmentResponseService {
         response.setSubmittedAt(LocalDateTime.now());
         response = responseRepository.save(response);
 
+        AuditRecommendation.WorkflowStatus oldWorkflowStatus = recommendation.getWorkflowStatus();
         recommendation.setWorkflowStatus(AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION);
-        if (recommendation.getSubmittedAt() == null) {
-            recommendation.setSubmittedAt(LocalDateTime.now());
-        }
+        recommendation.setSubmittedAt(LocalDateTime.now());
         recommendationRepository.save(recommendation);
+        logWorkflowTransition(recommendation, user, oldWorkflowStatus,
+                "Department response submitted to auditor");
 
         notificationService.notifyRecommendationSubmitted(recommendation, authToken);
 
@@ -212,6 +224,7 @@ public class DepartmentResponseService {
         }
 
         AuditRecommendation.ImplementationStatus impl = parseImplementationStatus(implementationStatus);
+        AuditRecommendation.WorkflowStatus oldWorkflowStatus = recommendation.getWorkflowStatus();
         response.setAuditorVerdict(impl);
         response.setAuditorComment(comment);
         response.setAuditorValidatedBy(user.getEmail());
@@ -223,6 +236,7 @@ public class DepartmentResponseService {
             if (impl != null) {
                 recommendation.setImplementationStatus(impl);
             }
+            recommendation.setImplementationStatusJustification(comment);
             response.setStatus(DepartmentResponse.ResponseStatus.VALIDATED_BY_AUDITOR);
             if (recommendation.getWorkflowStatus() != AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED) {
                 recommendation.setWorkflowStatus(AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED);
@@ -232,12 +246,15 @@ public class DepartmentResponseService {
             response.setStatus(DepartmentResponse.ResponseStatus.RETURNED_TO_DEPARTMENT);
             recommendation.setWorkflowStatus(AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR);
             recommendation.setAuditorReturnComment(comment);
+            recommendation.setImplementationStatusJustification(comment);
             clearDirectorVerdict(response);
             notificationService.notifyDepartmentOfReturn(recommendation, comment, authToken);
         }
 
         response = responseRepository.save(response);
         recommendationRepository.save(recommendation);
+        logWorkflowTransition(recommendation, user, oldWorkflowStatus,
+                (approved ? "Auditor validated: " : "Auditor returned to department: ") + (comment != null ? comment : ""));
 
         return mapToResponse(response);
     }
@@ -260,6 +277,7 @@ public class DepartmentResponseService {
             throw new BusinessRuleException("A valid validation status is required.");
         }
 
+        AuditRecommendation.WorkflowStatus oldWorkflowStatus = recommendation.getWorkflowStatus();
         response.setDirectorVerdict(verdict);
         response.setDirectorComment(comment);
         response.setDirectorValidatedBy(user.getEmail());
@@ -282,6 +300,8 @@ public class DepartmentResponseService {
 
         response = responseRepository.save(response);
         recommendationRepository.save(recommendation);
+        logWorkflowTransition(recommendation, user, oldWorkflowStatus,
+                "Director final verdict " + verdict.name() + (comment != null && !comment.isBlank() ? ": " + comment : ""));
 
         if (closesRecommendation) {
             notificationService.notifyRecommendationValidated(recommendation, authToken);
@@ -305,6 +325,7 @@ public class DepartmentResponseService {
             throw new BusinessRuleException("Only the responsible director can return this response.");
         }
 
+        AuditRecommendation.WorkflowStatus oldWorkflowStatus = recommendation.getWorkflowStatus();
         response.setStatus(DepartmentResponse.ResponseStatus.RETURNED_TO_DEPARTMENT);
         clearAuditorVerdict(response);
         clearDirectorVerdict(response);
@@ -315,6 +336,8 @@ public class DepartmentResponseService {
 
         response = responseRepository.save(response);
         recommendationRepository.save(recommendation);
+        logWorkflowTransition(recommendation, user, oldWorkflowStatus,
+                "Director returned to department: " + (comment != null ? comment : ""));
 
         notificationService.notifyDepartmentOfReturn(recommendation, comment, authToken);
 

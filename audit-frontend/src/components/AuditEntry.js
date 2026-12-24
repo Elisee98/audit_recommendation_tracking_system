@@ -966,6 +966,7 @@ const AuditEntry = () => {
         activities: activities.filter((a) => a.activity.trim() !== '').map((a) => a.activity),
         workflowStatus: isSubmit ? 'SUBMITTED_FOR_VALIDATION' : 'DRAFT',
         linkedEvidenceIds: linkedEvidenceIds.length > 0 ? linkedEvidenceIds : undefined,
+        createRequestKey: isEditMode ? undefined : getCreateRequestKey(),
       };
 
       // Always exactly ONE recommendation record (whether 1 finding or many).
@@ -1027,6 +1028,7 @@ const AuditEntry = () => {
 
       // Saved successfully — clear the refresh-recovery snapshot for new entries.
       if (!isEditMode) { try { sessionStorage.removeItem(DRAFT_STORAGE_KEY); } catch { /* ignore */ } }
+      if (!isEditMode) { try { sessionStorage.removeItem('arts_recommendation_create_request_key'); } catch { /* ignore */ } }
 
       const recNumber = savedRecs.length > 0 ? savedRecs[0].recommendationNumber : '';
       showToast({
@@ -1049,6 +1051,20 @@ const AuditEntry = () => {
       showToast({ type: 'error', message: 'Failed to save recommendation', subMessage: error.message || 'Please check your inputs and try again.' });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const getCreateRequestKey = () => {
+    const storageKey = 'arts_recommendation_create_request_key';
+    try {
+      let key = sessionStorage.getItem(storageKey);
+      if (!key) {
+        key = window.crypto?.randomUUID?.() || `arts-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        sessionStorage.setItem(storageKey, key);
+      }
+      return key;
+    } catch {
+      return `arts-${Date.now()}-${Math.random().toString(36).slice(2)}`;
     }
   };
 

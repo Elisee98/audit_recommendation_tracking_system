@@ -59,13 +59,13 @@ ARTS digitises the audit recommendation lifecycle at Rwanda Revenue Authority (R
 
 ```
 audit_tracking_system/
-├── audit-frontend/              # React 19 + Router v6 (port 3000, proxy → :8085)
+├── audit-frontend/              # React 19 + Router v6 (port 3000, proxy → :8089)
 │   ├── src/components/          # Home, Dashboard, Reports, DirectorReview, Evidence, UserMgmt, Backup
 │   ├── src/services/api.js      # /api client (auth, audit, evidence, reports, notifications, backups)
 │   └── src/utils/               # roleUtils, departments, implementationStatus, workflow, stats
 ├── microservices/               # Spring Boot 3.2 / Java 21, Spring Cloud 2023.0.0
 │   ├── eureka-server/           # :8761 service registry
-│   ├── api-gateway/             # :8085 routes + CORS + CorrelationIdGlobalFilter
+│   ├── api-gateway/             # :8089 routes + CORS + CorrelationIdGlobalFilter
 │   ├── auth-service/            # :8082 login/signup/OTP, users, dept-auditors, ia-delegations
 │   ├── audit-service/           # :8083 recommendations, workflow, comments, meetings, reminders
 │   ├── evidence-service/        # :8084 evidence + supporting-files
@@ -74,13 +74,44 @@ audit_tracking_system/
 │   ├── ops-service/             # :8088 backups/restore, health, ops
 │   └── scripts/                 # start-all/stop-all/run-service/test-all PowerShell helpers
 ├── deployment/                  # nginx-test-server.conf, *.env.example, runbooks
-├── monitoring/ + docker-compose.monitoring.yml  # Prometheus + Grafana overlay
-├── performance/k6/load-test.js  # smoke|load|stress|soak profiles (via gateway :8085/api)
-├── docker-compose.yml           # 6x Postgres 17 + 8 services (DB_PASSWORD, JWT_SECRET required)
-└── .env.example                 # root secrets template (copy to .env, gitignored)
+├── monitoring/                  # Prometheus + Grafana configuration
+├── performance/k6/load-test.js  # smoke|load|stress|soak profiles (via gateway :8089/api)
+└── uploads/                     # local evidence/report/ops file storage
 ```
 
 > Monolith removal is deferred to the END of the finish plan (after E2E parity proven).
+
+## Architecture and request flow
+
+The React application runs in the browser on port 3000. Its shared client in
+`audit-frontend/src/services/api.js` sends calls to `/api`; Create React App
+forwards them to the Spring Cloud Gateway on port 8089. The gateway applies
+cross-origin and correlation ID handling, then uses Eureka to find the service
+that owns each route. Route definitions are in
+`microservices/api-gateway/src/main/resources/application.properties`.
+
+| Service | Responsibility |
+|---|---|
+| `auth-service` | Login, users, departments and delegations |
+| `audit-service` | Recommendations, workflow, responses, comments and meetings |
+| `evidence-service` | Evidence records and supporting files |
+| `notification-service` | In-app notifications and optional email |
+| `report-service` | Reports, exports and dashboard summaries |
+| `ops-service` | Health and database backup/restore operations |
+
+Each service owns a PostgreSQL database. Flyway scripts in that service's
+`src/main/resources/db/migration` manage its schema; shared JWT and request
+correlation code is in `rra-common`. A recommendation request flows from a
+React component through `api.js`, the dev proxy and gateway to `audit-service`.
+The service authenticates the JWT, checks role and department rules, persists
+the workflow change and requests notifications from `notification-service`.
+Evidence uploads go to `evidence-service`; reports and dashboard data come from
+`report-service`, which calls other services for data it needs.
+
+For code navigation, start at `audit-frontend/src/App.js` for routes,
+`audit-frontend/src/services/api.js` for browser requests, and each backend
+service's `controller`, `service`, `entity`, and `repository` packages for
+request handling and persistence.
 
 ---
 
@@ -90,38 +121,41 @@ audit_tracking_system/
 
 | Tool | Version |
 |---|---|
-| Java (JDK) | 21+ |
+| Java (JDK) | 21 (required) |
 | Maven | 3.9+ (installed as `mvn` on PATH) |
 | Node.js | 18+ |
 | npm | 9+ |
-| PostgreSQL | 17+ (local server; Docker is optional) |
+| PostgreSQL | 17+ (local server) |
 
 ---
 
 ### Credentials
 
-Never commit credentials. Docker Compose reads secrets from the root `.env`.
-Native local service runs read environment variables or each service's ignored
-`src/main/resources/application-local.properties`; the root `.env` is not
-automatically loaded by every service.
-
-For Docker Compose, `.env.example` lists the expected environment variable names.
-For native service runs, configure those values in the current PowerShell
-environment or in each service's ignored local profile file.
+Never commit credentials. The local backend reads secrets from each service's
+ignored `src/main/resources/application-local.properties` file. The root `.env`
+is not loaded by the native services.
 
 ---
 
-### Native local backend (no Docker)
+### Start the backend
 
 Install JDK 21 and Maven 3.9+, set `JAVA_HOME` to the JDK 21 directory, and
-confirm `java -version` and `mvn -version` both show Java 21. Start a local
+confirm both `java -version` and `mvn -version` show Java 21. Start a local
 PostgreSQL server and create six databases owned by the `arts_app` user:
 `auth_db`, `audit_recommendation_db`, `evidence_db`, `notification_db`,
 `report_db`, and `ops_db`. Configure database credentials and the shared JWT
 secret in environment variables or the ignored local profile properties. Never
 commit those secrets.
 
-Install the shared module once before starting services individually:
+On Windows PowerShell, the launcher prepends `$env:JAVA_HOME\bin` to `PATH`
+before it starts Maven, so another Java version earlier on the machine PATH
+does not get picked accidentally. Set the user `JAVA_HOME` to the JDK 21
+directory once, then open a new terminal.
+
+Copy each service's `application-local.properties.example` to
+`application-local.properties` and set its database credentials and the shared
+JWT secret. These local files are ignored by Git. Install the shared module
+once before starting services individually:
 
 ```powershell
 mvn -f microservices\rra-common\pom.xml install
@@ -153,33 +187,27 @@ cd microservices\api-gateway
 mvn spring-boot:run
 ```
 
-The gateway is at **http://localhost:8085**, Eureka is at
+The gateway is at **http://localhost:8089**, Eureka is at
 **http://localhost:8761**, and auth listens on **8082**.
 
 To start all backend services from one PowerShell window, use the development
-launcher. It installs `rra-common`, starts Eureka and waits for its health
-endpoint, then launches the application services and gateway with Maven:
+launcher. It installs `rra-common`, packages each service with Maven, starts
+Eureka first, and waits for each service's health endpoint before continuing:
 
 ```powershell
 .\microservices\scripts\run-all-dev.ps1
 ```
 
-If port 8085 is already occupied on your machine, choose a free gateway port
-with `-GatewayPort` (for example, `-GatewayPort 8089`) and set
-`REACT_APP_API_BASE_URL` in the frontend development environment to
-`http://localhost:8089`.
+The gateway uses port 8089 to avoid colliding with local PostgreSQL services
+that commonly use port 8085. The launcher checks each service's health before
+starting the next one. If a service does not become healthy, check its
+`<service>.err.log` and `<service>.out.log` files.
 
-Each service writes `*.dev.out.log` and `*.dev.err.log` files in its directory.
-Stop the backend Java processes with:
+Each service writes `<service>.out.log` and `<service>.err.log` files in its
+directory. Stop the backend Java processes with:
 
 ```powershell
 .\microservices\scripts\stop-all.ps1
-```
-
-Docker Compose remains available as an optional full-stack runtime:
-
-```powershell
-docker compose up -d --build
 ```
 
 ---
@@ -193,18 +221,33 @@ npm start
 ```
 
 The frontend starts on **http://localhost:3000** and calls relative `/api`
-URLs. Configure its development proxy to the API gateway at **http://localhost:8085**.
-This starts the frontend only; start the local backend services separately.
+URLs. Its `package.json` proxy forwards these calls to the API gateway at
+**http://localhost:8089**. This starts the frontend only; run the backend
+using the instructions above in another terminal.
 
 In a server deployment, keep the same relative `/api` URL. Nginx serves the
 React build and proxies `/api/` to Spring Boot, so no server IP is baked into
-the JavaScript bundle. See [MANUAL_TEST_SERVER_DEPLOYMENT.md](MANUAL_TEST_SERVER_DEPLOYMENT.md).
+the JavaScript bundle. See `deployment/nginx-test-server.conf` for the Nginx
+proxy configuration.
 
 | Runtime | Browser URL | `/api` destination |
 |---|---|---|
-| Local development | `http://localhost:3000` | CRA proxy → `http://localhost:8085` |
-| Manual test server | Server hostname/IP | Nginx → `http://127.0.0.1:8085` |
-| Frontend Docker image | Published container port | Nginx → `BACKEND_UPSTREAM` |
+| Local development | `http://localhost:3000` | CRA proxy → `http://localhost:8089` |
+| Manual test server | Server hostname/IP | Nginx → `http://127.0.0.1:8089` |
+
+### Run tests
+
+Run all backend service tests from the repository root:
+
+```powershell
+.\microservices\scripts\test-all.ps1
+```
+
+Run frontend tests from `audit-frontend`:
+
+```powershell
+npm test -- --watchAll=false
+```
 
 ---
 

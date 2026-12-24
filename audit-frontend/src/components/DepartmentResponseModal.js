@@ -1,20 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { auditRecommendationService, evidenceService, departmentResponseService } from '../services/api';
-import { IMPL_OPTIONS, requiresJustification } from '../utils/implementationStatus';
+import { evidenceService, departmentResponseService } from '../services/api';
+import { DEPARTMENT_IMPL_OPTIONS, IMPL_OPTIONS, requiresJustification } from '../utils/implementationStatus';
 import './DepartmentResponseModal.css';
-
-/** Derive which audit team to show based on recommendationType */
-function trackFromType(type) {
-  if (!type) return 'IA';
-  const t = String(type).toUpperCase();
-  if (t.startsWith('QMS')) return 'QMS';
-  return 'IA';
-}
-
-const TRACK_META = {
-  IA:  { label: 'Internal Audit Team',  desc: 'IA / EA / OAG recommendations' },
-  QMS: { label: 'QMS Auditor Team',     desc: 'QMS / ISO recommendations' },
-};
 
 const MAX_FILE_BYTES = 25 * 1024 * 1024;
 const formatBytes = (bytes) => {
@@ -28,8 +15,6 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
   const [formData, setFormData] = useState({
     implementationActivities: '',
     personCarriedOut: '',
-    description: '',
-    comment: '',
     departmentClaimedStatus: '',
     departmentClaimedStatusJustification: '',
   });
@@ -38,26 +23,13 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
-  const [submissionTrack, setSubmissionTrack] = useState('IA');
   const [dragging, setDragging] = useState(false);
   const [touchedSubmit, setTouchedSubmit] = useState(false);
 
   useEffect(() => {
     loadExistingResponse();
-    loadRecommendationTrack();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recommendationId]);
-
-  const loadRecommendationTrack = async () => {
-    try {
-      const rec = await auditRecommendationService.getRecommendationById(recommendationId);
-      if (rec && rec.recommendationType) {
-        setSubmissionTrack(trackFromType(rec.recommendationType));
-      }
-    } catch (err) {
-      // silently ignore — default track stays 'IA'
-    }
-  };
 
   const loadExistingResponse = useCallback(async () => {
     try {
@@ -66,8 +38,6 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
         setFormData({
           implementationActivities: data.implementationActivities || '',
           personCarriedOut: data.personCarriedOut || '',
-          description: data.description || '',
-          comment: data.comment || '',
           departmentClaimedStatus: data.departmentClaimedStatus || '',
           departmentClaimedStatusJustification: data.departmentClaimedStatusJustification || '',
         });
@@ -126,9 +96,6 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
     if (!formData.personCarriedOut.trim()) {
       errs.personCarriedOut = 'Name the person or team who carried out the work.';
     }
-    if (!formData.description.trim()) {
-      errs.description = 'Describe the evidence you are submitting.';
-    }
     if (!formData.departmentClaimedStatus) {
       errs.departmentClaimedStatus = 'Choose the assessment that best matches your progress.';
     }
@@ -148,8 +115,6 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
   const completedCount = [
     formData.implementationActivities.trim(),
     formData.personCarriedOut.trim(),
-    formData.description.trim(),
-    formData.comment.trim(),
     formData.departmentClaimedStatus,
     requiresJustification(formData.departmentClaimedStatus)
       ? formData.departmentClaimedStatusJustification.trim()
@@ -157,7 +122,7 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
     attachments.length > 0,
     attachments.length > 0 ? attachmentDescription.trim() : true,
   ].filter(Boolean).length;
-  const totalCount = 8;
+  const totalCount = 6;
   const progressPct = Math.round((completedCount / totalCount) * 100);
   const allComplete = completedCount === totalCount;
 
@@ -243,28 +208,6 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
 
           {/* ── 1. Routing ── */}
           <section className="drm-section">
-            <h3 className="drm-section-title"><span className="drm-step">1</span> Where this is going</h3>
-            <div className="drm-track-options" role="radiogroup" aria-label="Submit to">
-              {Object.entries(TRACK_META).map(([key, meta]) => (
-                <label key={key} className={`drm-track-option${submissionTrack === key ? ' selected' : ''}`}>
-                  <input
-                    type="radio"
-                    name="drm-track"
-                    value={key}
-                    checked={submissionTrack === key}
-                    onChange={() => setSubmissionTrack(key)}
-                  />
-                  <span>
-                    <strong>{meta.label}</strong>
-                    <span className="drm-track-desc"> — {meta.desc}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-          </section>
-
-          {/* ── 2. What was done ── */}
-          <section className="drm-section">
             <h3 className="drm-section-title"><span className="drm-step">2</span> What your department did</h3>
 
             <div className={`drm-field${err('implementationActivities') ? ' has-error' : ''}`}>
@@ -295,34 +238,7 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
               {err('personCarriedOut') && <span className="drm-field-error">{err('personCarriedOut')}</span>}
             </div>
 
-            <div className={`drm-field${err('description') ? ' has-error' : ''}`}>
-              <label htmlFor="description">Detail description <span className="required">*</span></label>
-              <textarea
-                id="description"
-                name="description"
-                value={formData.description}
-                onChange={handleChange}
-                rows="3"
-                placeholder="Summarise the evidence and how it demonstrates the recommendation was addressed"
-                aria-invalid={!!err('description')}
-              />
-              {err('description') && <span className="drm-field-error">{err('description')}</span>}
-            </div>
-
-            <div className={`drm-field${err('comment') ? ' has-error' : ''}`}>
-              <label htmlFor="comment">Comment for Internal Audit <span className="drm-optional">optional</span></label>
-              <textarea
-                id="comment"
-                name="comment"
-                value={formData.comment}
-                onChange={handleChange}
-                rows="2"
-                placeholder="Anything the auditor should know, or any outstanding obstacles"
-                aria-invalid={!!err('comment')}
-              />
-              {err('comment') && <span className="drm-field-error">{err('comment')}</span>}
-            </div>
-          </section>
+                      </section>
 
           {/* ── 3. Assessment ── */}
           <section className="drm-section">
@@ -337,7 +253,7 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
               aria-label="Department Implementation Assessment"
               aria-invalid={!!err('departmentClaimedStatus')}
             >
-              {IMPL_OPTIONS.map((opt) => (
+              {[...DEPARTMENT_IMPL_OPTIONS, ...(formData.departmentClaimedStatus === 'IN_PROGRESS' ? [IMPL_OPTIONS.find((opt) => opt.value === 'IN_PROGRESS')] : [])].map((opt) => (
                 <label
                   key={opt.value}
                   className={`drm-choice${formData.departmentClaimedStatus === opt.value ? ' selected' : ''}`}
@@ -347,6 +263,7 @@ const DepartmentResponseModal = ({ recommendationId, onClose, onSuccess, showToa
                     name="departmentClaimedStatus"
                     value={opt.value}
                     checked={formData.departmentClaimedStatus === opt.value}
+                    disabled={opt.value === 'IN_PROGRESS'}
                     onChange={handleChange}
                   />
                   <span className="drm-choice-dot" style={{ background: opt.color }} aria-hidden="true" />

@@ -725,6 +725,7 @@ const Reports = () => {
                         <th>Audit Type</th>
                         <th>Recommendation Type</th>
                         <th>Status</th>
+                        <th>Auditor Validation Comment</th>
                         <th>Initial impl. deadline</th>
                         <th>Actual implementation</th>
                         <th>Red flag</th>
@@ -828,6 +829,9 @@ const Reports = () => {
                                   </span>
                                 );
                               })()}
+                            </td>
+                            <td title={rec.implementationStatusJustification || ''}>
+                              {rec.implementationStatusJustification || '—'}
                             </td>
                             <td>{rec.initialDeadline ? new Date(rec.initialDeadline).toLocaleDateString() : 'N/A'}</td>
                             <td>{rec.actualImplementationDate ? new Date(rec.actualImplementationDate).toLocaleDateString() : 'N/A'}</td>

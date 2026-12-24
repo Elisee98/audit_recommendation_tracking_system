@@ -156,6 +156,7 @@ const DirectorReview = () => {
       try {
         const resp = await departmentResponseService.getByRecommendation(rec.id);
         setDepartmentResponse(resp || null);
+        if (resp?.auditorVerdict) setSelectedStatus(resp.auditorVerdict);
       } catch {
         setDepartmentResponse(null);
       }

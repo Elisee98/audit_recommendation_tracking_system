@@ -161,6 +161,16 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
             <span className="nav-label">Dashboard</span>
           </button>
 
+          {(isAuditor(userRole) || ['DIRECTOR_IA', 'TEAM_LEADER_QMS'].includes(userRole)) && (
+            <button className={`nav-item${active('workflow-activity')}`} onClick={() => navigate('/audit/activity')} title="Workflow Activity">
+              <svg className="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+              </svg>
+              <span className="nav-label">Workflow Activity</span>
+            </button>
+          )}
+
           {(canAccessAdminFeatures(userRole) || userRole === 'DIRECTOR_IA') && (
             <>
               <div className="nav-section-label"><span>Administration</span></div>
@@ -189,13 +199,22 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
           )}
 
           {/* ── Reports dropdown ── */}
-          <div className="nav-reports">
+          <div
+            className="nav-reports"
+            onMouseEnter={() => { setSidebarHidden(false); setReportsOpen(true); setMonitoringOpen(false); }}
+            onMouseLeave={() => setReportsOpen(false)}
+            onFocusCapture={() => { setSidebarHidden(false); setReportsOpen(true); setMonitoringOpen(false); }}
+            onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setReportsOpen(false); }}
+          >
             <button
               className={`nav-reports-btn${reportsOpen ? ' open' : ''}`}
               onClick={() => {
-                setSidebarHidden(false);
-                setReportsOpen((o) => !o);
-                setMonitoringOpen(false);
+                // Touch devices do not have hover; retain a tap fallback there.
+                if (window.matchMedia('(hover: none)').matches) {
+                  setSidebarHidden(false);
+                  setReportsOpen((open) => !open);
+                  setMonitoringOpen(false);
+                }
               }}
               aria-expanded={reportsOpen}
               title="Reports"
@@ -358,13 +377,22 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
 
           {/* Monitoring — auditors, departmental staff, and directors */}
           {userRole && (isAuditor(userRole) || departmentMonitoring || directorMonitoring) && (
-            <div className="nav-reports">
+            <div
+              className="nav-reports"
+              onMouseEnter={() => { setSidebarHidden(false); setMonitoringOpen(true); setReportsOpen(false); }}
+              onMouseLeave={() => setMonitoringOpen(false)}
+              onFocusCapture={() => { setSidebarHidden(false); setMonitoringOpen(true); setReportsOpen(false); }}
+              onBlurCapture={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setMonitoringOpen(false); }}
+            >
               <button
                 className={`nav-reports-btn${monitoringOpen ? ' open' : ''}`}
                 onClick={() => {
-                  setSidebarHidden(false);
-                  setMonitoringOpen((v) => !v);
-                  setReportsOpen(false);
+                  // Tap is the fallback for devices without a hover pointer.
+                  if (window.matchMedia('(hover: none)').matches) {
+                    setSidebarHidden(false);
+                    setMonitoringOpen((open) => !open);
+                    setReportsOpen(false);
+                  }
                 }}
                 aria-expanded={monitoringOpen}
                 title={departmentMonitoring ? 'Audit Monitoring' : 'Monitoring'}
@@ -620,7 +648,7 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
       {/* ── Content area ── */}
       <div className={`home-content-wrapper${sidebarHidden ? ' sidebar-hidden' : ''}`}>
         {sidebarHidden && (
-          <button className="sidebar-show-btn" onClick={() => setSidebarHidden(false)} title="Show sidebar">
+          <button className="sidebar-show-btn" onMouseEnter={() => setSidebarHidden(false)} onClick={() => setSidebarHidden(false)} title="Show sidebar">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <path d="M9 18l6-6-6-6" />
             </svg>

@@ -5,7 +5,7 @@ import NotificationBell from './NotificationBell';
 import { getUserDepartment, getUserRole } from '../utils/roleUtils';
 import { canDepartmentSubmitEvidence } from '../utils/recommendationWorkflow';
 import { STATUS_META, LEGEND, resolveStatus, STAGE_LABELS_DEPARTMENT as STAGE_LABELS } from '../utils/monitoring';
-import { IMPL_OPTIONS, implOption, requiresJustification } from '../utils/implementationStatus';
+import { DEPARTMENT_IMPL_OPTIONS, IMPL_OPTIONS, implOption, requiresJustification } from '../utils/implementationStatus';
 import Navbar from './Navbar';
 import ActionMenu from './ActionMenu';
 import { actionIcons } from './actionIcons';
@@ -24,8 +24,6 @@ const hasBeenSubmitted = (r) =>
 const BLANK_FORM = {
   implementationActivities: '',
   personCarriedOut: '',
-  detailDescription: '',
-  comment: '',
   departmentClaimedStatus: '',
   departmentClaimedStatusJustification: '',
 };
@@ -171,8 +169,8 @@ const DepartmentEvidencePage = () => {
           null,
           '',
           '',
-          formData.detailDescription.trim(),
-          formData.comment.trim() || ''
+          '',
+          ''
         );
         setSuccess('Your updates were saved. Description and comment can be changed after an auditor links this evidence; other fields stay on record.');
         exitEditMode();
@@ -193,11 +191,10 @@ const DepartmentEvidencePage = () => {
         setError('Person who carried out the finding is required');
         return;
       }
-      const hasDescription = Boolean(formData.detailDescription.trim());
       const hasNewFile = Boolean(file);
       const hasExistingFile = Boolean(existingFileName);
-      if (!hasDescription && !hasNewFile && !hasExistingFile) {
-        setError('Provide a detail description and/or an evidence file (at least one is required).');
+      if (!hasNewFile && !hasExistingFile) {
+        setError('An evidence file is required.');
         return;
       }
       setSubmitting(true);
@@ -207,8 +204,8 @@ const DepartmentEvidencePage = () => {
           hasNewFile ? file : null,
           formData.implementationActivities.trim(),
           formData.personCarriedOut.trim(),
-          hasDescription ? formData.detailDescription.trim() : '',
-          formData.comment.trim() || undefined
+          '',
+          undefined
         );
         setSuccess('Evidence updated successfully.');
         exitEditMode();
@@ -256,7 +253,6 @@ const DepartmentEvidencePage = () => {
       await departmentResponseService.saveResponse(recId, {
         implementationActivities: formData.implementationActivities.trim(),
         personCarriedOut: formData.personCarriedOut.trim(),
-        comment: formData.comment.trim() || undefined,
         departmentClaimedStatus: formData.departmentClaimedStatus,
         departmentClaimedStatusJustification:
           formData.departmentClaimedStatusJustification.trim() || undefined,
@@ -332,8 +328,7 @@ const DepartmentEvidencePage = () => {
 
                 {editingLinked && (
                   <div className="dep-evidence-banner" style={{ background: 'var(--info-bg)', borderColor: 'var(--info-border)', color: 'var(--info-ink)' }}>
-                    This submission is <strong>linked to a recommendation</strong>. You can update the <strong>detail description</strong>{' '}
-                    and <strong>comment</strong> only. Implementation activities, responsible person, and the file stay as recorded.
+                    This submission is <strong>linked to a recommendation</strong>. Implementation activities, responsible person, and the file stay as recorded.
                   </div>
                 )}
 
@@ -374,43 +369,6 @@ const DepartmentEvidencePage = () => {
                 </div>
 
                 <div className="dep-evidence-field">
-                  <label htmlFor="detailDescription">Detail description {!editingLinked && <span className="dep-evidence-req">*</span>}</label>
-                  <textarea
-                    id="detailDescription"
-                    name="detailDescription"
-                    rows={5}
-                    value={formData.detailDescription}
-                    onChange={handleChange}
-                    required={!editingLinked}
-                    placeholder="Describe the evidence and how it supports your department’s work"
-                  />
-                </div>
-
-                <div className="dep-evidence-field">
-                  <label htmlFor="comment">Comment {editingLinked ? '(optional)' : <span className="dep-evidence-req">*</span>}</label>
-                  <textarea
-                    id="comment"
-                    name="comment"
-                    rows={3}
-                    value={formData.comment}
-                    onChange={handleChange}
-                    required={!editingLinked}
-                    placeholder="Notes for the auditor who will validate this response"
-                  />
-                </div>
-
-                {existingFileName && !editingLinked && (
-                  <p className="dep-evidence-hint" style={{ marginBottom: '0.5rem' }}>
-                    <strong>Current file:</strong> {existingFileName}
-                  </p>
-                )}
-                {editingLinked && existingFileName && (
-                  <p className="dep-evidence-hint" style={{ marginBottom: '0.5rem' }}>
-                    <strong>Attached file:</strong> {existingFileName} (cannot be changed after linking)
-                  </p>
-                )}
-                {!editingLinked && (
-                  <div className="dep-evidence-field">
                     <label htmlFor="evidenceFile">Evidence file</label>
                     <input
                       id="evidenceFile"
@@ -635,39 +593,12 @@ const DepartmentEvidencePage = () => {
                     />
                   </div>
 
-                  {false && <div className="dep-evidence-field">
-                    <label htmlFor="detailDescription">
-                      Detail description <span className="dep-evidence-req">*</span>
-                    </label>
-                    <textarea
-                      id="detailDescription"
-                      name="detailDescription"
-                      rows={5}
-                      value={formData.detailDescription}
-                      onChange={handleChange}
-                      required
-                      placeholder="Describe the evidence and how it supports your department’s work"
-                    />
-                  </div>}
-
-                  <div className="dep-evidence-field">
-                    <label htmlFor="comment">Comment (optional)</label>
-                    <textarea
-                      id="comment"
-                      name="comment"
-                      rows={3}
-                      value={formData.comment}
-                      onChange={handleChange}
-                      placeholder="Notes for the auditor who will validate this response"
-                    />
-                  </div>
-
                   <div className="dep-evidence-field">
                     <label htmlFor="departmentClaimedStatus">
                       Department Implementation Assessment <span className="dep-evidence-req">*</span>
                     </label>
                     <div className="dep-evidence-choices" role="radiogroup" aria-label="Department Implementation Assessment">
-                      {IMPL_OPTIONS.map((opt) => (
+                      {[...DEPARTMENT_IMPL_OPTIONS, ...(formData.departmentClaimedStatus === 'IN_PROGRESS' ? [IMPL_OPTIONS.find((opt) => opt.value === 'IN_PROGRESS')] : [])].map((opt) => (
                         <label
                           key={opt.value}
                           className={`dep-evidence-choice${formData.departmentClaimedStatus === opt.value ? ' selected' : ''}`}
@@ -677,6 +608,7 @@ const DepartmentEvidencePage = () => {
                             name="departmentClaimedStatus"
                             value={opt.value}
                             checked={formData.departmentClaimedStatus === opt.value}
+                            disabled={opt.value === 'IN_PROGRESS'}
                             onChange={handleChange}
                           />
                           <span className="dep-evidence-choice-dot" style={{ background: opt.color }} aria-hidden="true" />

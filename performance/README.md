@@ -6,7 +6,7 @@ this directory and the CI stage are entirely separate infrastructure.
 ## Tooling: k6
 
 Scripts run against a deployed environment and report throughput, latency percentiles, and
-error rates. k6 runs as a single binary or the `grafana/k6` Docker image.
+error rates. Install the k6 command line tool to run the profiles locally.
 
 ## Profiles
 
@@ -28,10 +28,7 @@ Any threshold breach fails the run (CI job fails) — that is the signal to act.
 ## Run locally
 
 ```bash
-k6 run --env PROFILE=load --env BASE_URL=http://localhost:8081/api performance/k6/load-test.js
-# or via Docker:
-docker run --rm -v "$PWD/performance/k6:/scripts" grafana/k6 run \
-  --env PROFILE=stress --env BASE_URL=http://localhost:8081/api /scripts/load-test.js
+k6 run --env PROFILE=load --env BASE_URL=http://localhost:8089/api performance/k6/load-test.js
 ```
 
 Set `PERF_EMAIL` / `PERF_PASSWORD` to the credentials that exist on the target environment

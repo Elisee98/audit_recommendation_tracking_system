@@ -22,6 +22,9 @@ public class AuditRecommendation {
     @Column(unique = true, nullable = false)
     private String recommendationNumber;
 
+    @Column(name = "create_request_key", unique = true, length = 100)
+    private String createRequestKey;
+
     @Column(nullable = false, columnDefinition = "TEXT")
     private String auditTeam;
 
@@ -216,6 +219,8 @@ public class AuditRecommendation {
 
     public String getRecommendationNumber() { return recommendationNumber; }
     public void setRecommendationNumber(String recommendationNumber) { this.recommendationNumber = recommendationNumber; }
+    public String getCreateRequestKey() { return createRequestKey; }
+    public void setCreateRequestKey(String createRequestKey) { this.createRequestKey = createRequestKey; }
 
     public String getAuditTeam() { return auditTeam; }
     public void setAuditTeam(String auditTeam) { this.auditTeam = auditTeam; }

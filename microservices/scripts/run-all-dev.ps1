@@ -1,13 +1,31 @@
 # Launch the full backend with Maven's Spring Boot plugin (native local dev).
 # Requires JDK 21, Maven, PostgreSQL, and local service configuration.
 param(
-    [int]$EurekaTimeoutSeconds = 90,
-    [int]$GatewayPort = 8085
+    [int]$ServiceTimeoutSeconds = 180,
+    [int]$GatewayPort = 8089
 )
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $Microservices = Join-Path $RepoRoot 'microservices'
+$JavaHomeCandidates = @(
+    $env:JAVA_HOME,
+    (Join-Path $env:LOCALAPPDATA 'Programs\Temurin\jdk-21')
+) | Where-Object { $_ -and (Test-Path (Join-Path $_ 'bin\java.exe')) }
+$JavaHome = $null
+foreach ($Candidate in $JavaHomeCandidates) {
+    $CandidateJava = Join-Path $Candidate 'bin\java.exe'
+    $CandidateVersion = (& cmd /c "`"$CandidateJava`" -version 2>&1" | Out-String)
+    if ($CandidateVersion -match 'version "21(?:\.|\")') {
+        $JavaHome = $Candidate
+        break
+    }
+}
+if (-not $JavaHome) {
+    throw 'JDK 21 was not found. Set JAVA_HOME to the project JDK 21 installation.'
+}
+$env:JAVA_HOME = $JavaHome
+$env:Path = "$(Join-Path $JavaHome 'bin');$env:Path"
 if (-not (Get-Command mvn -ErrorAction SilentlyContinue)) {
     throw 'Maven was not found on PATH. Install Maven 3.9+ and open a new PowerShell window.'
 }
@@ -21,9 +39,18 @@ $MavenMinor = [int]$Matches[2]
 if (($MavenMajor -lt 3) -or ($MavenMajor -eq 3 -and $MavenMinor -lt 9)) {
     throw "Maven 3.9+ is required; detected Maven $MavenMajor.$MavenMinor."
 }
-if ($MavenDetails -notmatch 'Java version:\s+(?:21|[2-9][0-9])') {
-    throw "Maven must run on JDK 21+. Set JAVA_HOME to JDK 21. Detected Maven details: $MavenDetails"
+if ($MavenDetails -notmatch 'Java version:\s+21(?:\.|\s)') {
+    throw "Maven must run on JDK 21. Set JAVA_HOME to the installed JDK 21. Detected Maven details: $MavenDetails"
 }
+
+$JavaDetails = (& cmd /c 'java -version 2>&1' | Out-String)
+if ($JavaDetails -notmatch 'version "21(?:\.|\")') {
+    throw "The java command on PATH must also use JDK 21. Put `$env:JAVA_HOME\bin first on PATH. Detected: $JavaDetails"
+}
+
+# Remove stale ARTS processes from earlier starts before binding service ports.
+& (Join-Path $PSScriptRoot 'stop-all.ps1')
+Start-Sleep -Seconds 2
 
 # Install the shared library once so each service's standalone pom can resolve it.
 Write-Host 'Installing shared rra-common module...'
@@ -36,62 +63,67 @@ try {
 }
 
 function Start-BackendService([string]$Name, [bool]$UseLocalProfile = $true) {
-    $ServiceDir = Join-Path $Microservices $Name
-    $OutLog = Join-Path $ServiceDir "$Name.dev.out.log"
-    $ErrLog = Join-Path $ServiceDir "$Name.dev.err.log"
-    $MavenArgs = if ($UseLocalProfile) {
-        @('/c', 'mvn spring-boot:run -Dspring-boot.run.profiles=local')
-    } else {
-        @('/c', 'mvn spring-boot:run')
-    }
-
-    $PreviousAdditionalLocation = $env:SPRING_CONFIG_ADDITIONAL_LOCATION
     $PreviousServerPort = $env:SERVER_PORT
     try {
-        if ($UseLocalProfile) {
-            $LocalConfig = Join-Path $ServiceDir 'src\main\resources\application-local.properties'
-            if (-not (Test-Path $LocalConfig)) {
-                throw "Missing local config for $Name at $LocalConfig. Create it with the service database credentials and shared JWT secret."
-            }
-            $ResolvedLocalConfig = (Resolve-Path $LocalConfig).Path
-            $LocalConfigUrl = 'file:' + $ResolvedLocalConfig.Replace([char]92, [char]47)
-            $env:SPRING_CONFIG_ADDITIONAL_LOCATION = $LocalConfigUrl
-        }
         if ($Name -eq 'api-gateway') {
             $env:SERVER_PORT = [string]$GatewayPort
         }
-
-        $Process = Start-Process -FilePath 'cmd.exe' -ArgumentList $MavenArgs `
-            -WorkingDirectory $ServiceDir -WindowStyle Hidden -PassThru `
-            -RedirectStandardOutput $OutLog -RedirectStandardError $ErrLog
+        $ServiceRunner = Join-Path $PSScriptRoot 'run-service.ps1'
+        & $ServiceRunner -Service $Name
+        if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
+            throw "Build or launch failed for $Name."
+        }
     } finally {
-        $env:SPRING_CONFIG_ADDITIONAL_LOCATION = $PreviousAdditionalLocation
         $env:SERVER_PORT = $PreviousServerPort
     }
-    Write-Host "Started $Name (launcher PID $($Process.Id)); logs: $OutLog"
 }
 
+function Assert-FreePort([int]$Port, [string]$ServiceName) {
+    $Listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (-not $Listener) { return }
+
+    $Owner = Get-Process -Id $Listener.OwningProcess -ErrorAction SilentlyContinue
+    $OwnerName = if ($Owner) { $Owner.ProcessName } else { 'unknown process' }
+    throw "Cannot start ${ServiceName}: port $Port is occupied by $OwnerName (PID $($Listener.OwningProcess)). Free that port and run this script again."
+}
+
+Assert-FreePort 8761 'eureka-server'
 Start-BackendService 'eureka-server' $false
-$Deadline = (Get-Date).AddSeconds($EurekaTimeoutSeconds)
-$EurekaReady = $false
-while ((Get-Date) -lt $Deadline) {
-    try {
-        $null = Invoke-WebRequest 'http://localhost:8761/actuator/health' -UseBasicParsing -TimeoutSec 2
-        $EurekaReady = $true
-        break
-    } catch {
-        Start-Sleep -Seconds 2
+function Wait-ForHealthyService([string]$Name, [int]$Port) {
+    $HealthUrl = "http://localhost:$Port/actuator/health"
+    $Deadline = (Get-Date).AddSeconds($ServiceTimeoutSeconds)
+    while ((Get-Date) -lt $Deadline) {
+        try {
+            $Response = Invoke-RestMethod $HealthUrl -TimeoutSec 3
+            if ($Response.status -eq 'UP') {
+                Write-Host "$Name is healthy at $HealthUrl"
+                return
+            }
+        } catch {
+            Start-Sleep -Seconds 2
+        }
     }
+    throw "$Name did not become healthy within $ServiceTimeoutSeconds seconds. Check microservices/$Name/$Name.err.log and .out.log."
 }
-if (-not $EurekaReady) {
-    throw "Eureka did not become healthy within $EurekaTimeoutSeconds seconds. Check its dev logs under microservices/eureka-server/."
-}
+Wait-ForHealthyService 'eureka-server' 8761
 
-foreach ($Name in @('auth-service', 'audit-service', 'evidence-service', 'notification-service', 'report-service', 'ops-service')) {
+foreach ($Item in @(
+    @{ Name = 'auth-service'; Port = 8082 },
+    @{ Name = 'audit-service'; Port = 8083 },
+    @{ Name = 'evidence-service'; Port = 8084 },
+    @{ Name = 'notification-service'; Port = 8086 },
+    @{ Name = 'report-service'; Port = 8087 },
+    @{ Name = 'ops-service'; Port = 8088 }
+)) {
+    $Name = $Item.Name
+    Assert-FreePort $Item.Port $Name
     Start-BackendService $Name
-    Start-Sleep -Seconds 2
+    Wait-ForHealthyService $Name $Item.Port
 }
+Assert-FreePort $GatewayPort 'api-gateway'
 Start-BackendService 'api-gateway' $false
+Wait-ForHealthyService 'api-gateway' $GatewayPort
 
 Write-Host ''
 Write-Host "Backend startup requested. Gateway: http://localhost:$GatewayPort; Eureka: http://localhost:8761"

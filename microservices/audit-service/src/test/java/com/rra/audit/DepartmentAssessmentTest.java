@@ -113,6 +113,7 @@ class DepartmentAssessmentTest {
 
     @Test
     void submitAcceptsFullyImplementedWithoutJustification() {
+        recommendation.setSubmittedAt(LocalDateTime.of(2020, 1, 1, 0, 0));
         DepartmentResponse response = draftWith(
                 AuditRecommendation.ImplementationStatus.FULLY_IMPLEMENTED, null);
         when(responseRepository.findByRecommendationIdAndStatus(1L, DepartmentResponse.ResponseStatus.DRAFT))
@@ -121,6 +122,7 @@ class DepartmentAssessmentTest {
         assertThat(service.submitToAuditor(1L, "staff@example.com", TOKEN)).isNotNull();
         assertThat(response.getStatus())
                 .isEqualTo(DepartmentResponse.ResponseStatus.SUBMITTED_TO_AUDITOR);
+        assertThat(recommendation.getSubmittedAt()).isAfter(LocalDateTime.of(2020, 1, 1, 0, 0));
     }
 
     @Test

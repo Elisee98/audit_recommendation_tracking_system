@@ -22,6 +22,9 @@ export const IMPL_OPTIONS = [
   { value: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA Management Control', color: 'var(--neutral-status)', desc: 'Outside the authority of RRA management.' },
 ];
 
+// Department reports exclude the legacy In Progress value; auditors keep the full list.
+export const DEPARTMENT_IMPL_OPTIONS = IMPL_OPTIONS.filter((option) => option.value !== 'IN_PROGRESS');
+
 /** Look up one option by its enum value, or undefined when unrecognised/absent. */
 export const implOption = (value) =>
   IMPL_OPTIONS.find((option) => option.value === value);

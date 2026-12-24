@@ -6,7 +6,7 @@
 #   * A bare `java` on PATH may resolve to an old JRE (e.g. Java 8),
 #     which throws UnsupportedClassVersionError when running the jar.
 #   * This script ALWAYS launches with $JAVA_HOME\bin\java.exe and fails
-#     loudly if JAVA_HOME is missing or is not Java 21+.
+#     loudly if JAVA_HOME is missing or is not Java 21.
 #
 # Local dev configuration:
 #   application-local.properties is gitignored and NOT packaged into the jar, so the
@@ -28,18 +28,33 @@ $Repo  = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $Root  = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $ServiceDir = Join-Path $Repo "microservices\$Service"
 
-# ---- 1. Resolve a Java 21 (or newer) runtime ------------------------
-if (-not $JavaHome) { $JavaHome = $env:JAVA_HOME }
-if (-not $JavaHome -or -not (Test-Path (Join-Path $JavaHome "bin\java.exe"))) {
+# ---- 1. Resolve the required Java 21 runtime ------------------------
+$JavaHomeCandidates = @(
+    $JavaHome,
+    (Join-Path $env:LOCALAPPDATA 'Programs\Temurin\jdk-21')
+) | Where-Object { $_ -and (Test-Path (Join-Path $_ 'bin\java.exe')) }
+$ResolvedJavaHome = $null
+foreach ($Candidate in $JavaHomeCandidates) {
+    $CandidateJava = Join-Path $Candidate 'bin\java.exe'
+    $CandidateVersion = (& cmd /c "`"$CandidateJava`" -version 2>&1" | Out-String)
+    if ($CandidateVersion -match 'version "21(?:\.|\")') {
+        $ResolvedJavaHome = $Candidate
+        break
+    }
+}
+if (-not $ResolvedJavaHome) {
     throw "JAVA_HOME is not set (or invalid). Set JAVA_HOME to a JDK 21 installation, e.g. `"C:\Program Files\Java\jdk-21`"."
 }
+$JavaHome = $ResolvedJavaHome
+$env:JAVA_HOME = $JavaHome
+$env:Path = "$(Join-Path $JavaHome 'bin');$env:Path"
 $javaExe = Join-Path $JavaHome "bin\java.exe"
 $javaVerOutput = & cmd /c "`"$javaExe`" -version 2>&1"
 $javaVerLine = ($javaVerOutput | Select-String 'version' | Select-Object -First 1).ToString()
 $javaMajor = 0
 if ($javaVerLine -match 'version "(?:1\.)?(\d+)') { $javaMajor = [int]$Matches[1] }
-if ($javaMajor -lt 21) {
-    throw "JAVA_HOME points to Java $javaMajor but Java 21+ is required (`"$javaExe`"). Please set JAVA_HOME to a JDK 21 installation."
+if ($javaMajor -ne 21) {
+    throw "JAVA_HOME points to Java $javaMajor but this project requires JDK 21 (`"$javaExe`"). Please set JAVA_HOME to a JDK 21 installation."
 }
 Write-Host "[run-service] Using $javaExe ($javaVerLine)" -ForegroundColor Green
 
@@ -62,7 +77,8 @@ if (-not $SkipBuild) {
 }
 
 $jar = Get-ChildItem (Join-Path $ServiceDir "target") -Filter "*.jar" -ErrorAction SilentlyContinue |
-       Where-Object { $_.Name -notmatch "\.original|plain" } | Select-Object -First 1
+       Where-Object { $_.Name -notmatch "\.original|plain" } |
+       Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if (-not $jar) { throw "No jar found for $Service in $ServiceDir\target" }
 
 
@@ -89,6 +105,7 @@ Write-Host "[run-service] Launch args: $javaArgs"
 Start-Process $javaExe `
     -ArgumentList $javaArgs `
     -WorkingDirectory $ServiceDir `
+    -WindowStyle Hidden `
     -RedirectStandardOutput $outLog `
     -RedirectStandardError  $errLog
 Write-Host "[run-service] $Service started via $javaExe" -ForegroundColor Green

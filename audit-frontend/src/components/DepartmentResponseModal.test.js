@@ -19,14 +19,13 @@ jest.mock('../services/api', () => ({
 const SIX = [
   'Fully Implemented',
   'Partially Implemented',
-  'In Progress',
   'Not Implemented',
   'Not Applicable',
   'Beyond RRA Management Control',
 ];
 
 describe('DepartmentResponseModal — assessment cards', () => {
-  it('renders all six assessment cards with human labels, not enum values', async () => {
+  it('renders department assessment options without In Progress or routing choices', async () => {
     render(<DepartmentResponseModal recommendationId={22} onClose={() => {}} onSuccess={() => {}} />);
 
     await waitFor(() => expect(screen.getByText('Department Implementation Assessment')).toBeInTheDocument());
@@ -34,6 +33,10 @@ describe('DepartmentResponseModal — assessment cards', () => {
     SIX.forEach((label) => {
       expect(screen.getByText(label)).toBeInTheDocument();
     });
+    expect(screen.queryByText('Where this is going')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Comment for Internal Audit')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Detail description')).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /In Progress/ })).not.toBeInTheDocument();
     // The raw enum values must never be shown to the user.
     SIX.forEach((label) => {
       expect(screen.queryByText(label.toUpperCase().replace(/ /g, '_'))).not.toBeInTheDocument();
@@ -51,7 +54,7 @@ describe('DepartmentResponseModal — assessment cards', () => {
     );
 
     // Saving the draft must carry the selected status through.
-    ['implementationActivities', 'personCarriedOut', 'description', 'comment'].forEach((id) => {
+    ['implementationActivities', 'personCarriedOut'].forEach((id) => {
       fireEvent.change(container.querySelector(`#${id}`), { target: { value: 'filled' } });
     });
     fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
@@ -61,28 +64,13 @@ describe('DepartmentResponseModal — assessment cards', () => {
       .toBe('PARTIALLY_IMPLEMENTED');
   });
 
-  it('justification is optional for Fully Implemented but required otherwise', async () => {
-    const { container } = render(<DepartmentResponseModal recommendationId={22} onClose={() => {}} onSuccess={() => {}} />);
-    await waitFor(() => expect(screen.getByText('Fully Implemented')).toBeInTheDocument());
-
-    const justification = () => container.querySelector('#departmentClaimedStatusJustification');
-
-    fireEvent.click(screen.getByRole('radio', { name: /Fully Implemented/ }));
-    await waitFor(() => expect(screen.getByRole('radio', { name: /Fully Implemented/ })).toBeChecked());
-    await waitFor(() => expect(justification()).not.toBeRequired());
-
-    fireEvent.click(screen.getByRole('radio', { name: /In Progress/ }));
-    await waitFor(() => expect(screen.getByRole('radio', { name: /In Progress/ })).toBeChecked());
-    await waitFor(() => expect(justification()).toBeRequired());
-  });
-
   it('accepts multiple evidence files and uploads them together on submit', async () => {
     const { container } = render(<DepartmentResponseModal recommendationId={22} onClose={() => {}} onSuccess={() => {}} />);
     await waitFor(() => expect(screen.getByText('Partially Implemented')).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('radio', { name: /Fully Implemented/ }));
 
-    ['implementationActivities', 'personCarriedOut', 'description', 'attachmentDescription'].forEach((id) => {
+    ['implementationActivities', 'personCarriedOut', 'attachmentDescription'].forEach((id) => {
       fireEvent.change(container.querySelector(`#${id}`), { target: { value: 'filled' } });
     });
 
