@@ -42,6 +42,34 @@
   font-size: 0.9rem;
 }
 
+.file-name {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.file-name li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.file-name li button {
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  padding: 0 4px;
+  font-size: 0.9rem;
+}
+
+.file-name li button:hover {
+  color: var(--color-danger, #dc2626);
+}
+
 .evidence-upload-form textarea {
   width: 100%;
   padding: 0.75rem;

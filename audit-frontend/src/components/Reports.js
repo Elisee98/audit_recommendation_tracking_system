@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { auditRecommendationService, reportExportService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import RecommendationSearch from './RecommendationSearch';
+import DateRangePicker from './DateRangePicker';
 import DepartmentResponseModal from './DepartmentResponseModal';
 import ReassignModal from './ReassignModal';
 import {
@@ -12,20 +13,19 @@ import {
   canSubmitDepartmentEvidence,
   isCommissionerGeneral,
   trackForRole,
-  logout,
   isRecommendationDispatched,
   isAuditor,
-  isManagementRole
+  isManagementRole,
+  isDepartmentalLeader
 } from '../utils/roleUtils';
-
 import { canDepartmentSubmitEvidence } from '../utils/recommendationWorkflow';
-import useDepartmentContext from '../utils/departmentContext';
-import { collectPeople, filterMatrixDataset, exportMatrixToExcel, exportMatrixToPDF } from '../utils/matrixExport';
+import { ALL_DEPARTMENTS } from '../utils/departments';
 import Toast, { useToast } from './Toast';
-import { statusColor } from '../styles/statusTokens';
+import { statusBadgeMeta } from '../styles/statusTokens';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 import './Reports.css';
-
 /** Align with export: overdue (past due, not done) or late completion (done after due). */
 function redFlagForRecommendation(rec) {
   const dueRaw = rec.deadline || rec.initialDeadline;
@@ -50,44 +50,35 @@ function redFlagForRecommendation(rec) {
   }
   return { text: 'On track', danger: false };
 }
-
 // Distinct label per recommendation type — QMS is kept separate from Internal/External Audit.
 function recommendationTypeLabel(rec) {
   switch (rec.recommendationType) {
     case 'IA': return 'Internal Audit (IA)';
     case 'EA': return 'External Audit (EA)';
+    case 'OAG': return 'OAG (Office of the Auditor General)';
     case 'QMS_IA': return 'QMS Internal';
     case 'QMS_EA': return 'QMS External';
     default: return rec.recommendationType || '—';
   }
 }
-
-function pageBtnStyle(disabled, active = false) {
-  return {
-    padding: '0.35rem 0.65rem', borderRadius: '6px', fontSize: '0.82rem', cursor: disabled ? 'default' : 'pointer',
-    border: `1px solid ${active ? 'var(--color-primary)' : 'var(--color-border)'}`,
-    background: active ? 'var(--color-primary)' : disabled ? 'var(--color-surface-alt)' : 'var(--color-surface)',
-    color: active ? '#fff' : disabled ? 'var(--color-text-muted)' : 'var(--color-text)',
-    fontWeight: active ? 700 : 400,
-  };
-}
-
 function buildPageNumbers(current, total) {
   const pages = [];
-  const start = Math.max(1, Math.min(current - 2, total - 4));
-  const end   = Math.min(total, Math.max(current + 2, 5));
-  if (start > 1) { pages.push(1); if (start > 2) pages.push('…'); }
-  for (let i = start; i <= end; i++) pages.push(i);
-  if (end < total) { if (end < total - 1) pages.push('…'); pages.push(total); }
+  if (total <= 7) {
+    for (let i = 1; i <= total; i++) pages.push(i);
+  } else if (current <= 4) {
+    pages.push(1, 2, 3, 4, 5, '…', total);
+  } else if (current >= total - 3) {
+    pages.push(1, '…', total - 4, total - 3, total - 2, total - 1, total);
+  } else {
+    pages.push(1, '…', current - 1, current, current + 1, '…', total);
+  }
   return pages;
 }
-
 const SORT_FIELD = {
   CREATED: 'createdAt',
   UPLOADED: 'uploadedAt',
   SUBMITTED: 'submittedAt',
 };
-
 function sortKeyMs(rec, sortKey) {
   const field = SORT_FIELD[sortKey] || 'createdAt';
   const v = rec[field];
@@ -95,7 +86,6 @@ function sortKeyMs(rec, sortKey) {
   const t = new Date(v).getTime();
   return Number.isNaN(t) ? null : t;
 }
-
 /** Calendar yyyy-MM-dd in local time for the sort field (matches filter / export). */
 function dateKeyForSortField(rec, sortKey) {
   const field = SORT_FIELD[sortKey] || 'createdAt';
@@ -108,7 +98,6 @@ function dateKeyForSortField(rec, sortKey) {
   const day = String(d.getDate()).padStart(2, '0');
   return `${y}-${m}-${day}`;
 }
-
 function normalizeDateRange(fromStr, toStr) {
   let from = fromStr && String(fromStr).trim() ? fromStr : null;
   let to = toStr && String(toStr).trim() ? toStr : null;
@@ -119,7 +108,6 @@ function normalizeDateRange(fromStr, toStr) {
   }
   return { from, to };
 }
-
 function passesListDateFilter(rec, sortKey, fromStr, toStr) {
   const { from, to } = normalizeDateRange(fromStr, toStr);
   if (!from && !to) return true;
@@ -129,7 +117,6 @@ function passesListDateFilter(rec, sortKey, fromStr, toStr) {
   if (to && key > to) return false;
   return true;
 }
-
 const Reports = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -147,7 +134,7 @@ const Reports = () => {
   const [listSortBy, setListSortBy] = useState('CREATED');
   /** ASC | DESC */
   const [listSortDir, setListSortDir] = useState('DESC');
-  /** ALL | OPEN | CLOSED — Open = not yet fully implemented; Closed = fully implemented */
+  /** ALL | NOT_IMPLEMENTED | PARTIALLY_IMPLEMENTED | FULLY_IMPLEMENTED | BEYOND_RRA_MANAGEMENT_CONTROL */
   const [listImplementation, setListImplementation] = useState('ALL');
   /** Inclusive period filter on the same calendar date as "Sort by" (yyyy-MM-dd from inputs) */
   const [listDateFrom, setListDateFrom] = useState('');
@@ -155,20 +142,17 @@ const Reports = () => {
   /** Today's date in yyyy-MM-dd — used as the max value for date filter inputs */
   const todayStr = new Date().toISOString().split('T')[0];
   const [showRecommendationsList, setShowRecommendationsList] = useState(true);
-  const [sidebarHidden, setSidebarHidden] = useState(true);
   const [highlightedId, setHighlightedId] = useState(null);
   const highlightedRowRef = useRef(null);
   const [responseRecId, setResponseRecId] = useState(null); // ID for the response modal
   const [reassignRec, setReassignRec] = useState(null); // recommendation for the reassign modal
   const [exporting, setExporting] = useState(null);
-  const [matrixExporting, setMatrixExporting] = useState(null);
-  const [peopleMode, setPeopleMode] = useState('ALL');
-  const [selectedPeople, setSelectedPeople] = useState([]);
-  const [contextDept] = useDepartmentContext();
   const { toasts, showToast, removeToast } = useToast();
   const [listPage, setListPage] = useState(1);
   const PAGE_SIZE = 10;
-
+  const listWrapperRef = useRef(null);        // scroll container → drives header + edge shadows
+  const [listHeaderShadowed, setListHeaderShadowed] = useState(false);
+  const [listScrollable, setListScrollable] = useState(false);
   useEffect(() => {
     // Get user email, role, and department from localStorage
     const email = localStorage.getItem('userEmail');
@@ -177,13 +161,14 @@ const Reports = () => {
     setUserEmail(email || '');
     setUserRole(role);
     setUserDepartment(department || '');
-    
     // Departmental staff are locked to their own department
-    if (canSubmitDepartmentEvidence(role) && department) {
+    if ((canSubmitDepartmentEvidence(role) || isDepartmentalLeader(role)) && department) {
       setSelectedDepartment(department);
     }
   }, []);
-  const [stats, setStats] = useState({
+  // Recomputed at L620 but no longer read; the department-statistics panel it
+  // fed was removed. Setter retained so the computation keeps running.
+  const [, setStats] = useState({
     departmentStats: {},
     overallStats: {
       total: 0,
@@ -194,34 +179,7 @@ const Reports = () => {
       notApplicable: 0,
     },
   });
-
-  const departments = [
-    '',
-    'Commissioner General Office (CG Office)',
-    'Domestic Taxes Department (DTD)',
-    'Customs Services Department (CSD)',
-    'Finance Department (FIND)',
-    'Information Technology & Digital Transformation Department (ITDTD)',
-    'Legal Services and Board Affairs Department (LSBAD)',
-    'Strategy and Risk Analysis Department (SRAD)',
-    'Internal audit and Integrity Department (IAID)',
-    'Administration and Logistics Division (ALD)',
-    'Human Resource (HR)',
-    'Strategic Intelligence and Investigation Division (SIID)',
-    'Taxpayer Service and Communication Division (TPS)',
-    'Taxpayer Audit Division (TAD)',
-    'Provincial and Decentralized Revenue Division (PDRD)',
-    'Debt Management Division (DMD)',
-    'Registration, filing and Payment Division (RFPD)',
-    'Tax Control and Operational Support Division (TCOSD)',
-    'Customs Operations Divisions (COD)',
-    'Customs Operations Support Division (COSD)',
-    'Single Project Implementation Unit (SPIU)',
-    'Compliance Risk Analysis and Data Analytics Division (CRADAD)',
-    'Planning, Research and Statistics Division (PRSD)',
-    'Revenue Accounting Division (RAD)',
-  ];
-
+  const departments = ['', ...ALL_DEPARTMENTS];
   const listForTable = useMemo(() => {
     let list = [...filteredRecommendations];
     if (selectedDepartment) {
@@ -231,9 +189,9 @@ const Reports = () => {
       // Exact recommendation-type match (IA / EA / QMS_IA / QMS_EA) — QMS kept separate.
       list = list.filter((rec) => rec.recommendationType === listAuditScope);
     }
-    if (listImplementation === 'OPEN') {
+    if (listImplementation === 'NOT_IMPLEMENTED') {
       list = list.filter((rec) => (rec.implementationStatus || 'PENDING') !== 'FULLY_IMPLEMENTED');
-    } else if (listImplementation === 'CLOSED') {
+    } else if (listImplementation === 'FULLY_IMPLEMENTED') {
       list = list.filter((rec) => (rec.implementationStatus || 'PENDING') === 'FULLY_IMPLEMENTED');
     } else if (listImplementation !== 'ALL') {
       // Specific implementation status (FULLY_IMPLEMENTED, PARTIALLY_IMPLEMENTED, …)
@@ -252,13 +210,32 @@ const Reports = () => {
     });
     return list;
   }, [filteredRecommendations, selectedDepartment, listAuditScope, listImplementation, listSortBy, listSortDir, listDateFrom, listDateTo]);
-
   // Reset to page 1 whenever the filtered/sorted list changes
   useEffect(() => { setListPage(1); }, [listForTable]);
-
+  // Measure horizontal overflow once the page data changes (edge scroll shadow).
+  useEffect(() => {
+    const el = listWrapperRef.current;
+    if (!el) return;
+    const update = () =>
+      setListScrollable(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    update();
+    el.addEventListener('scroll', update);
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener('scroll', update);
+      ro.disconnect();
+    };
+  }, [listForTable]);
   const totalPages = Math.max(1, Math.ceil(listForTable.length / PAGE_SIZE));
   const pagedList  = listForTable.slice((listPage - 1) * PAGE_SIZE, listPage * PAGE_SIZE);
-
+  const pageStart  = listForTable.length === 0 ? 0 : (listPage - 1) * PAGE_SIZE + 1;
+  const pageEnd    = Math.min(listPage * PAGE_SIZE, listForTable.length);
+  const handleListScroll = (e) => {
+    const el = e.currentTarget;
+    setListHeaderShadowed(el.scrollTop > 0);
+    setListScrollable(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+  };
   const exportOpts = useMemo(() => {
     const { from, to } = normalizeDateRange(listDateFrom, listDateTo);
     return {
@@ -269,19 +246,6 @@ const Reports = () => {
       ...(to ? { dateTo: to } : {}),
     };
   }, [listAuditScope, listSortBy, listSortDir, listDateFrom, listDateTo]);
-
-  // ── Client-side matrix dataset: ACTIVE department context + checked personnel ──
-  const matrixDept = contextDept || selectedDepartment || null;
-  const matrixScopeRecs = useMemo(
-    () => (matrixDept ? allRecommendations.filter((r) => (r.responsibleDepartment || 'Unknown') === matrixDept) : allRecommendations),
-    [allRecommendations, matrixDept],
-  );
-  const peopleList = useMemo(() => collectPeople(matrixScopeRecs), [matrixScopeRecs]);
-  const matrixDataset = useMemo(
-    () => filterMatrixDataset(allRecommendations, { department: matrixDept, people: selectedPeople }),
-    [allRecommendations, matrixDept, selectedPeople],
-  );
-
   const handleExportExcel = async () => {
     setExporting('excel');
     try {
@@ -293,7 +257,6 @@ const Reports = () => {
       setExporting(null);
     }
   };
-
   const handleExportPDF = async () => {
     setExporting('pdf');
     try {
@@ -305,73 +268,18 @@ const Reports = () => {
       setExporting(null);
     }
   };
-
-  // ── Dual export matrix engine (client-side xlsx / jspdf) ──
-  const matrixExportMeta = () => ({
-    department: matrixDept,
-    people: peopleMode === 'ALL' ? [] : selectedPeople,
-    dateStamp: new Date().toISOString().slice(0, 10),
-  });
-
-  const handleMatrixExportExcel = async () => {
-    setMatrixExporting('excel');
-    try {
-      exportMatrixToExcel(matrixDataset, matrixExportMeta());
-      showToast({ type: 'success', message: `Matrix Excel downloaded (${matrixDataset.length} recommendation${matrixDataset.length === 1 ? '' : 's'})` });
-    } catch (err) {
-      showToast({ type: 'error', message: err.message || 'Failed to export matrix to Excel' });
-    } finally {
-      setMatrixExporting(null);
-    }
-  };
-
-  const handleMatrixExportPDF = async () => {
-    setMatrixExporting('pdf');
-    try {
-      exportMatrixToPDF(matrixDataset, matrixExportMeta());
-      showToast({ type: 'success', message: `Matrix PDF downloaded (${matrixDataset.length} recommendation${matrixDataset.length === 1 ? '' : 's'})` });
-    } catch (err) {
-      showToast({ type: 'error', message: err.message || 'Failed to export matrix to PDF' });
-    } finally {
-      setMatrixExporting(null);
-    }
-  };
-
-  const handlePeopleModeChange = (mode) => {
-    setPeopleMode(mode);
-    if (mode === 'ALL') {
-      setSelectedPeople([]);
-    } else if (mode === 'SINGLE') {
-      setSelectedPeople(selectedPeople.slice(0, 1));
-    }
-  };
-
-  const togglePerson = (person) => {
-    if (peopleMode === 'SINGLE') {
-      setSelectedPeople(selectedPeople.includes(person) ? [] : [person]);
-    } else {
-      setSelectedPeople(
-        selectedPeople.includes(person)
-          ? selectedPeople.filter((p) => p !== person)
-          : [...selectedPeople, person],
-      );
-    }
-  };
-
   useEffect(() => {
     // Departmental staff are always locked to their own department
-    if (canSubmitDepartmentEvidence(userRole) && userDepartment && selectedDepartment !== userDepartment) {
+    if ((canSubmitDepartmentEvidence(userRole) || isDepartmentalLeader(userRole)) && userDepartment && selectedDepartment !== userDepartment) {
       setSelectedDepartment(userDepartment);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDepartment, userRole, userDepartment]);
-
   useEffect(() => {
     fetchRecommendations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDepartment]);
-
-  // Read ?status=<ALL|OPEN|CLOSED|FULLY_IMPLEMENTED|…> from URL (set via the sidebar dropdown)
+  // Read ?status=<ALL|NOT_IMPLEMENTED|PARTIALLY_IMPLEMENTED|FULLY_IMPLEMENTED|BEYOND_RRA_MANAGEMENT_CONTROL> from URL (set via the sidebar dropdown)
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const st = params.get('status');
@@ -379,16 +287,14 @@ const Reports = () => {
       setListImplementation(st);
     }
   }, [location.search]);
-
   // Read ?department=<name> from URL (set via the Action page matrix) and show that department's recommendations
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const dept = params.get('department');
-    if (dept) {
+    if (dept && !isDepartmentalLeader(userRole) && !canSubmitDepartmentEvidence(userRole)) {
       setSelectedDepartment(dept);
     }
-  }, [location.search]);
-
+  }, [location.search, userRole]);
   // Read ?highlight=<id> from URL and scroll/highlight that row after data loads
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -398,7 +304,6 @@ const Reports = () => {
       setShowRecommendationsList(true);
     }
   }, [location.search]);
-
   useEffect(() => {
     if (highlightedId && !loading && highlightedRowRef.current) {
       highlightedRowRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -407,14 +312,11 @@ const Reports = () => {
       return () => clearTimeout(timer);
     }
   }, [highlightedId, loading, listForTable]);
-
-
   const fetchRecommendations = async () => {
     try {
       setLoading(true);
       setError('');
       const data = await auditRecommendationService.getAllRecommendations();
-      
       // Departmental staff (auditees): only dispatched recommendations for their own department.
       // Undispatched items (DRAFT, PENDING_DISPATCH) are invisible to them.
       let filteredData = data;
@@ -423,7 +325,6 @@ const Reports = () => {
           rec.responsibleDepartment === userDepartment && isRecommendationDispatched(rec)
         );
       }
-      
       setAllRecommendations(filteredData);
       setFilteredRecommendations(filteredData);
       calculateStats(filteredData);
@@ -434,12 +335,110 @@ const Reports = () => {
       setLoading(false);
     }
   };
-
   const handleFilteredResults = (filtered) => {
     setFilteredRecommendations(filtered);
     calculateStats(filtered);
   };
-
+  /* Keeps the sidebar dropdown in sync with the page-level implementation-status select. */
+  const handleListImplementationChange = (v) => {
+    setListImplementation(v);
+    const params = new URLSearchParams(location.search);
+    params.set('status', v);
+    navigate(`/reports?${params.toString()}`, { replace: true });
+  };
+  /* Presentation helpers for the advanced-filter chips (labels only — no logic change). */
+  const advancedChips = [];
+  if (listAuditScope !== 'ALL') {
+    const scopeLabel = {
+      IA: 'Internal Audit (IA)',
+      EA: 'External Audit (EA)',
+      OAG: 'OAG (Office of the Auditor General)',
+      QMS_IA: 'QMS Internal',
+      QMS_EA: 'QMS External',
+    }[listAuditScope] || listAuditScope;
+    advancedChips.push({
+      key: 'audit-scope', name: 'Audit type', value: scopeLabel,
+      onClear: () => setListAuditScope('ALL'),
+    });
+  }
+  if (listImplementation !== 'ALL') {
+    const implLabel = {
+      NOT_IMPLEMENTED: 'Not implemented',
+      PARTIALLY_IMPLEMENTED: 'Partially implemented',
+      FULLY_IMPLEMENTED: 'Fully implemented',
+      BEYOND_RRA_MANAGEMENT_CONTROL: 'Beyond RRA management control',
+    }[listImplementation] || listImplementation.replace(/_/g, ' ');
+    advancedChips.push({
+      key: 'impl-status', name: 'Status', value: implLabel,
+      onClear: () => handleListImplementationChange('ALL'),
+    });
+  }
+  if (listSortBy !== 'CREATED') {
+    const sortLabel = {
+      CREATED: 'Created',
+      UPLOADED: 'Uploaded',
+      SUBMITTED: 'Submitted to focal',
+    }[listSortBy] || listSortBy;
+    advancedChips.push({
+      key: 'sort-by', name: 'Sort by date', value: sortLabel,
+      onClear: () => setListSortBy('CREATED'),
+    });
+  }
+  if (listSortDir !== 'DESC') {
+    advancedChips.push({
+      key: 'sort-dir', name: 'Order', value: listSortDir === 'ASC' ? 'Oldest first' : 'Newest first',
+      onClear: () => setListSortDir('DESC'),
+    });
+  }
+  if (listDateFrom || listDateTo) {
+    const fmtChip = (d) => d ? new Date(`${d}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '…';
+    advancedChips.push({
+      key: 'date', name: 'Date period', value: `${fmtChip(listDateFrom)} – ${fmtChip(listDateTo)}`,
+      onClear: () => { setListDateFrom(''); setListDateTo(''); },
+    });
+  }
+  /* ── Advanced-filters slide-over drawer ──
+     The drawer edits an in-memory draft; "Apply Filters" commits it through the exact
+     same setters/handlers the controls always used, so data filtering is untouched. */
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [draftAdvanced, setDraftAdvanced] = useState({
+    auditScope: 'ALL', impl: 'ALL', sortBy: 'CREATED', sortDir: 'DESC', dateFrom: '', dateTo: '',
+  });
+  useEffect(() => {
+    if (!showAdvancedFilters) return undefined;
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault();
+        setShowAdvancedFilters(false);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showAdvancedFilters]);
+  const openAdvancedFilters = () => {
+    setDraftAdvanced({
+      auditScope: listAuditScope,
+      impl: listImplementation,
+      sortBy: listSortBy,
+      sortDir: listSortDir,
+      dateFrom: listDateFrom,
+      dateTo: listDateTo,
+    });
+    setShowAdvancedFilters(true);
+  };
+  const setAdvancedField = (patch) => setDraftAdvanced((prev) => ({ ...prev, ...patch }));
+  const applyAdvancedFilters = () => {
+    setListAuditScope(draftAdvanced.auditScope);
+    handleListImplementationChange(draftAdvanced.impl);
+    setListSortBy(draftAdvanced.sortBy);
+    setListSortDir(draftAdvanced.sortDir);
+    setListDateFrom(draftAdvanced.dateFrom);
+    setListDateTo(draftAdvanced.dateTo);
+    setShowAdvancedFilters(false);
+  };
+  const resetAdvancedDraft = () => {
+    setDraftAdvanced({ auditScope: 'ALL', impl: 'ALL', sortBy: 'CREATED', sortDir: 'DESC', dateFrom: '', dateTo: '' });
+  };
   // Called by the sidebar Reports dropdown BEFORE navigating. When the user re-clicks
   // the status they are already viewing, the URL does not change, so we force a fresh
   // fetch here — the list always refreshes even on a repeat click.
@@ -448,13 +447,11 @@ const Reports = () => {
       fetchRecommendations();
     }
   };
-
   const calculateStats = (recs) => {
     // Filter by selected department if one is selected
     const filteredRecs = selectedDepartment 
       ? recs.filter((rec) => rec.responsibleDepartment === selectedDepartment)
       : recs;
-
     const departmentStats = {};
     const overallStats = {
       total: filteredRecs.length,
@@ -464,11 +461,9 @@ const Reports = () => {
       beyondControl: 0,
       notApplicable: 0,
     };
-
     filteredRecs.forEach((rec) => {
       const status = rec.implementationStatus || 'PENDING';
       const validationStatus = rec.validationStatus || status;
-
       // Count overall stats
       if (validationStatus === 'FULLY_IMPLEMENTED') {
         overallStats.fullyImplemented++;
@@ -481,7 +476,6 @@ const Reports = () => {
       } else {
         overallStats.notImplemented++;
       }
-
       // Department stats
       const dept = rec.responsibleDepartment || 'Unassigned';
       if (!departmentStats[dept]) {
@@ -507,24 +501,11 @@ const Reports = () => {
         departmentStats[dept].notImplemented++;
       }
     });
-
     setStats({
       departmentStats,
       overallStats,
     });
   };
-
-  const calculatePercentage = (count, total) => {
-    if (total === 0) return 0;
-    return Math.round((count / total) * 100);
-  };
-
-  const sortedStats = Object.entries(stats.departmentStats).sort((a, b) => b[1].total - a[1].total);
-
-  const handleLogout = () => {
-    logout(navigate);
-  };
-
   return (
     <Navbar activePage="reports" onReportsFilterClick={handleReportsFilterClick}>
         {/* Header */}
@@ -574,7 +555,6 @@ const Reports = () => {
             </div>
           </div>
         </header>
-
         <main className="reports-main-with-sidebar">
         {error && (
           <div className="error-message">
@@ -582,12 +562,10 @@ const Reports = () => {
             <button onClick={fetchRecommendations} className="retry-btn">Retry</button>
           </div>
         )}
-
         {loading ? (
-          <div className="loading-message">Loading reports...</div>
+          <div className="table-loading">Loading reports…</div>
         ) : (
           <>
-
             {/* Returned to dept — only for dept staff whose evidence was sent back by the auditor */}
             {canSubmitDepartmentEvidence(userRole) && (() => {
               const returnedRecs = allRecommendations.filter((r) =>
@@ -617,35 +595,18 @@ const Reports = () => {
                       <tbody>
                         {returnedRecs.map((rec) => (
                           <tr key={rec.id}>
-                            <td>{rec.recommendationNumber || '—'}</td>
-                            <td>{rec.findingTitle || '—'}</td>
+                            <td><span className="finding-id">{rec.recommendationNumber || '—'}</span></td>
+                            <td title={rec.findingTitle || ''}>{rec.findingTitle || '—'}</td>
                             <td style={{ color: rec.auditorReturnComment ? 'var(--color-text)' : 'var(--color-text-muted)', fontStyle: rec.auditorReturnComment ? 'normal' : 'italic' }}>
                               {rec.auditorReturnComment || 'No reason provided'}
                             </td>
                             <td>
-                              <button
-                                type="button"
-                                className="btn-submit-evidence"
-                                onClick={() => setResponseRecId(rec.id)}
-                              >
-                                <svg
-                                  className="btn-icon"
-                                  aria-hidden="true"
-                                  focusable="false"
-                                  width="15"
-                                  height="15"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                >
-                                  <path d="m22 2-7 20-4-9-9-4Z" />
-                                  <path d="M22 2 11 13" />
-                                </svg>
-                                Review &amp; resubmit
-                              </button>
+                              <ActionMenu actions={[{
+                                key: 'review',
+                                label: 'Review & resubmit',
+                                icon: actionIcons.send,
+                                onClick: () => setResponseRecId(rec.id),
+                              }]} />
                             </td>
                           </tr>
                         ))}
@@ -655,7 +616,6 @@ const Reports = () => {
                 </section>
               );
             })()}
-
             {/* Rework required — only for auditors whose recs were returned by the director */}
             {(userRole === 'INTERNAL_AUDITOR' || userRole === 'QMS_AUDITOR') && (() => {
               const returnedRecs = allRecommendations.filter((r) => r.workflowStatus === 'RETURNED_TO_AUDITOR');
@@ -678,17 +638,16 @@ const Reports = () => {
                       <tbody>
                         {returnedRecs.map((rec) => (
                           <tr key={rec.id}>
-                            <td>{rec.recommendationNumber || '—'}</td>
-                            <td>{rec.findingTitle || '—'}</td>
+                            <td><span className="finding-id">{rec.recommendationNumber || '—'}</span></td>
+                            <td title={rec.findingTitle || ''}>{rec.findingTitle || '—'}</td>
                             <td>{rec.responsibleDepartment || '—'}</td>
                             <td>
-                              <button
-                                type="button"
-                                className="btn-secondary"
-                                onClick={() => navigate(`/audit-entry/${rec.id}`)}
-                              >
-                                Edit &amp; resubmit
-                              </button>
+                              <ActionMenu actions={[{
+                                key: 'edit',
+                                label: 'Edit & resubmit',
+                                icon: actionIcons.edit,
+                                onClick: () => navigate(`/audit-entry/${rec.id}`),
+                              }]} />
                             </td>
                           </tr>
                         ))}
@@ -698,225 +657,75 @@ const Reports = () => {
                 </section>
               );
             })()}
-
             {/* Search and Filter Section */}
             <section className="reports-search-section">
               <div className="section-header-with-toggle">
                 <h2 className="section-title">Search Recommendations</h2>
-                <button 
-                  className="btn-secondary"
+                <button
+                  className="btn-secondary reports-view-toggle"
                   onClick={() => setShowRecommendationsList(!showRecommendationsList)}
+                  aria-expanded={showRecommendationsList}
                 >
+                  <span className="reports-view-toggle-icon">
+                    {showRecommendationsList ? actionIcons.eyeOff : actionIcons.eye}
+                  </span>
                   {showRecommendationsList ? 'Hide List' : 'Show List'}
                 </button>
               </div>
-              <RecommendationSearch 
+              <RecommendationSearch
                 recommendations={allRecommendations}
                 onFilteredResults={handleFilteredResults}
+                departmentLocked={canSubmitDepartmentEvidence(userRole) || isDepartmentalLeader(userRole)}
+                lockedDepartment={userDepartment}
               />
-              <div className="reports-list-controls">
-                <div className="reports-list-control">
-                  <label htmlFor="reports-audit-scope">Audit type</label>
-                  <select
-                    id="reports-audit-scope"
-                    className="filter-select"
-                    value={listAuditScope}
-                    onChange={(e) => setListAuditScope(e.target.value)}
-                  >
-                    <option value="ALL">All types</option>
-                    {trackForRole(userRole) !== 'QMS' && (
-                      <>
-                        <option value="IA">Internal Audit (IA)</option>
-                        <option value="EA">External Audit (EA)</option>
-                      </>
-                    )}
-                    {trackForRole(userRole) !== 'AUDIT' && (
-                      <>
-                        <option value="QMS_IA">QMS Internal</option>
-                        <option value="QMS_EA">QMS External</option>
-                      </>
-                    )}
-                  </select>
+              {advancedChips.length > 0 && (
+                <div className="filter-chips" role="group" aria-label="Active advanced filters">
+                  {advancedChips.map((chip) => (
+                    <span key={chip.key} className="filter-chip">
+                      <span className="filter-chip-name">{chip.name}:</span> {chip.value}
+                      <button
+                        type="button"
+                        className="filter-chip-remove"
+                        aria-label={`Remove ${chip.name} filter`}
+                        onClick={chip.onClear}
+                      >
+                        ✕
+                      </button>
+                    </span>
+                  ))}
                 </div>
-                <div className="reports-list-control">
-                  <label htmlFor="reports-impl-status">Status</label>
-                  <select
-                    id="reports-impl-status"
-                    className="filter-select"
-                    value={listImplementation}
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setListImplementation(v);
-                      // Keep the sidebar dropdown in sync with the page-level selection
-                      const params = new URLSearchParams(location.search);
-                      params.set('status', v);
-                      navigate(`/reports?${params.toString()}`, { replace: true });
-                    }}
-                  >
-                    <option value="ALL">All recommendations</option>
-                    <option value="OPEN">Open (not fully implemented)</option>
-                    <option value="CLOSED">Closed (fully implemented)</option>
-                    <optgroup label="By implementation status">
-                      <option value="FULLY_IMPLEMENTED">Fully implemented</option>
-                      <option value="PARTIALLY_IMPLEMENTED">Partially implemented</option>
-                      <option value="NOT_IMPLEMENTED">Not implemented</option>
-                      <option value="BEYOND_RRA_MANAGEMENT_CONTROL">Beyond RRA management control</option>
-                      <option value="NOT_APPLICABLE">Not applicable</option>
-                    </optgroup>
-                  </select>
-                </div>
-                <div className="reports-list-control">
-                  <label htmlFor="reports-sort-by">Sort by date</label>
-                  <select
-                    id="reports-sort-by"
-                    className="filter-select"
-                    value={listSortBy}
-                    onChange={(e) => setListSortBy(e.target.value)}
-                  >
-                    <option value="CREATED">Created</option>
-                    <option value="UPLOADED">Uploaded</option>
-                    <option value="SUBMITTED">Submitted to focal</option>
-                  </select>
-                </div>
-                <div className="reports-list-control">
-                  <label htmlFor="reports-sort-dir">Order</label>
-                  <select
-                    id="reports-sort-dir"
-                    className="filter-select"
-                    value={listSortDir}
-                    onChange={(e) => setListSortDir(e.target.value)}
-                  >
-                    <option value="DESC">Newest first</option>
-                    <option value="ASC">Oldest first</option>
-                  </select>
-                </div>
-                <div className="reports-list-control reports-list-control--dates">
-                  <span className="reports-date-period-label">Date period</span>
-                  <div className="reports-date-inputs">
-                    <label htmlFor="reports-date-from" className="reports-date-sublabel">
-                      From
-                    </label>
-                    <input
-                      id="reports-date-from"
-                      type="date"
-                      className="filter-select reports-date-input"
-                      value={listDateFrom}
-                      max={todayStr}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setListDateFrom(v && v > todayStr ? todayStr : v);
-                      }}
-                    />
-                    <label htmlFor="reports-date-to" className="reports-date-sublabel">
-                      To
-                    </label>
-                    <input
-                      id="reports-date-to"
-                      type="date"
-                      className="filter-select reports-date-input"
-                      value={listDateTo}
-                      max={todayStr}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        setListDateTo(v && v > todayStr ? todayStr : v);
-                      }}
-                    />
-                  </div>
-                  <p className="reports-date-hint">
-                    Filters by calendar day on the same field as &quot;Sort by date&quot; (e.g. 1 Mar–30 Mar for
-                    created/uploaded/submitted). Leave blank for all dates. Excel/PDF export uses this period too.
-                  </p>
-                </div>
+              )}
+              <div className="advanced-filters">
+                <button
+                  type="button"
+                  className="advanced-filters-toggle"
+                  onClick={openAdvancedFilters}
+                  aria-haspopup="dialog"
+                >
+                  <span className="advanced-filters-toggle-icon">{actionIcons.sliders}</span>
+                  Advanced Filters
+                  {advancedChips.length > 0 && (
+                    <span className="advanced-filters-badge">{advancedChips.length}</span>
+                  )}
+                </button>
               </div>
-
-              {/*
-                ── Personnel filter + client-side matrix export ──
-                UI block intentionally removed from the render output.
-                The JS logic this block used (peopleMode / peopleList /
-                selectedPeople / togglePerson / handlePeopleModeChange /
-                matrixExporting / matrixDataset / matrixDept /
-                handleMatrixExportExcel / handleMatrixExportPDF) is preserved
-                untouched elsewhere in this file so backend fetches and other
-                components remain unaffected.
-              <section className="reports-personnel-panel">
-                <div className="section-header-with-toggle">
-                  <h2 className="section-title">Matrix Export — Personnel Filter</h2>
-                  <span style={{ fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
-                    {matrixDept ? `Context: ${matrixDept}` : 'Context: All Departments'} · {matrixDataset.length} recommendation{matrixDataset.length === 1 ? '' : 's'}
-                  </span>
-                </div>
-                <div className="reports-personnel-controls">
-                  <div className="reports-list-control">
-                    <label htmlFor="reports-people-mode">Select people</label>
-                    <select
-                      id="reports-people-mode"
-                      className="filter-select"
-                      value={peopleMode}
-                      onChange={(e) => handlePeopleModeChange(e.target.value)}
-                    >
-                      <option value="ALL">All People</option>
-                      <option value="SINGLE">Single Person</option>
-                      <option value="MULTI">Multiple People</option>
-                    </select>
-                  </div>
-                  <div className="reports-matrix-export-actions">
-                    <button
-                      className="btn-export btn-excel"
-                      onClick={handleMatrixExportExcel}
-                      disabled={!!matrixExporting || matrixDataset.length === 0}
-                    >
-                      {matrixExporting === 'excel' ? 'Exporting…' : 'Export Matrix (Excel)'}
-                    </button>
-                    <button
-                      className="btn-export btn-pdf"
-                      onClick={handleMatrixExportPDF}
-                      disabled={!!matrixExporting || matrixDataset.length === 0}
-                    >
-                      {matrixExporting === 'pdf' ? 'Exporting…' : 'Export Matrix (PDF)'}
-                    </button>
-                  </div>
-                </div>
-                {peopleMode !== 'ALL' && peopleList.length > 0 && (
-                  <div className="reports-people-checklist">
-                    {peopleList.map((person) => {
-                      const checked = selectedPeople.includes(person);
-                      return (
-                        <label key={person} className="reports-people-check">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => togglePerson(person)}
-                          />
-                          <span>{person}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                )}
-                {peopleMode !== 'ALL' && peopleList.length === 0 && (
-                  <p className="reports-date-hint" style={{ marginTop: '0.75rem' }}>
-                    No assigned personnel found {matrixDept ? 'for the selected department context' : 'on the current dataset'}.
-                  </p>
-                )}
-                <p className="reports-date-hint" style={{ marginTop: '0.5rem' }}>
-                  Exports the Implementation Status Matrix filtered by the active department context AND the selected personnel (xlsx / pdf generated in your browser).
-                </p>
-              </section>
-              */}
               {showRecommendationsList && listForTable.length > 0 && (
-                <div className="recommendations-list-table table-scrollbar-safe">
+                <div
+                  ref={listWrapperRef}
+                  onScroll={handleListScroll}
+                  className={`recommendations-list-table table-scrollbar-safe${listHeaderShadowed ? ' is-header-shadowed' : ''}${listScrollable ? ' is-scrollable' : ''}`}
+                >
                   <table className="recommendations-table">
                     <thead>
                       <tr>
                         <th>Finding ID</th>
-                        <th>Audit engagement title</th>
                         <th>Audit finding</th>
                         <th>Recommendation (summary)</th>
                         <th>Department</th>
                         <th>Audit Type</th>
                         <th>Recommendation Type</th>
-                        <th>Director status</th>
-                        <th>Dispatched to dept.</th>
+                        <th>Status</th>
+                        <th>Auditor Validation Comment</th>
                         <th>Initial impl. deadline</th>
                         <th>Actual implementation</th>
                         <th>Red flag</th>
@@ -927,22 +736,65 @@ const Reports = () => {
                       {pagedList.map((rec) => {
                         const isHighlighted = rec.id === highlightedId;
                         const rf = redFlagForRecommendation(rec);
-                        const rowBg = rf.danger ? 'var(--danger-bg)' : undefined;
                         const recShort = rec.recommendation
                           ? rec.recommendation.length > 120
                             ? `${rec.recommendation.slice(0, 120)}…`
                             : rec.recommendation
                           : 'N/A';
+                        /* Build the row's actions. Every action keeps its original
+                           handler — only the presentation was refactored so rows
+                           with 3+ actions collapse into a kebab menu. */
+                        const actions = [];
+                        actions.push({
+                          key: 'view',
+                          label: 'View details',
+                          title: 'View full recommendation details',
+                          icon: actionIcons.view,
+                          onClick: () => navigate(`/recommendations/${rec.id}`),
+                        });
+                        if (canSubmitDepartmentEvidence(userRole) && canDepartmentSubmitEvidence(rec)) {
+                          actions.push({
+                            key: 'submit',
+                            label: (rec.workflowStatus === 'RETURNED_BY_AUDITOR' ||
+                                    rec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON' ||
+                                    rec.workflowStatus === 'RETURNED_BY_DIRECTOR')
+                              ? 'Resubmit evidence'
+                              : 'Submit evidence',
+                            title: 'Submit evidence for this recommendation',
+                            icon: actionIcons.submit,
+                            onClick: () => setResponseRecId(rec.id),
+                          });
+                        }
+                        if (isAuditor(userRole) && rec.implementationStatus !== 'FULLY_IMPLEMENTED') {
+                          actions.push({
+                            key: 'edit',
+                            label: 'Edit',
+                            title: 'Edit this recommendation',
+                            icon: actionIcons.edit,
+                            onClick: () => navigate(`/audit-entry/${rec.id}`),
+                          });
+                        }
+                        if ((isAuditor(userRole) || isManagementRole(userRole)) &&
+                            rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' &&
+                            ['FULLY_IMPLEMENTED', 'NOT_APPLICABLE'].includes(rec.validationStatus)) {
+                          actions.push({
+                            key: 'reassign',
+                            label: 'Reassign',
+                            title: 'Send a linked copy of this recommendation to another department',
+                            icon: actionIcons.reassign,
+                            divider: true,
+                            danger: true,
+                            onClick: () => setReassignRec(rec),
+                          });
+                        }
                         return (
                           <tr
                             key={rec.id}
                             ref={isHighlighted ? highlightedRowRef : null}
                             className={isHighlighted ? 'row-highlighted' : ''}
-                            style={rowBg ? { backgroundColor: rowBg } : {}}
                           >
                             <td className="finding-id">{rec.recommendationNumber || 'N/A'}</td>
-                            <td>{rec.auditEngagementTitle || 'N/A'}</td>
-                            <td className="finding-title">{rec.findingTitle || 'N/A'}</td>
+                            <td className="finding-title" title={rec.findingTitle || ''}>{rec.findingTitle || 'N/A'}</td>
                             <td className="finding-title" title={rec.recommendation || ''}>{recShort}</td>
                             <td>{rec.responsibleDepartment || 'N/A'}</td>
                             <td>{rec.auditType || 'N/A'}</td>
@@ -965,130 +817,33 @@ const Reports = () => {
                                   )}
                                 </div>
                               )}
-                              {rec.validationStatus ? (
-                                <span className={`status-badge status-${rec.validationStatus?.toLowerCase().replace('_', '-')}`}>
-                                  {rec.validationStatus?.replace(/_/g, ' ')}
-                                </span>
-                              ) : (
-                                <span style={{color: 'var(--color-text-muted)', fontStyle: 'italic'}}>Pending Review</span>
-                              )}
+                              {(() => {
+                                const displayStatus = rec.validationStatus || rec.implementationStatus;
+                                if (!displayStatus) {
+                                  return <span style={{color: 'var(--color-text-muted)', fontStyle: 'italic'}}>Pending Review</span>;
+                                }
+                                const meta = statusBadgeMeta(displayStatus);
+                                return (
+                                  <span className={`status-badge ${meta.className}`}>
+                                    {meta.label}
+                                  </span>
+                                );
+                              })()}
                             </td>
-                            <td>{rec.dispatchedAt ? new Date(rec.dispatchedAt).toLocaleDateString() : 'N/A'}</td>
+                            <td title={rec.implementationStatusJustification || ''}>
+                              {rec.implementationStatusJustification || '—'}
+                            </td>
                             <td>{rec.initialDeadline ? new Date(rec.initialDeadline).toLocaleDateString() : 'N/A'}</td>
                             <td>{rec.actualImplementationDate ? new Date(rec.actualImplementationDate).toLocaleDateString() : 'N/A'}</td>
-                            <td style={rf.danger ? { color: 'var(--danger)', fontWeight: 600 } : {}}>{rf.text}</td>
+                            <td>
+                              {rf.danger ? (
+                                <span className="red-flag-badge">{rf.text}</span>
+                              ) : (
+                                <span className="red-flag-ok">{rf.text}</span>
+                              )}
+                            </td>
                             <td className="rec-actions-cell">
-                              {/* View details — all users (opens a full page for a clear, reliable view) */}
-                              <button
-                                className="btn-view-rec"
-                                onClick={() => navigate(`/recommendations/${rec.id}`)}
-                                title="View full recommendation details"
-                              >
-                                <svg
-                                  className="btn-icon"
-                                  aria-hidden="true"
-                                  focusable="false"
-                                  width="15"
-                                  height="15"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                >
-                                  <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
-                                  <circle cx="12" cy="12" r="3" />
-                                </svg>
-                                View
-                              </button>
-                              {/* Submit / resubmit evidence — department staff only, after dispatch and before
-                                  a terminal director outcome. */}
-                              {canSubmitDepartmentEvidence(userRole) && canDepartmentSubmitEvidence(rec) && (
-                                <button
-                                  type="button"
-                                  className="btn-submit-evidence"
-                                  onClick={() => setResponseRecId(rec.id)}
-                                  title="Submit evidence for this recommendation"
-                                >
-                                  <svg
-                                    className="btn-icon"
-                                    aria-hidden="true"
-                                    focusable="false"
-                                    width="15"
-                                    height="15"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                  >
-                                    <path d="m22 2-7 20-4-9-9-4Z" />
-                                    <path d="M22 2 11 13" />
-                                  </svg>
-                                  {(rec.workflowStatus === 'RETURNED_BY_AUDITOR' ||
-                                    rec.workflowStatus === 'RETURNED_TO_FOCAL_PERSON' ||
-                                    rec.workflowStatus === 'RETURNED_BY_DIRECTOR')
-                                    ? 'Resubmit evidence'
-                                    : 'Submit evidence'}
-                                </button>
-                              )}
-                              {/* Edit — only for auditors (both tracks), until the rec is fully implemented */}
-                              {isAuditor(userRole) && rec.implementationStatus !== 'FULLY_IMPLEMENTED' && (
-                                <button
-                                  className="btn-edit-rec"
-                                  onClick={() => navigate(`/audit-entry/${rec.id}`)}
-                                  title="Edit this recommendation"
-                                >
-                                  <svg
-                                    className="btn-icon"
-                                    aria-hidden="true"
-                                    focusable="false"
-                                    width="15"
-                                    height="15"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                  >
-                                    <path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" />
-                                  </svg>
-                                  Edit
-                                </button>
-                              )}
-                              {/* Reassign — auditors & directors, only on finally validated recommendations */}
-                              {(isAuditor(userRole) || isManagementRole(userRole)) &&
-                                rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' &&
-                                ['FULLY_IMPLEMENTED', 'NOT_APPLICABLE'].includes(rec.validationStatus) && (
-                                <button
-                                  className="btn-reassign-rec"
-                                  onClick={() => setReassignRec(rec)}
-                                  title="Send a linked copy of this recommendation to another department"
-                                >
-                                  <svg
-                                    className="btn-icon"
-                                    aria-hidden="true"
-                                    focusable="false"
-                                    width="15"
-                                    height="15"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="2"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                  >
-                                    <path d="m16 3 4 4-4 4" />
-                                    <path d="M20 7H4" />
-                                    <path d="m8 21-4-4 4-4" />
-                                    <path d="M4 17h16" />
-                                  </svg>
-                                  Reassign
-                                </button>
-                              )}
+                              <ActionMenu actions={actions} />
                             </td>
                           </tr>
                         );
@@ -1098,38 +853,54 @@ const Reports = () => {
                 </div>
               )}
               {showRecommendationsList && listForTable.length > 0 && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.75rem 0.5rem', borderTop: '1px solid var(--color-border)', flexWrap: 'wrap' }}>
+                <div className="table-footer">
+                  <span className="table-footer-info">
+                    Showing {pageStart}–{pageEnd} of {listForTable.length} recommendation{listForTable.length !== 1 ? 's' : ''} · page {listPage} of {totalPages}
+                  </span>
                   {totalPages > 1 && (
-                    <>
-                      <button onClick={() => setListPage(1)} disabled={listPage === 1} style={pageBtnStyle(listPage === 1)}>«</button>
-                      <button onClick={() => setListPage(p => p - 1)} disabled={listPage === 1} style={pageBtnStyle(listPage === 1)}>‹ Prev</button>
+                    <nav className="table-pagination" role="navigation" aria-label="Pagination">
+                      <button
+                        className="table-pag-btn"
+                        aria-label="Previous page"
+                        onClick={() => setListPage(p => Math.max(1, p - 1))}
+                        disabled={listPage === 1}
+                      >‹</button>
                       {buildPageNumbers(listPage, totalPages).map((p, i) =>
                         p === '…'
-                          ? <span key={`e${i}`} style={{ padding: '0 0.25rem', color: 'var(--color-text-muted)' }}>…</span>
-                          : <button key={p} onClick={() => setListPage(p)} style={pageBtnStyle(false, p === listPage)}>{p}</button>
+                          ? <span key={`e${i}`} className="table-pag-ellipsis">…</span>
+                          : <button
+                              key={p}
+                              className={`table-pag-btn${p === listPage ? ' table-pag-btn--active' : ''}`}
+                              aria-current={p === listPage ? 'page' : undefined}
+                              onClick={() => setListPage(p)}
+                            >{p}</button>
                       )}
-                      <button onClick={() => setListPage(p => p + 1)} disabled={listPage === totalPages} style={pageBtnStyle(listPage === totalPages)}>Next ›</button>
-                      <button onClick={() => setListPage(totalPages)} disabled={listPage === totalPages} style={pageBtnStyle(listPage === totalPages)}>»</button>
-                    </>
+                      <button
+                        className="table-pag-btn"
+                        aria-label="Next page"
+                        onClick={() => setListPage(p => Math.min(totalPages, p + 1))}
+                        disabled={listPage === totalPages}
+                      >›</button>
+                    </nav>
                   )}
-                  <span style={{ marginLeft: totalPages > 1 ? '0.5rem' : 0, fontSize: '0.82rem', color: 'var(--color-text-muted)' }}>
-                    {listForTable.length} item{listForTable.length !== 1 ? 's' : ''}{totalPages > 1 ? ` · page ${listPage}/${totalPages}` : ''}
-                  </span>
                 </div>
               )}
               {showRecommendationsList && listForTable.length === 0 && (
-                <div className="no-results">No recommendations found matching your search criteria.</div>
+                <div className="no-results">
+                  <svg className="no-results-icon" aria-hidden="true" focusable="false" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="11" cy="11" r="8"/>
+                    <path d="m21 21-4.3-4.3"/>
+                  </svg>
+                  <span>No recommendations found matching your search criteria.</span>
+                </div>
               )}
             </section>
-
           </>
         )}
         </main>
-
         <footer className="reports-footer-compact">
           <p>&copy; 2026 Rwanda Revenue Authority - Internal Audit and Integrity Department</p>
         </footer>
-
         {/* Department Response Modal */}
         {responseRecId && (
           <DepartmentResponseModal
@@ -1150,10 +921,135 @@ const Reports = () => {
           onClose={() => setReassignRec(null)}
           onReassigned={() => fetchRecommendations()}
         />
+        {/* Advanced Filters slide-over drawer (matches the app's am-drawer/um-drawer pattern) */}
+        {showAdvancedFilters && (
+          <div className="af-drawer" onClick={() => setShowAdvancedFilters(false)} role="dialog" aria-modal="true" aria-label="Advanced filters">
+            <div className="af-drawer-panel" onClick={(e) => e.stopPropagation()}>
+              <div className="af-drawer-head">
+                <div>
+                  <h3 className="af-drawer-title">Advanced Filters</h3>
+                  <p className="af-drawer-sub">
+                    Narrow the list by audit type, implementation status, sort order and date period.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="af-drawer-close"
+                  onClick={() => setShowAdvancedFilters(false)}
+                  aria-label="Close advanced filters"
+                >
+                  ×
+                </button>
+              </div>
+              <div className="af-drawer-body">
+                <div className="reports-list-controls af-drawer-controls">
+                  <div className="reports-list-control reports-list-control--icon">
+                    <label htmlFor="reports-audit-scope">Audit type</label>
+                    <div className="filter-select-wrap">
+                      <span className="filter-select-icon">{actionIcons.tag}</span>
+                      <select
+                        id="reports-audit-scope"
+                        className="filter-select"
+                        value={draftAdvanced.auditScope}
+                        onChange={(e) => setAdvancedField({ auditScope: e.target.value })}
+                      >
+                        <option value="ALL">All types</option>
+                        {trackForRole(userRole) !== 'QMS' && (
+                          <>
+                            <option value="IA">Internal Audit (IA)</option>
+                            <option value="EA">External Audit (EA)</option>
+                            <option value="OAG">OAG (Office of the Auditor General)</option>
+                          </>
+                        )}
+                        {trackForRole(userRole) !== 'AUDIT' && (
+                          <>
+                            <option value="QMS_IA">QMS Internal</option>
+                            <option value="QMS_EA">QMS External</option>
+                          </>
+                        )}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="reports-list-control reports-list-control--icon">
+                    <label htmlFor="reports-impl-status">Status</label>
+                    <div className="filter-select-wrap">
+                      <span className="filter-select-icon">{actionIcons.statusDot}</span>
+                      <select
+                        id="reports-impl-status"
+                        className="filter-select"
+                        value={draftAdvanced.impl}
+                        onChange={(e) => setAdvancedField({ impl: e.target.value })}
+                      >
+                        <option value="ALL">All recommendations</option>
+                        <optgroup label="By implementation status">
+                          <option value="FULLY_IMPLEMENTED">Fully implemented</option>
+                          <option value="PARTIALLY_IMPLEMENTED">Partially implemented</option>
+                          <option value="NOT_IMPLEMENTED">Not implemented</option>
+                          <option value="BEYOND_RRA_MANAGEMENT_CONTROL">Beyond RRA management control</option>
+                        </optgroup>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="reports-list-control reports-list-control--icon">
+                    <label htmlFor="reports-sort-by">Sort by date</label>
+                    <div className="filter-select-wrap">
+                      <span className="filter-select-icon">{actionIcons.calendar}</span>
+                      <select
+                        id="reports-sort-by"
+                        className="filter-select"
+                        value={draftAdvanced.sortBy}
+                        onChange={(e) => setAdvancedField({ sortBy: e.target.value })}
+                      >
+                        <option value="CREATED">Created</option>
+                        <option value="UPLOADED">Uploaded</option>
+                        <option value="SUBMITTED">Submitted to focal</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="reports-list-control reports-list-control--icon">
+                    <label htmlFor="reports-sort-dir">Order</label>
+                    <div className="filter-select-wrap">
+                      <span className="filter-select-icon">{actionIcons.sortOrder}</span>
+                      <select
+                        id="reports-sort-dir"
+                        className="filter-select"
+                        value={draftAdvanced.sortDir}
+                        onChange={(e) => setAdvancedField({ sortDir: e.target.value })}
+                      >
+                        <option value="DESC">Newest first</option>
+                        <option value="ASC">Oldest first</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="reports-list-control reports-list-control--dates">
+                    <span className="reports-date-period-label">Date period</span>
+                    <DateRangePicker
+                      from={draftAdvanced.dateFrom}
+                      to={draftAdvanced.dateTo}
+                      max={todayStr}
+                      onFromChange={(v) => setAdvancedField({ dateFrom: v && v > todayStr ? todayStr : v })}
+                      onToChange={(v) => setAdvancedField({ dateTo: v && v > todayStr ? todayStr : v })}
+                    />
+                    <p className="reports-date-hint">
+                      Filters by calendar day on the same field as &quot;Sort by date&quot; (e.g. 1 Mar–30 Mar for
+                      created/uploaded/submitted). Leave blank for all dates. Excel/PDF export uses this period too.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="af-drawer-footer">
+                <button type="button" className="btn-secondary af-drawer-reset" onClick={resetAdvancedDraft}>
+                  Reset
+                </button>
+                <button type="button" className="btn-submit af-drawer-apply" onClick={applyAdvancedFilters}>
+Find Report
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         <Toast toasts={toasts} remove={removeToast} />
     </Navbar>
   );
 };
-
 export default Reports;
-

@@ -3,7 +3,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { auditRecommendationService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import { getUserDepartment, getUserRole } from '../utils/roleUtils';
+import { STATUS_META, LEGEND, resolveStatus, STAGE_LABELS_DEPARTMENT as STAGE_LABELS } from '../utils/monitoring';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 import '../styles/statusBadges.css';
 import './DepartmentEvidencePage.css';
 
@@ -14,44 +17,6 @@ const VALIDATION_WORKFLOW = new Set([
   'PROPOSED_TO_DIRECTOR',
   'RETURNED_TO_AUDITOR',
 ]);
-
-const STATUS_META = {
-  FULLY_IMPLEMENTED: { label: 'Fully implemented', className: 'am-badge-green' },
-  PARTIALLY_IMPLEMENTED: { label: 'Partially implemented', className: 'am-badge-yellow' },
-  IN_PROGRESS: { label: 'In progress', className: 'am-badge-yellow' },
-  NOT_IMPLEMENTED: { label: 'Not implemented', className: 'am-badge-red' },
-  BEYOND_RRA_MANAGEMENT_CONTROL: { label: 'Beyond RRA control', className: 'am-badge-purple' },
-  NOT_APPLICABLE: { label: 'Not applicable', className: 'am-badge-blue' },
-  PENDING: { label: 'Pending review', className: 'am-badge-grey' },
-};
-
-const STAGE_LABELS = {
-  DRAFT: 'Draft',
-  PENDING_DISPATCH: 'Awaiting dispatch',
-  ASSIGNED_TO_FOCAL_PERSON: 'Open — awaiting evidence',
-  RETURNED_BY_AUDITOR: 'Returned — awaiting resubmit',
-  RETURNED_TO_FOCAL_PERSON: 'Returned — awaiting resubmit',
-  RETURNED_BY_DIRECTOR: 'Returned — awaiting resubmit',
-  SUBMITTED_FOR_VALIDATION: 'In validation',
-  AUDITOR_VALIDATED: 'In validation',
-  RETURNED_TO_AUDITOR: 'Back at auditor',
-  PROPOSED_TO_DIRECTOR: 'At director',
-  VALIDATED_BY_DIRECTOR: 'Closed (final)',
-  ASSIGNED_TO_STAFF: 'With implementing staff',
-};
-
-const LEGEND = [
-  { key: 'FULLY_IMPLEMENTED', label: 'Fully implemented', className: 'am-badge-green' },
-  { key: 'PARTIALLY_IMPLEMENTED', label: 'Partially implemented', className: 'am-badge-yellow' },
-  { key: 'NOT_IMPLEMENTED', label: 'Not implemented', className: 'am-badge-red' },
-  { key: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA control', className: 'am-badge-purple' },
-  { key: 'NOT_APPLICABLE', label: 'Not applicable', className: 'am-badge-blue' },
-  { key: 'PENDING', label: 'Pending review', className: 'am-badge-grey' },
-];
-
-// Status shown in the matrix: the validation verdict when one exists, otherwise the
-// implementation status recorded on the recommendation, otherwise "pending".
-const resolveStatus = (r) => r.validationStatus || r.implementationStatus || 'PENDING';
 
 const CLOSED_STATUSES = new Set([
   'FULLY_IMPLEMENTED',
@@ -338,9 +303,12 @@ const DepartmentMonitoring = () => {
                           {r.initialDeadline ? new Date(r.initialDeadline).toLocaleDateString() : '—'}
                         </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <button className="am-btn am-btn-view" onClick={() => navigate(`/recommendations/${r.id}`)}>
-                            View
-                          </button>
+                          <ActionMenu actions={[{
+                            key: 'view',
+                            label: 'View',
+                            icon: actionIcons.view,
+                            onClick: () => navigate(`/recommendations/${r.id}`),
+                          }]} />
                         </td>
                       </tr>
                     );

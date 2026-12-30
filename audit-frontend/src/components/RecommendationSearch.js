@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { ALL_DEPARTMENTS } from '../utils/departments';
 import SearchBar from './SearchBar';
+import { actionIcons } from './actionIcons';
 import './RecommendationSearch.css';
 
-const RecommendationSearch = ({ recommendations, onFilteredResults }) => {
+const RecommendationSearch = ({ recommendations, onFilteredResults, departmentLocked = false, lockedDepartment = '' }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDepartment, setSelectedDepartment] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
@@ -48,8 +49,12 @@ const RecommendationSearch = ({ recommendations, onFilteredResults }) => {
       });
     }
 
-    // Filter by department
-    if (dept) {
+    // Keep department-scoped users pinned to their own department.
+    if (departmentLocked) {
+      filtered = lockedDepartment
+        ? filtered.filter((rec) => (rec.responsibleDepartment || '').trim().toLowerCase() === lockedDepartment.trim().toLowerCase())
+        : [];
+    } else if (dept) {
       filtered = filtered.filter((rec) => rec.responsibleDepartment === dept);
     }
 
@@ -63,12 +68,34 @@ const RecommendationSearch = ({ recommendations, onFilteredResults }) => {
 
   const handleClearFilters = () => {
     setSearchTerm('');
-    setSelectedDepartment('');
+    setSelectedDepartment(departmentLocked ? lockedDepartment : '');
     setSelectedStatus('');
-    onFilteredResults(recommendations);
+    applyFilters('', departmentLocked ? lockedDepartment : '', '');
   };
 
-  const hasActiveFilters = searchTerm || selectedDepartment || selectedStatus;
+  const activeChips = [];
+  if (selectedDepartment && !departmentLocked) {
+    activeChips.push({
+      key: 'department',
+      name: 'Department',
+      value: selectedDepartment,
+      onClear: () => {
+        setSelectedDepartment('');
+        applyFilters(searchTerm, departmentLocked ? lockedDepartment : '', selectedStatus);
+      },
+    });
+  }
+  if (selectedStatus) {
+    activeChips.push({
+      key: 'status',
+      name: 'Status',
+      value: selectedStatus.replace(/_/g, ' '),
+      onClear: () => {
+        setSelectedStatus('');
+        applyFilters(searchTerm, selectedDepartment, '');
+      },
+    });
+  }
 
   return (
     <div className="recommendation-search">
@@ -82,47 +109,78 @@ const RecommendationSearch = ({ recommendations, onFilteredResults }) => {
       <div className="filters-section">
         <div className="filter-group">
           <label htmlFor="department-filter">Department</label>
-          <select
-            id="department-filter"
-            className="filter-select"
-            value={selectedDepartment}
-            onChange={handleDepartmentChange}
-          >
-            <option value="">All Departments</option>
-            {ALL_DEPARTMENTS.map((dept) => (
-              <option key={dept} value={dept}>
-                {dept}
-              </option>
-            ))}
-          </select>
+          {departmentLocked ? (
+            <div className="filter-select-wrap" aria-label="Your department filter is fixed">
+              <span className="filter-select-icon">{actionIcons.building}</span>
+              <div className="filter-select department-filter-locked" role="status">
+                {lockedDepartment || 'No department assigned'}
+              </div>
+            </div>
+          ) : (
+            <div className="filter-select-wrap">
+              <span className="filter-select-icon">{actionIcons.building}</span>
+              <select
+                id="department-filter"
+                className="filter-select"
+                value={selectedDepartment}
+                onChange={handleDepartmentChange}
+              >
+                <option value="">All Departments</option>
+                {ALL_DEPARTMENTS.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
 
         <div className="filter-group">
           <label htmlFor="status-filter">Status</label>
-          <select
-            id="status-filter"
-            className="filter-select"
-            value={selectedStatus}
-            onChange={handleStatusChange}
-          >
-            <option value="">All Statuses</option>
-            {statuses.map((status) => (
-              <option key={status} value={status}>
-                {status.replace(/_/g, ' ')}
-              </option>
-            ))}
-          </select>
+          <div className="filter-select-wrap">
+            <span className="filter-select-icon">{actionIcons.statusDot}</span>
+            <select
+              id="status-filter"
+              className="filter-select"
+              value={selectedStatus}
+              onChange={handleStatusChange}
+            >
+              <option value="">All Statuses</option>
+              {statuses.map((status) => (
+                <option key={status} value={status}>
+                  {status.replace(/_/g, ' ')}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
-
-        {hasActiveFilters && (
-          <button className="clear-filters-btn" onClick={handleClearFilters}>
-            Clear Filters
-          </button>
-        )}
       </div>
+
+      {(activeChips.length > 0 || searchTerm) && (
+        <div className="filter-chips" role="group" aria-label="Active filters">
+          {activeChips.map((chip) => (
+            <span key={chip.key} className="filter-chip">
+              <span className="filter-chip-name">{chip.name}:</span> {chip.value}
+              <button
+                type="button"
+                className="filter-chip-remove"
+                aria-label={`Remove ${chip.name} filter`}
+                onClick={chip.onClear}
+              >
+                ✕
+              </button>
+            </span>
+          ))}
+          {searchTerm && (
+            <button className="clear-filters-btn" onClick={handleClearFilters}>
+              Clear all
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 };
 
 export default RecommendationSearch;
-

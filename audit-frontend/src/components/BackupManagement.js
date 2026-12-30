@@ -5,6 +5,8 @@ import { canAccessAdminFeatures, getUserRole } from '../utils/roleUtils';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 import './BackupManagement.css';
 
 const BackupManagement = () => {
@@ -177,6 +179,18 @@ const BackupManagement = () => {
     }
   };
 
+  // Surface failure reasons + live progress: a backup stuck IN_PROGRESS means
+  // pg_dump is still running (or wedged) — poll until it flips to a final state.
+  const hasInProgress = backups.some((b) => b.status === 'IN_PROGRESS');
+  const failedCount = useMemo(() => backups.filter((b) => b.status === 'FAILED').length, [backups]);
+
+  useEffect(() => {
+    if (!hasInProgress) return undefined;
+    const interval = setInterval(() => { fetchBackups(); }, 5000);
+    return () => clearInterval(interval);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasInProgress]);
+
   if (!userRole) {
     return <div className="backup-container"><div className="loading">Loading...</div></div>;
   }
@@ -263,7 +277,19 @@ const BackupManagement = () => {
         {/* Backup List Section */}
         <section className="backup-section">
           <div className="section-header">
-            <h2 className="section-title">Backup History</h2>
+            <h2 className="section-title">
+              Backup History
+              {failedCount > 0 && (
+                <span className="backup-failed-count" title={`${failedCount} backup(s) failed recently`}>
+                  {failedCount} failed
+                </span>
+              )}
+              {hasInProgress && (
+                <span className="backup-progress-note" title="A backup is running — this list refreshes automatically">
+                  refreshing while a backup is running…
+                </span>
+              )}
+            </h2>
             <button className="btn-secondary" onClick={fetchBackups} disabled={loading}>
               Refresh
             </button>
@@ -294,41 +320,50 @@ const BackupManagement = () => {
                       <td>{getBackupTypeLabel(backup.backupType)}</td>
                       <td>{backup.fileSizeFormatted || 'N/A'}</td>
                       <td>
-                        <span className={`status-badge ${getStatusBadgeClass(backup.status)}`}>
+                        <span
+                          className={`status-badge ${getStatusBadgeClass(backup.status)}`}
+                          title={backup.status === 'FAILED' && backup.errorMessage ? backup.errorMessage : undefined}
+                        >
                           {backup.status}
                         </span>
+                        {backup.status === 'FAILED' && backup.errorMessage && (
+                          <div className="backup-error-note" title={backup.errorMessage}>
+                            {backup.errorMessage}
+                          </div>
+                        )}
                       </td>
                       <td>{formatDate(backup.createdAt)}</td>
                       <td>{backup.createdBy || 'SYSTEM'}</td>
                       <td className="actions-cell">
-                        {backup.status === 'COMPLETED' && (
-                          <>
-                            <button
-                              className="btn-action btn-download"
-                              onClick={() => handleDownloadBackup(backup.id, backup.backupFileName)}
-                              title="Download Backup"
-                            >
-                              Download
-                            </button>
-                            <button
-                              className="btn-action btn-restore"
-                              onClick={() => handleRestoreBackup(backup.id)}
-                              disabled={restoringBackupId === backup.id}
-                              title="Restore Backup"
-                            >
-                              {restoringBackupId === backup.id ? 'Restoring…' : 'Restore'}
-                            </button>
-                          </>
-                        )}
-                        {backup.status !== 'RESTORED' && (
-                          <button
-                            className="btn-action btn-delete"
-                            onClick={() => handleDeleteBackup(backup.id)}
-                            title="Delete Backup"
-                          >
-                            Delete
-                          </button>
-                        )}
+                        <ActionMenu actions={(() => {
+                          const acts = [];
+                          if (backup.status === 'COMPLETED') {
+                            acts.push({
+                              key: 'download',
+                              label: 'Download',
+                              icon: actionIcons.download,
+                              onClick: () => handleDownloadBackup(backup.id, backup.backupFileName),
+                            });
+                            acts.push({
+                              key: 'restore',
+                              label: restoringBackupId === backup.id ? 'Restoring…' : 'Restore',
+                              icon: actionIcons.reset,
+                              disabled: restoringBackupId === backup.id,
+                              onClick: () => handleRestoreBackup(backup.id),
+                            });
+                          }
+                          if (backup.status !== 'RESTORED') {
+                            acts.push({
+                              key: 'delete',
+                              label: 'Delete',
+                              icon: actionIcons.trash,
+                              divider: true,
+                              danger: true,
+                              onClick: () => handleDeleteBackup(backup.id),
+                            });
+                          }
+                          return acts;
+                        })()} />
                       </td>
                     </tr>
                   ))}

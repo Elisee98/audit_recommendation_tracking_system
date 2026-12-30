@@ -1,3 +1,5 @@
+import { buildMatrixParams } from '../utils/summaryMatrix';
+
 export const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || '/api';
 
 // ── Auth helpers ────────────────────────────────────────────────
@@ -9,6 +11,14 @@ const getAuthHeader = () => {
 
 const getHeaders = (includeContentType = true) => {
   const headers = { ...getAuthHeader() };
+  // Identity hints for department-scoped backend rules (dashboard stats,
+  // exports). Server-side these are never trusted blindly: JwtAuthFilter
+  // overrides them with the verified JWT values, and ReportController
+  // prefers the JWT department claim over anything sent here.
+  const department = localStorage.getItem('userDepartment');
+  const role = localStorage.getItem('userRole');
+  if (department) headers['X-User-Department'] = department;
+  if (role) headers['X-User-Role'] = role;
   if (includeContentType) headers['Content-Type'] = 'application/json';
   return headers;
 };
@@ -63,11 +73,16 @@ const apiRequest = async (endpoint, {
 
 /**
  * For FormData uploads – skips the JSON Content-Type header.
+ * Attaches the caller's department (when known) so the evidence service can
+ * notify only the responsible auditors for that department.
  */
 const apiUpload = async (endpoint, formData, { method = 'POST', fallbackMsg = 'Upload failed' } = {}) => {
+  const headers = getAuthHeader();
+  const department = localStorage.getItem('userDepartment');
+  if (department) headers['X-User-Department'] = department;
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     method,
-    headers: getAuthHeader(),
+    headers,
     body: formData,
   });
 
@@ -84,11 +99,13 @@ const apiUpload = async (endpoint, formData, { method = 'POST', fallbackMsg = 'U
 const extractErrorMessage = async (response, fallback) => {
   try {
     const text = await response.text();
-    if (!text || !text.trim()) return fallback;
+    if (!text || !text.trim()) return `${fallback} (HTTP ${response.status})`;
     const json = JSON.parse(text);
-    return json.message || fallback;
+    const detail = json.message || fallback;
+    const code = json.errorCode ? ` [${json.errorCode}]` : '';
+    return `${detail}${code} (HTTP ${response.status})`;
   } catch {
-    return fallback;
+    return `${fallback} (HTTP ${response.status})`;
   }
 };
 
@@ -153,8 +170,8 @@ const fetchAndDownload = async (url, fallbackFilename, errorMessage) => {
 // ═════════════════════════════════════════════════════════════════
 
 export const authService = {
-  signup: (userData) => apiRequest('/auth/signup', { method: 'POST', body: userData, fallbackMsg: 'Signup failed' }),
   login: (credentials) => apiRequest('/auth/login', { method: 'POST', body: credentials, fallbackMsg: 'Login failed' }),
+  signup: (payload) => apiRequest('/auth/signup', { method: 'POST', body: payload, fallbackMsg: 'Signup failed' }),
   forgotPassword: (email) => apiRequest('/auth/forgot-password', { method: 'POST', body: { email }, fallbackMsg: 'Failed to send temporary password' }),
   verifyOtp: (email, otp) => apiRequest('/auth/verify-otp', { method: 'POST', body: { email, otp }, fallbackMsg: 'OTP verification failed' }),
   resendOtp: (credentials) => apiRequest('/auth/resend-otp', { method: 'POST', body: credentials, fallbackMsg: 'Failed to resend OTP' }),
@@ -197,12 +214,15 @@ export const auditRecommendationService = {
   updateWorkflowStatus: (id, data) =>
     apiRequest(`/audit-recommendations/${id}/workflow`, { method: 'PUT', body: data, fallbackMsg: 'Failed to update workflow status' }),
 
-  dispatchToDepartment: (id) =>
-    apiRequest(`/audit-recommendations/${id}/dispatch`, { method: 'POST', sendJson: false, fallbackMsg: 'Failed to dispatch recommendation' }),
+  dispatchToDepartment: (id, data) =>
+    apiRequest(`/audit-recommendations/${id}/dispatch`, { method: 'POST', body: data, fallbackMsg: 'Failed to dispatch recommendation' }),
 
-  reassignRecommendation: (id, targetDepartment, reason = '') =>
+  dispatchIaReview: (id, data) =>
+    apiRequest(`/audit-recommendations/${id}/dispatch-ia-review`, { method: 'POST', body: data, fallbackMsg: 'Failed to dispatch via Internal Audit review' }),
+
+  reassignRecommendation: (id, targetDepartment, reason = '', subUnit = null) =>
     apiRequest(`/audit-recommendations/${id}/reassign`, {
-      method: 'POST', body: { targetDepartment, reason }, fallbackMsg: 'Failed to reassign recommendation',
+      method: 'POST', body: { targetDepartment, reason, subUnit }, fallbackMsg: 'Failed to reassign recommendation',
     }),
 
   getChangeLogs: (id) =>
@@ -212,6 +232,34 @@ export const auditRecommendationService = {
     apiRequest(`/audit-recommendations/${recommendationId}/deadline`, {
       method: 'PUT', body: { deadline, reason }, fallbackMsg: 'Failed to update deadline',
     }),
+};
+
+export const summaryMatrixService = {
+  getMatrix: (dateFrom = '', dateTo = '') => {
+    const params = buildMatrixParams(dateFrom, dateTo);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    return apiRequest(`/reports/summary-matrix${qs}`, {
+      sendJson: false, fallbackMsg: 'Failed to load Summary Matrix',
+    });
+  },
+
+  async exportToExcel(dateFrom = '', dateTo = '') {
+    const params = buildMatrixParams(dateFrom, dateTo);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const response = await fetch(`${API_BASE_URL}/reports/summary-matrix/export/xlsx${qs}`, {
+      method: 'GET',
+      headers: getHeaders(false),
+    });
+    if (!response.ok) {
+      const msg = await extractErrorMessage(response, 'Failed to export Summary Matrix');
+      throw new Error(msg);
+    }
+    const blob = await response.blob();
+    const from = params.get('dateFrom') || '';
+    const to = params.get('dateTo') || '';
+    const range = from || to ? `_${from || 'start'}_to_${to || 'now'}` : '_all_periods';
+    downloadBlob(blob, response, `ARTS_Summary_Matrix${range}.xlsx`);
+  },
 };
 
 // ── Report exports ──────────────────────────────────────────────
@@ -228,29 +276,18 @@ export const reportExportService = {
     const fallback = `RRA_ARTS_${department ? sanitizeFilename(department) : 'all'}${scope}_${new Date().toISOString().slice(0, 10)}.pdf`;
     return fetchAndDownload(buildExportUrl('/reports/export/pdf', department, opts), fallback, 'Failed to export to PDF');
   },
-
-  exportProgressSummaryToExcel(department = null) {
-    const fallback = `RRA_ARTS_ProgressSummary_${department ? sanitizeFilename(department) : 'all'}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-    const params = new URLSearchParams();
-    if (department) params.append('department', department);
-    const qs = params.toString();
-    return fetchAndDownload(`${API_BASE_URL}/reports/export/progress-summary/excel${qs ? `?${qs}` : ''}`, fallback, 'Failed to export progress summary to Excel');
-  },
-
-  exportProgressSummaryToPDF(department = null) {
-    const fallback = `RRA_ARTS_ProgressSummary_${department ? sanitizeFilename(department) : 'all'}_${new Date().toISOString().slice(0, 10)}.pdf`;
-    const params = new URLSearchParams();
-    if (department) params.append('department', department);
-    const qs = params.toString();
-    return fetchAndDownload(`${API_BASE_URL}/reports/export/progress-summary/pdf${qs ? `?${qs}` : ''}`, fallback, 'Failed to export progress summary to PDF');
-  },
 };
 
 // ── Notifications ───────────────────────────────────────────────
 
 export const notificationService = {
+  /** Full history (read + unread), newest first. */
   getNotifications: (email) =>
     apiRequest(`/notifications/${encodeURIComponent(email)}`, { fallbackMsg: 'Failed to fetch notifications' }),
+
+  /** Back-compat alias for the history view. */
+  getAllNotifications: (email) =>
+    apiRequest(`/notifications/${encodeURIComponent(email)}`, { fallbackMsg: 'Failed to fetch notification history' }),
 
   getUnreadNotifications: (email) =>
     apiRequest(`/notifications/${encodeURIComponent(email)}/unread`, { fallbackMsg: 'Failed to fetch unread notifications' }),
@@ -315,15 +352,110 @@ export const evidenceService = {
     return apiUpload(`/evidence/${recommendationId}/upload`, formData, { fallbackMsg: 'Failed to upload evidence' });
   },
 
+  /**
+   * Multi-file evidence upload against one recommendation. Lets the focal person
+   * attach several files in a single submission. Each file is stored as its own
+   * evidence row server-side; oversized/empty files come back under `rejected`.
+   * Resolves to { uploaded: [...], rejected: [{ fileName, reason }] }.
+   */
+  uploadEvidenceMultiple(recommendationId, files, description) {
+    const formData = new FormData();
+    (Array.isArray(files) ? files : []).forEach((f) => formData.append('files', f));
+    if (description) formData.append('description', description);
+    return apiUpload(`/evidence/${recommendationId}/upload-multiple`, formData, { fallbackMsg: 'Failed to upload evidence' });
+  },
+
   getEvidence: (recommendationId) =>
     apiRequest(`/evidence/${recommendationId}`, { sendJson: false, fallbackMsg: 'Failed to fetch evidence' }),
+
+  getSupportingFiles: (recommendationId) =>
+    apiRequest(`/supporting-files/recommendation/${recommendationId}`, { sendJson: false, fallbackMsg: 'Failed to fetch attachments' }),
+
+  async openSupportingFile(id, fileName) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/supporting-files/${id}/download`, {
+        method: 'GET',
+        headers: getAuthHeader(),
+      });
+      if (!response.ok) throw new Error('Failed to fetch file');
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(new Blob([blob], { type: blob.type || this.mimeForFile(fileName) }));
+      window.open(blobUrl, '_blank');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 120000);
+    } catch {
+      window.open(`${API_BASE_URL}/supporting-files/${id}/download`, '_blank', 'noopener,noreferrer');
+    }
+  },
+
+  async downloadSupportingFile(id, fileName) {
+    try {
+      const response = await fetch(`${API_BASE_URL}/supporting-files/${id}/download`, {
+        method: 'GET',
+        headers: getAuthHeader(),
+      });
+      if (!response.ok) throw new Error('Download failed');
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = blobUrl;
+      anchor.download = fileName || 'attachment';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+    } catch {
+      window.open(`${API_BASE_URL}/supporting-files/${id}/download`, '_blank', 'noopener,noreferrer');
+    }
+  },
 
   deleteEvidence: (id) =>
     apiRequest(`/evidence/${id}`, { method: 'DELETE', fallbackMsg: 'Failed to delete evidence' }),
 
   getDownloadUrl: (id) => `${API_BASE_URL}/evidence/${id}/download`,
 
-  async openFile(evidenceId) {
+  /** Best-effort MIME type for a file name — lets browsers preview it inline in a tab. */
+  mimeForFile(fileName) {
+    if (!fileName) return 'application/octet-stream';
+    const ext = fileName.split('.').pop().toLowerCase();
+    const map = {
+      pdf: 'application/pdf',
+      png: 'image/png',
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      gif: 'image/gif',
+      svg: 'image/svg+xml',
+      webp: 'image/webp',
+      bmp: 'image/bmp',
+      ico: 'image/x-icon',
+      txt: 'text/plain',
+      log: 'text/plain',
+      md: 'text/plain',
+      csv: 'text/csv',
+      html: 'text/html',
+      htm: 'text/html',
+      xml: 'text/xml',
+      doc: 'application/msword',
+      dot: 'application/msword',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      xls: 'application/vnd.ms-excel',
+      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ppt: 'application/vnd.ms-powerpoint',
+      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      rtf: 'application/rtf',
+      zip: 'application/zip',
+      '7z': 'application/x-7z-compressed',
+      gz: 'application/gzip',
+    };
+    return map[ext] || 'application/octet-stream';
+  },
+
+  /**
+   * Open an evidence file for viewing. The blob is re-typed from the file name so
+   * the browser can render it inline (PDFs, images, plain text) in a new tab
+   * instead of always treating it as a download. Non-viewable types still
+   * fall back to the browser's native download behaviour.
+   */
+  async openFile(evidenceId, fileName) {
     try {
       const response = await fetch(`${API_BASE_URL}/evidence/${evidenceId}/download`, {
         method: 'GET',
@@ -331,11 +463,15 @@ export const evidenceService = {
       });
       if (!response.ok) throw new Error('Failed to fetch file');
       const blob = await response.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      window.open(blobUrl, '_blank', 'noopener,noreferrer');
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      const mime = blob.type || this.mimeForFile(fileName);
+      const viewable = new Blob([blob], { type: mime });
+      const blobUrl = URL.createObjectURL(viewable);
+      window.open(blobUrl, '_blank');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 120000);
     } catch {
-      // Silently fail — UI already shows a fallback
+      if (fileName) {
+        await this.downloadFile(evidenceId, fileName);
+      }
     }
   },
 
@@ -479,6 +615,16 @@ export const meetingRequestService = {
 
 export const userManagementService = {
   getAllUsers: () => apiRequest('/users', { fallbackMsg: 'Failed to fetch users' }),
+  /** Internal/QMS auditors who can carry out an audit (audit-team picker on the recommendation form). */
+  getAuditors: () => apiRequest('/users/auditors', { fallbackMsg: 'Failed to load auditors' }),
+  getUsersByDepartment: (department) => apiRequest(`/users/service/department/${encodeURIComponent(department)}`, { fallbackMsg: 'Failed to load department users' }),
+  getIaDelegations: () => apiRequest('/ia-delegations', { fallbackMsg: 'Failed to load delegations' }),
+  grantIaDelegation: (delegateEmail, validUntil = '') => apiRequest('/ia-delegations', { method: 'POST', body: { delegateEmail, authority: 'IA_DISPATCH', validUntil } }),
+  revokeIaDelegation: (id) => apiRequest(`/ia-delegations/${id}`, { method: 'DELETE', sendJson: false }),
+  getDepartmentAuditors: (department) => apiRequest(`/departments/${encodeURIComponent(department)}/responsible-auditors`),
+  getAllResponsibleAuditorAssignments: () => apiRequest('/departments/responsible-auditors', { fallbackMsg: 'Failed to load responsible auditor assignments' }),
+  assignDepartmentAuditor: (department, auditorEmail) => apiRequest(`/departments/${encodeURIComponent(department)}/responsible-auditors`, { method: 'PUT', body: { auditorEmail } }),
+  removeDepartmentAuditor: (department, email) => apiRequest(`/departments/${encodeURIComponent(department)}/responsible-auditors/${encodeURIComponent(email)}`, { method: 'DELETE', sendJson: false }),
   getUserById: (id) => apiRequest(`/users/${id}`, { fallbackMsg: 'Failed to fetch user' }),
   getUserByEmail: (email) =>
     apiRequest(`/users/email/${encodeURIComponent(email)}`, { fallbackMsg: 'Failed to fetch user' }),

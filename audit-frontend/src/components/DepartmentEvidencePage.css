@@ -199,6 +199,49 @@
   color: var(--color-text-muted);
 }
 
+.dep-evidence-selected {
+  list-style: none;
+  margin: 0.6rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dep-evidence-selected li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface-alt);
+  font-size: 0.82rem;
+}
+
+.dep-evidence-selected li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dep-evidence-remove {
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.dep-evidence-remove:hover {
+  background: var(--color-surface);
+  color: var(--color-danger, #dc2626);
+}
+
 .dep-evidence-summary {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -939,35 +982,36 @@
 .am-table-wrap {
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-radius: 12px;
+  border-radius: 14px;
   overflow-x: auto;
-  box-shadow: 0 2px 8px rgba(15, 52, 96, 0.06);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
 .am-table {
   width: max-content;
   min-width: 100%;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
 }
 
 .am-table th {
   text-align: left;
-  padding: 0.7rem 1rem;
+  padding: 0.625rem 1rem;
   background: var(--color-surface-alt);
   color: var(--color-text-secondary);
-  font-size: 0.72rem;
+  font-size: 0.6875rem;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-weight: 700;
-  border-bottom: 1px solid var(--color-border);
+  letter-spacing: 0.06em;
+  font-weight: 600;
+  border-bottom: 1px solid var(--color-border-strong, #cbd5e1);
   white-space: nowrap;
 }
 
 .am-table td {
-  padding: 0.8rem 1rem;
+  padding: 0.625rem 1rem;
   border-bottom: 1px solid var(--color-border);
   vertical-align: middle;
+  font-size: 0.8125rem;
   white-space: nowrap;
 }
 
@@ -975,15 +1019,19 @@
   border-bottom: none;
 }
 
+.am-table tbody tr {
+  transition: background-color 0.12s ease;
+}
+
 .am-table tbody tr:hover {
-  background: var(--color-surface-alt);
+  background: var(--gray-50, #f8fafc);
 }
 
 .am-table-empty {
   padding: 1.5rem;
   text-align: center;
   color: var(--color-text-muted);
-  font-size: 0.9rem;
+  font-size: 0.875rem;
 }
 
 .am-btn {
@@ -1151,4 +1199,74 @@
 [data-theme="dark"] .am-btn-resubmit:hover {
   background: #4263eb;
   color: #ffffff;
+}
+
+/* ---- Department Implementation Assessment cards ---- */
+.dep-evidence-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 8px;
+  margin: 6px 0;
+}
+
+.dep-evidence-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.dep-evidence-choice:hover {
+  border-color: var(--color-primary);
+  background: var(--color-surface-alt);
+}
+
+.dep-evidence-choice.selected {
+  border-color: var(--color-primary);
+  background: var(--color-surface-alt);
+  box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.dep-evidence-choice input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.dep-evidence-choice-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-top: 4px;
+  flex: 0 0 auto;
+}
+
+.dep-evidence-choice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dep-evidence-choice-body strong {
+  font-size: 0.84rem;
+  color: var(--color-text);
+}
+
+.dep-evidence-choice-body span {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 560px) {
+  .dep-evidence-choices {
+    grid-template-columns: 1fr;
+  }
 }

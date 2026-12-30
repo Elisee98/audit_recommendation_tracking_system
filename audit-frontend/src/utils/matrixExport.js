@@ -115,7 +115,6 @@ function sanitizeFilename(part) {
 function recToRow(r) {
   return {
     'Finding ID': r.recommendationNumber || 'N/A',
-    'Audit engagement': r.auditEngagementTitle || 'N/A',
     'Finding': r.findingTitle || 'N/A',
     'Recommendation': r.recommendation || 'N/A',
     'Department': r.responsibleDepartment || 'N/A',
@@ -124,7 +123,7 @@ function recToRow(r) {
     'Status': (r.validationStatus || r.implementationStatus || 'PENDING').replace(/_/g, ' '),
     'Focal Person': r.assignedFocalPerson || '—',
     'Implementing Staff': r.assignedImplementingStaff || '—',
-    'Responsible Staff': r.responsibleStaff || '—',
+    'Responsible Auditor': r.responsibleStaff || '—',
     'Deadline': r.initialDeadline || r.deadline || '—',
     'Actual Implementation': r.actualImplementationDate || '—',
   };

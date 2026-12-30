@@ -3,49 +3,14 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { evidenceService, auditRecommendationService, departmentResponseService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import { getUserDepartment, getUserRole } from '../utils/roleUtils';
-import { canDepartmentSubmitEvidence, recommendationOutcome } from '../utils/recommendationWorkflow';
+import { canDepartmentSubmitEvidence } from '../utils/recommendationWorkflow';
+import { STATUS_META, LEGEND, resolveStatus, STAGE_LABELS_DEPARTMENT as STAGE_LABELS } from '../utils/monitoring';
+import { DEPARTMENT_IMPL_OPTIONS, IMPL_OPTIONS, implOption, requiresJustification } from '../utils/implementationStatus';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 import '../styles/statusBadges.css';
 import './DepartmentEvidencePage.css';
-
-// ── Audit monitoring buckets / colour matrix (Green/Yellow/Red/Purple/Blue/Grey) ──
-const STATUS_META = {
-  FULLY_IMPLEMENTED: { label: 'Fully implemented', className: 'am-badge-green' },
-  PARTIALLY_IMPLEMENTED: { label: 'Partially implemented', className: 'am-badge-yellow' },
-  IN_PROGRESS: { label: 'In progress', className: 'am-badge-yellow' },
-  NOT_IMPLEMENTED: { label: 'Not implemented', className: 'am-badge-red' },
-  BEYOND_RRA_MANAGEMENT_CONTROL: { label: 'Beyond RRA control', className: 'am-badge-purple' },
-  NOT_APPLICABLE: { label: 'Not applicable', className: 'am-badge-blue' },
-  PENDING: { label: 'Pending review', className: 'am-badge-grey' },
-};
-
-const STAGE_LABELS = {
-  DRAFT: 'Draft',
-  PENDING_DISPATCH: 'Awaiting dispatch',
-  ASSIGNED_TO_FOCAL_PERSON: 'Open — awaiting evidence',
-  RETURNED_BY_AUDITOR: 'Returned — awaiting resubmit',
-  RETURNED_TO_FOCAL_PERSON: 'Returned — awaiting resubmit',
-  RETURNED_BY_DIRECTOR: 'Returned — awaiting resubmit',
-  SUBMITTED_FOR_VALIDATION: 'In validation',
-  AUDITOR_VALIDATED: 'In validation',
-  RETURNED_TO_AUDITOR: 'Back at auditor',
-  PROPOSED_TO_DIRECTOR: 'At director',
-  VALIDATED_BY_DIRECTOR: 'Closed (final)',
-  ASSIGNED_TO_STAFF: 'With implementing staff',
-};
-
-const LEGEND = [
-  { key: 'FULLY_IMPLEMENTED', label: 'Fully implemented', className: 'am-badge-green' },
-  { key: 'PARTIALLY_IMPLEMENTED', label: 'Partially implemented', className: 'am-badge-yellow' },
-  { key: 'NOT_IMPLEMENTED', label: 'Not implemented', className: 'am-badge-red' },
-  { key: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA control', className: 'am-badge-purple' },
-  { key: 'NOT_APPLICABLE', label: 'Not applicable', className: 'am-badge-blue' },
-  { key: 'PENDING', label: 'Pending review', className: 'am-badge-grey' },
-];
-
-// Status shown in the matrix: the validation verdict when one exists, otherwise the
-// implementation status recorded on the recommendation, otherwise "pending".
-const resolveStatus = recommendationOutcome;
 
 // Whether the department has already submitted a response at least once (drives the
 // "Resubmit evidence" vs "Submit evidence" label).
@@ -59,8 +24,8 @@ const hasBeenSubmitted = (r) =>
 const BLANK_FORM = {
   implementationActivities: '',
   personCarriedOut: '',
-  detailDescription: '',
-  comment: '',
+  departmentClaimedStatus: '',
+  departmentClaimedStatusJustification: '',
 };
 
 const DepartmentEvidencePage = () => {
@@ -81,6 +46,7 @@ const DepartmentEvidencePage = () => {
   const [selectedRecId, setSelectedRecId] = useState('');
   const [formData, setFormData] = useState(BLANK_FORM);
   const [file, setFile] = useState(null);
+  const [files, setFiles] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -165,6 +131,7 @@ const DepartmentEvidencePage = () => {
     setSelectedRecId(String(rec.id));
     setFormData(BLANK_FORM);
     setFile(null);
+    setFiles([]);
     setDrawerOpen(true);
   };
 
@@ -173,6 +140,7 @@ const DepartmentEvidencePage = () => {
     setSelectedRecId('');
     setFormData(BLANK_FORM);
     setFile(null);
+    setFiles([]);
     setError('');
   };
 
@@ -201,8 +169,8 @@ const DepartmentEvidencePage = () => {
           null,
           '',
           '',
-          formData.detailDescription.trim(),
-          formData.comment.trim() || ''
+          '',
+          ''
         );
         setSuccess('Your updates were saved. Description and comment can be changed after an auditor links this evidence; other fields stay on record.');
         exitEditMode();
@@ -223,11 +191,10 @@ const DepartmentEvidencePage = () => {
         setError('Person who carried out the finding is required');
         return;
       }
-      const hasDescription = Boolean(formData.detailDescription.trim());
       const hasNewFile = Boolean(file);
       const hasExistingFile = Boolean(existingFileName);
-      if (!hasDescription && !hasNewFile && !hasExistingFile) {
-        setError('Provide a detail description and/or an evidence file (at least one is required).');
+      if (!hasNewFile && !hasExistingFile) {
+        setError('An evidence file is required.');
         return;
       }
       setSubmitting(true);
@@ -237,8 +204,8 @@ const DepartmentEvidencePage = () => {
           hasNewFile ? file : null,
           formData.implementationActivities.trim(),
           formData.personCarriedOut.trim(),
-          hasDescription ? formData.detailDescription.trim() : '',
-          formData.comment.trim() || undefined
+          '',
+          undefined
         );
         setSuccess('Evidence updated successfully.');
         exitEditMode();
@@ -263,8 +230,20 @@ const DepartmentEvidencePage = () => {
       setError('Person / team who carried out the finding is required');
       return;
     }
-    if (!file) {
-      setError('An evidence file is required');
+    if (files.length === 0) {
+      setError('Attach at least one evidence file');
+      return;
+    }
+    // The backend requires a department assessment before the response can be
+    // submitted for validation; catch it here so the department is not told a
+    // generic failure after the file upload.
+    if (!formData.departmentClaimedStatus) {
+      setError('Select a Department Implementation Assessment before submitting for validation');
+      return;
+    }
+    if (requiresJustification(formData.departmentClaimedStatus)
+      && !formData.departmentClaimedStatusJustification.trim()) {
+      setError('Justification is required unless the assessment is Fully Implemented');
       return;
     }
 
@@ -274,10 +253,12 @@ const DepartmentEvidencePage = () => {
       await departmentResponseService.saveResponse(recId, {
         implementationActivities: formData.implementationActivities.trim(),
         personCarriedOut: formData.personCarriedOut.trim(),
-        comment: formData.comment.trim() || undefined,
+        departmentClaimedStatus: formData.departmentClaimedStatus,
+        departmentClaimedStatusJustification:
+          formData.departmentClaimedStatusJustification.trim() || undefined,
       });
-      if (file) {
-        await evidenceService.uploadEvidence(recId, file);
+      if (files.length > 0) {
+        await evidenceService.uploadEvidenceMultiple(recId, files);
       }
       await departmentResponseService.submitToAuditor(recId);
       const rec = recs.find((r) => String(r.id) === String(recId));
@@ -285,6 +266,7 @@ const DepartmentEvidencePage = () => {
         `Evidence submitted successfully${rec ? ` for ${rec.recommendationNumber}` : ''}. The auditor and director have been notified and will validate it — the director gives the final verdict.`
       );
       setFile(null);
+      setFiles([]);
       setSelectedRecId('');
       setFormData(BLANK_FORM);
       setDrawerOpen(false);
@@ -346,8 +328,7 @@ const DepartmentEvidencePage = () => {
 
                 {editingLinked && (
                   <div className="dep-evidence-banner" style={{ background: 'var(--info-bg)', borderColor: 'var(--info-border)', color: 'var(--info-ink)' }}>
-                    This submission is <strong>linked to a recommendation</strong>. You can update the <strong>detail description</strong>{' '}
-                    and <strong>comment</strong> only. Implementation activities, responsible person, and the file stay as recorded.
+                    This submission is <strong>linked to a recommendation</strong>. Implementation activities, responsible person, and the file stay as recorded.
                   </div>
                 )}
 
@@ -388,43 +369,6 @@ const DepartmentEvidencePage = () => {
                 </div>
 
                 <div className="dep-evidence-field">
-                  <label htmlFor="detailDescription">Detail description {!editingLinked && <span className="dep-evidence-req">*</span>}</label>
-                  <textarea
-                    id="detailDescription"
-                    name="detailDescription"
-                    rows={5}
-                    value={formData.detailDescription}
-                    onChange={handleChange}
-                    required={!editingLinked}
-                    placeholder="Describe the evidence and how it supports your department’s work"
-                  />
-                </div>
-
-                <div className="dep-evidence-field">
-                  <label htmlFor="comment">Comment {editingLinked ? '(optional)' : <span className="dep-evidence-req">*</span>}</label>
-                  <textarea
-                    id="comment"
-                    name="comment"
-                    rows={3}
-                    value={formData.comment}
-                    onChange={handleChange}
-                    required={!editingLinked}
-                    placeholder="Notes for the auditor who will validate this response"
-                  />
-                </div>
-
-                {existingFileName && !editingLinked && (
-                  <p className="dep-evidence-hint" style={{ marginBottom: '0.5rem' }}>
-                    <strong>Current file:</strong> {existingFileName}
-                  </p>
-                )}
-                {editingLinked && existingFileName && (
-                  <p className="dep-evidence-hint" style={{ marginBottom: '0.5rem' }}>
-                    <strong>Attached file:</strong> {existingFileName} (cannot be changed after linking)
-                  </p>
-                )}
-                {!editingLinked && (
-                  <div className="dep-evidence-field">
                     <label htmlFor="evidenceFile">Evidence file</label>
                     <input
                       id="evidenceFile"
@@ -539,18 +483,23 @@ const DepartmentEvidencePage = () => {
                               {r.initialDeadline ? new Date(r.initialDeadline).toLocaleDateString() : '—'}
                             </td>
                             <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                              <button className="am-btn am-btn-view" onClick={() => navigate(`/recommendations/${r.id}`)}>
-                                View
-                              </button>
-                              {canSubmit && (
-                                <button
-                                  className={`am-btn ${isReturned ? 'am-btn-resubmit' : 'am-btn-submit'}`}
-                                  onClick={() => openResponse(r)}
-                                  title={hasBeenSubmitted(r) ? 'Resubmit implementation evidence' : 'Submit implementation evidence'}
-                                >
-                                  {hasBeenSubmitted(r) ? 'Resubmit evidence' : 'Submit evidence'}
-                                </button>
-                              )}
+                              <ActionMenu actions={(() => {
+                                const acts = [{
+                                  key: 'view',
+                                  label: 'View',
+                                  icon: actionIcons.view,
+                                  onClick: () => navigate(`/recommendations/${r.id}`),
+                                }];
+                                if (canSubmit) {
+                                  acts.push({
+                                    key: 'submit',
+                                    label: hasBeenSubmitted(r) ? 'Resubmit evidence' : 'Submit evidence',
+                                    icon: actionIcons.send,
+                                    onClick: () => openResponse(r),
+                                  });
+                                }
+                                return acts;
+                              })()} />
                             </td>
                           </tr>
                         );
@@ -644,48 +593,93 @@ const DepartmentEvidencePage = () => {
                     />
                   </div>
 
-                  {false && <div className="dep-evidence-field">
-                    <label htmlFor="detailDescription">
-                      Detail description <span className="dep-evidence-req">*</span>
+                  <div className="dep-evidence-field">
+                    <label htmlFor="departmentClaimedStatus">
+                      Department Implementation Assessment <span className="dep-evidence-req">*</span>
                     </label>
-                    <textarea
-                      id="detailDescription"
-                      name="detailDescription"
-                      rows={5}
-                      value={formData.detailDescription}
-                      onChange={handleChange}
-                      required
-                      placeholder="Describe the evidence and how it supports your department’s work"
-                    />
-                  </div>}
+                    <div className="dep-evidence-choices" role="radiogroup" aria-label="Department Implementation Assessment">
+                      {[...DEPARTMENT_IMPL_OPTIONS, ...(formData.departmentClaimedStatus === 'IN_PROGRESS' ? [IMPL_OPTIONS.find((opt) => opt.value === 'IN_PROGRESS')] : [])].map((opt) => (
+                        <label
+                          key={opt.value}
+                          className={`dep-evidence-choice${formData.departmentClaimedStatus === opt.value ? ' selected' : ''}`}
+                        >
+                          <input
+                            type="radio"
+                            name="departmentClaimedStatus"
+                            value={opt.value}
+                            checked={formData.departmentClaimedStatus === opt.value}
+                            disabled={opt.value === 'IN_PROGRESS'}
+                            onChange={handleChange}
+                          />
+                          <span className="dep-evidence-choice-dot" style={{ background: opt.color }} aria-hidden="true" />
+                          <span className="dep-evidence-choice-body">
+                            <strong>{opt.label}</strong>
+                            <span>{opt.desc}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className="dep-evidence-hint">
+                      {(implOption(formData.departmentClaimedStatus) || {}).desc
+                        || 'State how far this recommendation has been implemented in your department. Internal Audit records its own independent verdict afterwards.'}
+                    </p>
+                  </div>
 
                   <div className="dep-evidence-field">
-                    <label htmlFor="comment">Comment (optional)</label>
+                    <label htmlFor="departmentClaimedStatusJustification">
+                      Justification / work carried out
+                      {requiresJustification(formData.departmentClaimedStatus)
+                        ? <span className="dep-evidence-req">*</span>
+                        : <span className="dep-evidence-hint" style={{ display: 'inline', marginLeft: 8 }}>(optional)</span>}
+                    </label>
                     <textarea
-                      id="comment"
-                      name="comment"
+                      id="departmentClaimedStatusJustification"
+                      name="departmentClaimedStatusJustification"
                       rows={3}
-                      value={formData.comment}
+                      value={formData.departmentClaimedStatusJustification}
                       onChange={handleChange}
-                      placeholder="Notes for the auditor who will validate this response"
+                      required={requiresJustification(formData.departmentClaimedStatus)}
+                      placeholder="e.g. 3 of 5 payroll controls remediated. The remaining 2 await board approval in November."
                     />
+                    <p className="dep-evidence-hint">
+                      {requiresJustification(formData.departmentClaimedStatus)
+                        ? 'Required because your assessment is not Fully Implemented — explain what is done and what remains.'
+                        : 'Not required for Fully Implemented, but it helps the auditor.'}
+                    </p>
                   </div>
 
                   <div className="dep-evidence-field">
                     <label htmlFor="evidenceFile">
-                      Evidence file <span className="dep-evidence-req">*</span>
+                      Evidence files <span className="dep-evidence-req">*</span>
                     </label>
                     <input
                       id="evidenceFile"
                       type="file"
-                      required
+                      multiple
                       onChange={(e) => {
-                        setFile(e.target.files?.[0] || null);
+                        setFiles(Array.from(e.target.files || []));
                         setError('');
                       }}
                       accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
                     />
-                    <p className="dep-evidence-hint">PDF, Word, or image.</p>
+                    <p className="dep-evidence-hint">PDF, Word, or image — you can attach more than one file.</p>
+                    {files.length > 0 && (
+                      <ul className="dep-evidence-selected">
+                        {files.map((f, i) => (
+                          <li key={`${f.name}-${i}`}>
+                            <span>{f.name}</span>
+                            <button
+                              type="button"
+                              className="dep-evidence-remove"
+                              onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                              aria-label={`Remove ${f.name}`}
+                            >
+                              ✕
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
 
                   <div className="dep-evidence-actions">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { evidenceService } from '../services/api';
 import './EvidenceUpload.css';
 
@@ -9,36 +9,40 @@ const AUDITOR_ROLES = new Set(['INTERNAL_AUDITOR', 'QMS_AUDITOR', 'DIRECTOR_IA',
 const isAuditorUpload = (evidence) => AUDITOR_ROLES.has(evidence.uploadedByRole);
 
 const EvidenceUpload = ({ recommendationId, onUploadSuccess, readOnly = false }) => {
-  const [file, setFile] = useState(null);
+  const [files, setFiles] = useState([]);
   const [description, setDescription] = useState('');
   const [evidenceList, setEvidenceList] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  useEffect(() => {
-    loadEvidence();
-  }, [recommendationId]);
-
-  const loadEvidence = async () => {
+  const loadEvidence = useCallback(async () => {
     try {
       const evidence = await evidenceService.getEvidence(recommendationId);
       setEvidenceList(evidence);
     } catch {
       // Evidence list stays empty on failure
     }
-  };
+  }, [recommendationId]);
+
+  useEffect(() => {
+    loadEvidence();
+  }, [loadEvidence]);
 
   const handleFileChange = (e) => {
-    setFile(e.target.files[0]);
+    setFiles(Array.from(e.target.files || []));
     setError('');
     setSuccess('');
   };
 
+  const removeFile = (index) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
   const handleUpload = async (e) => {
     e.preventDefault();
-    if (!file) {
-      setError('Please select a file');
+    if (files.length === 0) {
+      setError('Please select at least one file');
       return;
     }
 
@@ -47,9 +51,9 @@ const EvidenceUpload = ({ recommendationId, onUploadSuccess, readOnly = false })
     setSuccess('');
 
     try {
-      await evidenceService.uploadEvidence(recommendationId, file, description);
-      setSuccess('Evidence uploaded successfully');
-      setFile(null);
+      await evidenceService.uploadEvidenceMultiple(recommendationId, files, description);
+      setSuccess(`Evidence uploaded successfully${files.length > 1 ? ` (${files.length} files)` : ''}`);
+      setFiles([]);
       setDescription('');
       document.getElementById('file-input').value = '';
       loadEvidence();
@@ -107,7 +111,7 @@ const EvidenceUpload = ({ recommendationId, onUploadSuccess, readOnly = false })
       </div>
       <div className="evidence-actions">
         <button
-          onClick={() => evidenceService.openFile(evidence.id)}
+          onClick={() => evidenceService.openFile(evidence.id, evidence.fileName)}
           className="btn-view"
         >
           View
@@ -135,15 +139,25 @@ const EvidenceUpload = ({ recommendationId, onUploadSuccess, readOnly = false })
 
           <form onSubmit={handleUpload} className="evidence-upload-form">
             <div className="form-group">
-              <label htmlFor="file-input">Upload File</label>
+              <label htmlFor="file-input">Upload Files</label>
               <input
                 id="file-input"
                 type="file"
+                multiple
                 onChange={handleFileChange}
                 className="file-input"
                 disabled={loading}
               />
-              {file && <p className="file-name">Selected: {file.name}</p>}
+              {files.length > 0 && (
+                <ul className="file-name">
+                  {files.map((f, i) => (
+                    <li key={`${f.name}-${i}`}>
+                      <span>Selected: {f.name}</span>
+                      <button type="button" onClick={() => removeFile(i)} aria-label={`Remove ${f.name}`}>✕</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             <div className="form-group">
@@ -158,7 +172,7 @@ const EvidenceUpload = ({ recommendationId, onUploadSuccess, readOnly = false })
               />
             </div>
 
-            <button type="submit" className="btn-primary" disabled={loading || !file}>
+            <button type="submit" className="btn-primary" disabled={loading || files.length === 0}>
               {loading ? 'Uploading...' : 'Upload Evidence'}
             </button>
           </form>

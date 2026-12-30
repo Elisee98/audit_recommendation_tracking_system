@@ -3,6 +3,8 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { auditRecommendationService, evidenceService } from '../services/api';
 import { getUserRole, isAuditee, isAuditor, isManagementRole, isRecommendationDispatched } from '../utils/roleUtils';
 import { ALL_DEPARTMENTS } from '../utils/departments';
+import { fmtDate } from '../utils/dates';
+import { formatResponsibleStaff } from '../utils/format';
 import Toast, { useToast } from './Toast';
 import ReassignModal from './ReassignModal';
 import './DirectorReview.css';
@@ -10,13 +12,6 @@ import './DirectorReview.css';
 // Format enum strings like FULLY_IMPLEMENTED -> Fully Implemented
 const fmt = (str) =>
   str ? String(str).replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : '—';
-
-// Format ISO dates
-const fmtDate = (d) => {
-  if (!d) return '—';
-  const date = new Date(d);
-  return isNaN(date) ? d : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-};
 
 const Row = ({ label, value }) => (
   <div className="info-item">
@@ -77,9 +72,16 @@ const RecommendationDetailPage = () => {
         return;
       }
       setRec(data);
+      // Data-only visibility fix: creation-time uploads live in supporting_files,
+      // department evidence lives in evidence. Merge both so review never shows
+      // "No attachments" when files were already uploaded at create.
       try {
-        const files = await evidenceService.getEvidence(id);
-        setAttachments(files || []);
+        const [ev, supporting] = await Promise.all([
+          evidenceService.getEvidence(id).catch(() => []),
+          evidenceService.getSupportingFiles(id).catch(() => []),
+        ]);
+        const norm = (list, source) => (Array.isArray(list) ? list : []).map((f) => ({ ...f, source: f.source || source }));
+        setAttachments([...norm(ev, 'evidence'), ...norm(supporting, 'supporting-file')]);
       } catch {
         setAttachments([]);
       }
@@ -201,7 +203,6 @@ const RecommendationDetailPage = () => {
                 <Row label="Deadline" value={fmtDate(rec.deadline)} />
                 <Row label="Actual Implementation" value={fmtDate(rec.actualImplementationDate)} />
               </div>
-              <WideRow label="Audit Engagement Title" value={rec.auditEngagementTitle} />
               <WideRow label="Report Title" value={rec.reportTitle} />
               <WideRow label="Report Scope" value={rec.reportScope} />
               <WideRow label="Audit Team" value={rec.auditTeam} />
@@ -240,7 +241,8 @@ const RecommendationDetailPage = () => {
               <h2>Responsibility &amp; Timeline</h2>
               <div className="info-grid">
                 <Row label="Responsible Department" value={rec.responsibleDepartment} />
-                <Row label="Responsible Staff" value={rec.responsibleStaff} />
+                <Row label="Responsible Auditor" value={formatResponsibleStaff(rec.responsibleStaff)} />
+                <Row label="Focal Person" value={rec.assignedFocalPerson || rec.assignedImplementingStaff || '—'} />
               </div>
               <WideRow label="Implementation Timeline" value={rec.implementationTimeline} />
             </section>
@@ -300,13 +302,17 @@ const RecommendationDetailPage = () => {
                         )}
                       </div>
                       <button
-                        onClick={() => evidenceService.openFile(att.id)}
+                        onClick={() => (att.source === 'supporting-file'
+                          ? evidenceService.openSupportingFile(att.id, att.fileName)
+                          : evidenceService.openFile(att.id, att.fileName))}
                         style={{ padding: '0.5rem 1.1rem', borderRadius: '8px', border: 'none', background: 'var(--color-primary)', color: 'var(--color-on-primary)', fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
                       >
                         View
                       </button>
                       <button
-                        onClick={() => evidenceService.downloadFile(att.id, att.fileName)}
+                        onClick={() => (att.source === 'supporting-file'
+                          ? evidenceService.downloadSupportingFile(att.id, att.fileName)
+                          : evidenceService.downloadFile(att.id, att.fileName))}
                         style={{ padding: '0.5rem 1.1rem', borderRadius: '8px', border: '1px solid var(--color-border-strong)', background: 'var(--color-surface)', color: 'var(--color-primary)', fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
                       >
                         Download

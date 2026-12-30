@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { dashboardService } from '../services/api';
+import { dashboardService, auditRecommendationService } from '../services/api';
 import NotificationBell from './NotificationBell';
-import { isManagementRole, getDirectorTitle, getUserRole, getUserDepartment, canAccessAdminFeatures, canManageExistingUsers, canSubmitDepartmentEvidence, canUploadRecommendations, isAuditor, logout } from '../utils/roleUtils';
+import { isManagementRole, isDepartmentalLeader, getDirectorTitle, getUserRole, getUserDepartment, getUserSubUnit, canAccessAdminFeatures, canManageExistingUsers, canSubmitDepartmentEvidence, canUploadRecommendations, isAuditor, logout } from '../utils/roleUtils';
 import { renderIcon, ChevronIcon } from '../utils/icons';
 import Navbar from './Navbar';
 import './Home.css';
@@ -25,6 +25,8 @@ const mapDepartmentName = (name) => {
   return isLegacy ? DEPARTMENT_DISPLAY_NAME : trimmed;
 };
 
+const fmtWorkflow = (status) => (status || '').replace(/_/g, ' ');
+
 const Home = () => {
   const navigate = useNavigate();
   const [selectedDepartment, setSelectedDepartment] = useState('');
@@ -38,6 +40,9 @@ const Home = () => {
   const [userRole, setUserRole]         = useState(null);
   const [userDepartment, setUserDepartment] = useState('');
 
+  const [assignedRecs, setAssignedRecs] = useState([]);
+  const [assignedLoading, setAssignedLoading] = useState(false);
+
   useEffect(() => {
     const email      = localStorage.getItem('userEmail');
     const role       = getUserRole();
@@ -45,13 +50,49 @@ const Home = () => {
     setUserEmail(email || '');
     setUserRole(role);
     setUserDepartment(department || '');
-    if (role && canSubmitDepartmentEvidence(role) && department) setSelectedDepartment(department);
+    if (role && (canSubmitDepartmentEvidence(role) || isDepartmentalLeader(role)) && department) setSelectedDepartment(department);
   }, []);
 
   useEffect(() => {
     fetchDashboardStats();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedDepartment]);
+
+  // Department leaders see only the recommendations officially dispatched to their
+  // department by the Internal Audit Director — never pre-dispatch records.
+  const isDeptLeader = userRole && isDepartmentalLeader(userRole);
+
+  useEffect(() => {
+    const dept = getUserDepartment();
+    if (!isDeptLeader || !dept) return;
+    let alive = true;
+    (async () => {
+      setAssignedLoading(true);
+      try {
+        const all = await auditRecommendationService.getAllRecommendations();
+        if (!alive) return;
+        const subUnit = getUserSubUnit();
+        const mine = (all || []).filter(
+          (r) => {
+            if (!r || !r.dispatchedAt) return false;
+            if ((r.responsibleDepartment || '').trim().toLowerCase() !== dept.trim().toLowerCase()) return false;
+            if (!subUnit) return true;
+            const unit = r.targetUnit || r.responsibleUnit || '';
+            const normalizedUnit = unit.trim().toLowerCase();
+            const normalizedDirectorUnit = subUnit.trim().toLowerCase();
+            return !normalizedUnit || normalizedUnit === normalizedDirectorUnit
+              || normalizedUnit.startsWith(`${normalizedDirectorUnit} - `);
+          }
+        );
+        setAssignedRecs(mine);
+      } catch (_) {
+        if (alive) setAssignedRecs([]);
+      } finally {
+        if (alive) setAssignedLoading(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, [isDeptLeader]);
 
   const fetchDashboardStats = async () => {
     try {
@@ -247,11 +288,9 @@ const Home = () => {
             </div>
           )}
           {loading && !error && (
-            <div className="loading-message">Loading dashboard statistics...</div>
+            <div className="loading-message" role="status">Refreshing dashboard statistics…</div>
           )}
 
-          {!loading && (
-            <>
               {/* ── Hero Banner with mini chart ── */}
               <div className="h-hero">
                 <div className="h-hero-shapes">
@@ -329,6 +368,73 @@ const Home = () => {
                   <button className="h-stats-btn" onClick={() => navigate('/reports')}>View Full Report →</button>
                 </div>
               </div>
+
+              {/* ── Assigned to my department — departmental leaders only ── */}
+              {isDeptLeader && (
+                <section className="h-section h-assigned-section">
+                  <div className="h-eyebrow"><ChevronIcon /> MY DEPARTMENT</div>
+                  <div className="h-assigned-head">
+                    <div>
+                      <h2 className="h-section-title">
+                        Assigned to {mapDepartmentName(userDepartment) || 'My Department'}
+                      </h2>
+                      <p className="h-assigned-sub">
+                        Recommendations officially dispatched to your department by the Internal
+                        Audit Director.
+                      </p>
+                    </div>
+
+                  </div>
+
+                  {assignedLoading ? (
+                    <div className="loading-message">Loading recommendations…</div>
+                  ) : assignedRecs.length === 0 ? (
+                    <div className="h-assigned-empty">
+                      No recommendations have been dispatched to your department yet.
+                    </div>
+                  ) : (
+                    <div className="h-assigned-table-wrap">
+                      <table className="h-assigned-table">
+                        <thead>
+                          <tr>
+                            <th>No.</th>
+                            <th>Finding Title</th>
+                            <th>Division / Unit</th>
+                            <th>Status</th>
+                            <th></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {assignedRecs.map((rec) => (
+                            <tr key={rec.id}>
+                              <td>{rec.recommendationNumber || '—'}</td>
+                              <td title={rec.findingTitle}>{rec.findingTitle || '—'}</td>
+                              <td>
+                                {[rec.responsibleDivision, rec.responsibleUnit]
+                                  .filter(Boolean)
+                                  .join(' / ') || '—'}
+                              </td>
+                              <td>
+                                <span className="h-assigned-status">
+                                  {fmtWorkflow(rec.workflowStatus)}
+                                </span>
+                              </td>
+                              <td className="h-assigned-actions">
+                                <button
+                                  className="h-assigned-link"
+                                  onClick={() => navigate(`/recommendations/${rec.id}`)}
+                                >
+                                  View
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              )}
 
               {/* ── About ARTS ── */}
               <section className="h-section h-about-section">
@@ -426,8 +532,6 @@ const Home = () => {
                   })}
                 </div>
               </section>
-            </>
-          )}
         </main>
 
         <footer className="home-footer-compact">

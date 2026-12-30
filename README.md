@@ -12,8 +12,7 @@ A full-stack web application for Rwanda Revenue Authority's Internal Audit Unit 
 - [Project Structure](#project-structure)
 - [Getting Started](#getting-started)
   - [Prerequisites](#prerequisites)
-  - [Database Setup](#database-setup)
-  - [Backend](#backend)
+  - [Microservices](#microservices)
   - [Frontend](#frontend)
   - [User Accounts](#user-accounts)
 - [User Roles](#user-roles)
@@ -47,19 +46,72 @@ ARTS digitises the audit recommendation lifecycle at Rwanda Revenue Authority (R
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 19, React Router v7, Create React App |
-| Backend | Spring Boot 3.2.0, Java 17 |
-| Database | PostgreSQL 14+ |
+| Frontend | React 19, React Router v6, Create React App |
+| Backend | Spring Boot 3.2 microservices, Java 21 |
+| Database | PostgreSQL 17+ (service databases) |
 | Auth | Spring Security + JWT (stateless) |
-| PDF Export | iText 5 |
-| Excel Export | Apache POI 5.2.4 |
-| Email | Spring Mail (SMTP) |
-| ORM | Spring Data JPA / Hibernate 6 |
+| Service discovery | Eureka |
+| API routing | Spring Cloud Gateway |
 
 ---
 
 ## Project Structure
 
+```
+audit_tracking_system/
+├── audit-frontend/              # React 19 + Router v6 (port 3000, proxy → :8089)
+│   ├── src/components/          # Home, Dashboard, Reports, DirectorReview, Evidence, UserMgmt, Backup
+│   ├── src/services/api.js      # /api client (auth, audit, evidence, reports, notifications, backups)
+│   └── src/utils/               # roleUtils, departments, implementationStatus, workflow, stats
+├── microservices/               # Spring Boot 3.2 / Java 21, Spring Cloud 2023.0.0
+│   ├── eureka-server/           # :8761 service registry
+│   ├── api-gateway/             # :8089 routes + CORS + CorrelationIdGlobalFilter
+│   ├── auth-service/            # :8082 login/signup/OTP, users, dept-auditors, ia-delegations
+│   ├── audit-service/           # :8083 recommendations, workflow, comments, meetings, reminders
+│   ├── evidence-service/        # :8084 evidence + supporting-files
+│   ├── notification-service/    # :8086 in-app + email (Brevo SMTP)
+│   ├── report-service/          # :8087 reports export (XLSX/PDF/CSV) + /dashboard rewrite
+│   ├── ops-service/             # :8088 backups/restore, health, ops
+│   └── scripts/                 # start-all/stop-all/run-service/test-all PowerShell helpers
+├── deployment/                  # nginx-test-server.conf, *.env.example, runbooks
+├── monitoring/                  # Prometheus + Grafana configuration
+├── performance/k6/load-test.js  # smoke|load|stress|soak profiles (via gateway :8089/api)
+└── uploads/                     # local evidence/report/ops file storage
+```
+
+> Monolith removal is deferred to the END of the finish plan (after E2E parity proven).
+
+## Architecture and request flow
+
+The React application runs in the browser on port 3000. Its shared client in
+`audit-frontend/src/services/api.js` sends calls to `/api`; Create React App
+forwards them to the Spring Cloud Gateway on port 8089. The gateway applies
+cross-origin and correlation ID handling, then uses Eureka to find the service
+that owns each route. Route definitions are in
+`microservices/api-gateway/src/main/resources/application.properties`.
+
+| Service | Responsibility |
+|---|---|
+| `auth-service` | Login, users, departments and delegations |
+| `audit-service` | Recommendations, workflow, responses, comments and meetings |
+| `evidence-service` | Evidence records and supporting files |
+| `notification-service` | In-app notifications and optional email |
+| `report-service` | Reports, exports and dashboard summaries |
+| `ops-service` | Health and database backup/restore operations |
+
+Each service owns a PostgreSQL database. Flyway scripts in that service's
+`src/main/resources/db/migration` manage its schema; shared JWT and request
+correlation code is in `rra-common`. A recommendation request flows from a
+React component through `api.js`, the dev proxy and gateway to `audit-service`.
+The service authenticates the JWT, checks role and department rules, persists
+the workflow change and requests notifications from `notification-service`.
+Evidence uploads go to `evidence-service`; reports and dashboard data come from
+`report-service`, which calls other services for data it needs.
+
+For code navigation, start at `audit-frontend/src/App.js` for routes,
+`audit-frontend/src/services/api.js` for browser requests, and each backend
+service's `controller`, `service`, `entity`, and `repository` packages for
+request handling and persistence.
 
 ---
 
@@ -69,57 +121,94 @@ ARTS digitises the audit recommendation lifecycle at Rwanda Revenue Authority (R
 
 | Tool | Version |
 |---|---|
-| Java (JDK) | 17+ |
-| Maven | 3.9+ (or use `./mvnw` wrapper) |
+| Java (JDK) | 21 (required) |
+| Maven | 3.9+ (installed as `mvn` on PATH) |
 | Node.js | 18+ |
 | npm | 9+ |
-| PostgreSQL | 14+ |
+| PostgreSQL | 17+ (local server) |
 
 ---
-
-### Database Setup
-
-1. Start PostgreSQL and open `psql` (or pgAdmin).
-2. Create the database:
-
-```sql
-CREATE DATABASE auditdb;
-```
-
-3. Schema is managed by **Flyway** (`src/main/resources/db/migration`). On a fresh
-   empty database all migrations run; an existing pre-Flyway database is adopted
-   via `spring.flyway.baseline-on-migrate=true` without touching your data.
 
 ### Credentials
 
-Never put real credentials inside tracked files like `application.properties`.
-They are resolved from environment variables, or from the gitignored
-`audit-backend/audit/local-secrets.properties` for local runs:
-
-```properties
-DB_PASSWORD=...
-JWT_SECRET=...          # generate: openssl rand -base64 48
-ADMIN_EMAIL=admin@rra.gov.rw
-ADMIN_PASSWORD=...
-```
+Never commit credentials. The local backend reads secrets from each service's
+ignored `src/main/resources/application-local.properties` file. The root `.env`
+is not loaded by the native services.
 
 ---
 
-### Backend
+### Start the backend
 
-```bash
-cd audit-backend/audit
+Install JDK 21 and Maven 3.9+, set `JAVA_HOME` to the JDK 21 directory, and
+confirm both `java -version` and `mvn -version` show Java 21. Start a local
+PostgreSQL server and create six databases owned by the `arts_app` user:
+`auth_db`, `audit_recommendation_db`, `evidence_db`, `notification_db`,
+`report_db`, and `ops_db`. Configure database credentials and the shared JWT
+secret in environment variables or the ignored local profile properties. Never
+commit those secrets.
 
-# Using the Maven wrapper (no Maven installation needed)
-./mvnw spring-boot:run        # Linux / macOS
-mvnw.cmd spring-boot:run      # Windows
+On Windows PowerShell, the launcher prepends `$env:JAVA_HOME\bin` to `PATH`
+before it starts Maven, so another Java version earlier on the machine PATH
+does not get picked accidentally. Set the user `JAVA_HOME` to the JDK 21
+directory once, then open a new terminal.
 
-# Or build a JAR first
-./mvnw package -DskipTests
-java -jar target/audit-0.0.1-SNAPSHOT.jar
+Copy each service's `application-local.properties.example` to
+`application-local.properties` and set its database credentials and the shared
+JWT secret. These local files are ignored by Git. Install the shared module
+once before starting services individually:
+
+```powershell
+mvn -f microservices\rra-common\pom.xml install
 ```
 
-The backend starts on **http://localhost:8081**.
+Start Eureka in its own PowerShell window:
+
+```powershell
+cd microservices\eureka-server
+mvn spring-boot:run
+```
+
+For each application service, activate the local profile and point Spring to
+the ignored local configuration file in that PowerShell window, then run the
+Maven command. For example:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = "local"
+cd microservices\auth-service
+$env:SPRING_CONFIG_ADDITIONAL_LOCATION = "file:$((Resolve-Path .\src\main\resources\application-local.properties).Path.Replace('\', '/'))"
+mvn spring-boot:run
+```
+
+Repeat for `audit-service`, `evidence-service`, `notification-service`,
+`report-service`, and `ops-service`. Start `api-gateway` after those services:
+
+```powershell
+cd microservices\api-gateway
+mvn spring-boot:run
+```
+
+The gateway is at **http://localhost:8089**, Eureka is at
+**http://localhost:8761**, and auth listens on **8082**.
+
+To start all backend services from one PowerShell window, use the development
+launcher. It installs `rra-common`, packages each service with Maven, starts
+Eureka first, and waits for each service's health endpoint before continuing:
+
+```powershell
+.\microservices\scripts\run-all-dev.ps1
+```
+
+The gateway uses port 8089 to avoid colliding with local PostgreSQL services
+that commonly use port 8085. The launcher checks each service's health before
+starting the next one. If a service does not become healthy, check its
+`<service>.err.log` and `<service>.out.log` files.
+
+Each service writes `<service>.out.log` and `<service>.err.log` files in its
+directory. Stop the backend Java processes with:
+
+```powershell
+.\microservices\scripts\stop-all.ps1
+```
 
 ---
 
@@ -131,34 +220,48 @@ npm install
 npm start
 ```
 
-The frontend starts on **http://localhost:3000** and always calls relative
-`/api` URLs. During `npm start`, Create React App proxies those requests to the
-backend at **http://localhost:8081**. Start the backend first, then restart the
-frontend after changing `package.json` or proxy settings.
+The frontend starts on **http://localhost:3000** and calls relative `/api`
+URLs. Its `package.json` proxy forwards these calls to the API gateway at
+**http://localhost:8089**. This starts the frontend only; run the backend
+using the instructions above in another terminal.
 
 In a server deployment, keep the same relative `/api` URL. Nginx serves the
 React build and proxies `/api/` to Spring Boot, so no server IP is baked into
-the JavaScript bundle. See [MANUAL_TEST_SERVER_DEPLOYMENT.md](MANUAL_TEST_SERVER_DEPLOYMENT.md).
+the JavaScript bundle. See `deployment/nginx-test-server.conf` for the Nginx
+proxy configuration.
 
 | Runtime | Browser URL | `/api` destination |
 |---|---|---|
-| Local development | `http://localhost:3000` | CRA proxy → `http://localhost:8081` |
-| Manual test server | Server hostname/IP | Nginx → `http://127.0.0.1:8081` |
-| Frontend Docker image | Published container port | Nginx → `BACKEND_UPSTREAM` |
+| Local development | `http://localhost:3000` | CRA proxy → `http://localhost:8089` |
+| Manual test server | Server hostname/IP | Nginx → `http://127.0.0.1:8089` |
+
+### Run tests
+
+Run all backend service tests from the repository root:
+
+```powershell
+.\microservices\scripts\test-all.ps1
+```
+
+Run frontend tests from `audit-frontend`:
+
+```powershell
+npm test -- --watchAll=false
+```
 
 ---
 
 ## User Accounts
 
-There are **no pre-seeded demo users**. Accounts are created in one of two ways:
+There are no pre-seeded demo users. On a fresh auth database, the auth service
+creates one ADMIN account only when both `APP_SEED_ADMIN_EMAIL` and
+`APP_SEED_ADMIN_PASSWORD` are configured. Other accounts are created through
+signup approval or User Management.
 
-1. **First ADMIN** — on startup the app bootstraps a single ADMIN account from
-   environment variables (`ADMIN_EMAIL`, `ADMIN_PASSWORD`, `ADMIN_USER_ID`) if
-   no ADMIN exists yet. The password is never logged and never written to
-   source control.
-2. **Everyone else** — sign up via `/api/auth/signup` (departmental staff) or
-   have a DIRECTOR_IA / TEAM_LEADER_QMS create accounts through the User
-   Management page.
+Authenticated browser sessions log out after four minutes without pointer,
+keyboard, touch, or scroll activity. Activity is shared across open tabs. The
+backend JWT still expires after 24 hours; this browser idle timeout does not
+shorten token validity at the server.
 
 > Never commit real email addresses, passwords, or API keys to documentation,
 > configuration, or tests.

@@ -2,7 +2,6 @@ stages:
   - test
   - build
   - performance
-  - docker
 
 variables:
   MAVEN_OPTS: "-Dmaven.repo.local=$CI_PROJECT_DIR/.m2"
@@ -13,29 +12,28 @@ include:
   - template: Security/Secret-Detection.gitlab-ci.yml
   - template: Security/Dependency-Scanning.gitlab-ci.yml
 
-# ── Backend ──────────────────────────────────────────────────────────────────
-backend:test:
+# Hard gate: fail the pipeline if any secret is committed. Runs the locally
+# pinned config (.gitleaks.toml) so placeholder example files stay allowed.
+security:gitleaks:
   stage: test
-  image: eclipse-temurin:21-jdk-alpine
-  cache:
-    paths: [.m2/]
+  image:
+    name: zricethezav/gitleaks:latest
+    entrypoint: [""]
   script:
-    - cd audit-backend/audit
-    - ./mvnw test -q
+    - gitleaks detect --source . --config .gitleaks.toml --redact --verbose --exit-code 1
   only: [main, merge_requests]
 
-backend:build:
-  stage: build
-  image: eclipse-temurin:21-jdk-alpine
+microservices:test:
+  stage: test
+  image: maven:3.9.9-eclipse-temurin-21
   cache:
     paths: [.m2/]
   script:
-    - cd audit-backend/audit
-    - ./mvnw package -DskipTests -q
-  artifacts:
-    paths: [audit-backend/audit/target/*.jar]
-    expire_in: 1 hour
-  only: [main]
+    # rra-common must install to the local repo first: 5 services compile
+    # against com.rra:rra-common and CI starts with an empty .m2.
+    - mvn -q -B -f microservices/rra-common/pom.xml install -DskipTests || exit 1
+    - for service in eureka-server api-gateway auth-service audit-service evidence-service notification-service report-service ops-service; do mvn -q -f microservices/$service/pom.xml test || exit 1; done
+  only: [main, merge_requests]
 
 # ── Frontend ─────────────────────────────────────────────────────────────────
 frontend:test:
@@ -78,17 +76,3 @@ performance:load:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "schedule" && $PERF_RUN == "load"'
     - if: '$CI_PIPELINE_SOURCE == "web" && $PERF_RUN == "load"'
-
-# ── Docker images ─────────────────────────────────────────────────────────────
-docker:build:
-  stage: docker
-  image: docker:24
-  services:
-    - docker:24-dind
-  script:
-    - docker build -t $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA audit-backend/audit
-    - docker build -t $CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA audit-frontend
-    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
-    - docker push $CI_REGISTRY_IMAGE/backend:$CI_COMMIT_SHORT_SHA
-    - docker push $CI_REGISTRY_IMAGE/frontend:$CI_COMMIT_SHORT_SHA
-  only: [main]

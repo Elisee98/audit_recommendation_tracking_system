@@ -1,0 +1,28 @@
+# Report / Export Service — LOCAL dev overrides (TEMPLATE)
+#
+# Copy this file to `application-local.properties` in the same folder and fill in
+# the real secret values. The real file is gitignored and is NEVER committed.
+#
+#   PowerShell:  Copy-Item application-local.properties.example application-local.properties
+
+# --- Database ---
+spring.datasource.url=jdbc:postgresql://localhost:5432/report_db?ssl=false
+spring.datasource.username=arts_app
+spring.datasource.password=CHANGE_ME
+
+# --- JWT (must match the other services; base64, 48 random bytes) ---
+jwt.secret=CHANGE_ME_BASE64_48_BYTES
+
+# --- CORS ---
+cors.allowed-origins=http://localhost:3000,http://127.0.0.1:3000
+
+# --- Generated report storage ---
+report.storage.path=./uploads/reports
+
+# --- Local dev: 6 services share one Postgres (max_connections=100) — keep pools small ---
+spring.datasource.hikari.maximum-pool-size=4
+spring.datasource.hikari.minimum-idle=1
+
+# --- Eureka: register as localhost so the gateway never resolves a stale LAN IP ---
+eureka.instance.hostname=localhost
+eureka.instance.prefer-ip-address=false

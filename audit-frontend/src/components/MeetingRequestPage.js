@@ -4,6 +4,7 @@ import Navbar from './Navbar';
 import Toast, { useToast } from './Toast';
 import NotificationBell from './NotificationBell';
 import { getUserEmail, getUserRole, canRequestMeetings } from '../utils/roleUtils';
+import { fmtDateTime } from '../utils/dates';
 import { useNavigate } from 'react-router-dom';
 import './MeetingRequestPage.css';
 
@@ -97,12 +98,6 @@ const MeetingRequestPage = () => {
 
   const { toasts, showToast, removeToast } = useToast();
 
-  useEffect(() => {
-    if (!userRole || !canRequestMeetings(userRole)) { navigate('/home'); return; }
-    loadUsers();
-    loadSentMeetings();
-  }, [userRole, navigate]);
-
   const loadUsers = async () => {
     try {
       setLoadingUsers(true);
@@ -119,6 +114,13 @@ const MeetingRequestPage = () => {
       setSentMeetings(Array.isArray(data) ? data : []);
     } catch { setSentMeetings([]); } finally { setLoadingSent(false); }
   }, [userEmail]);
+
+  // Declared after both loaders so `loadSentMeetings` is defined before use.
+  useEffect(() => {
+    if (!userRole || !canRequestMeetings(userRole)) { navigate('/home'); return; }
+    loadUsers();
+    loadSentMeetings();
+  }, [userRole, navigate, loadSentMeetings]);
 
   const departments = [...new Set(users.map(u => u.department).filter(Boolean))].sort();
 
@@ -208,9 +210,7 @@ const MeetingRequestPage = () => {
     doRequesterAction(id, 'PROPOSE_NEW_TIME', dt.toISOString().slice(0, 19));
   };
 
-  const fmtDt = (dt) => dt ? new Date(dt).toLocaleString('en-GB', {
-    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
-  }) : '—';
+  
 
   const minDateTime = new Date();
   minDateTime.setMinutes(minDateTime.getMinutes() + 30);
@@ -511,7 +511,7 @@ const MeetingRequestPage = () => {
                           {m.proposedDateTime && (
                             <span className="mrp-sent-dt">
                               <CalIcon />
-                              {fmtDt(m.proposedDateTime)}
+                              {fmtDateTime(m.proposedDateTime)}
                             </span>
                           )}
                         </div>
@@ -526,7 +526,7 @@ const MeetingRequestPage = () => {
                               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
                               </svg>
-                              <span>Recipient proposed a new time: <strong>{fmtDt(m.counterProposedDateTime)}</strong></span>
+                              <span>Recipient proposed a new time: <strong>{fmtDateTime(m.counterProposedDateTime)}</strong></span>
                             </div>
                             <div className="mrp-reschedule-actions">
                               <button
