@@ -51,6 +51,9 @@ public class CorrelationIdGlobalFilter implements GlobalFilter, Ordered {
                 .header(CORRELATION_ID_HEADER, correlationId)
                 .build();
         ServerWebExchange mutatedExchange = exchange.mutate().request(mutatedRequest).build();
+        if (!mutatedExchange.getResponse().getHeaders().containsKey(CORRELATION_ID_HEADER)) {
+            mutatedExchange.getResponse().getHeaders().set(CORRELATION_ID_HEADER, correlationId);
+        }
 
         // Echo the correlation id on the response. Response headers become read-only once
         // the response is committed, and Reactor Netty commits them eagerly on the error
