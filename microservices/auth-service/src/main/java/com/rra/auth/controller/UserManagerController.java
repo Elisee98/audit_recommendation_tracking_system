@@ -40,11 +40,6 @@ public class UserManagerController {
         return ResponseEntity.ok(userManagementService.getAuditorOptions(actor));
     }
 
-    @GetMapping("/auditors")
-    public ResponseEntity<List<AuditorOptionResponse>> getAuditors(@CurrentUser User actor) {
-        return ResponseEntity.ok(userManagementService.getAuditorOptions(actor));
-    }
-
     @GetMapping("/me")
     public ResponseEntity<UserResponse> me(@CurrentUser User actor) {
         return ResponseEntity.ok(userManagementService.me(actor));

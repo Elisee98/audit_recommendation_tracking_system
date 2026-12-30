@@ -339,7 +339,6 @@ public class ReportExporter {
     /** Display row: human status labels, full finding + recommendation text (wrap handles clarity). */
     private String[] displayRow(AuditRecommendationProjection r) {
         return new String[]{
->>>>>>> github/main
                 safe(r.getRecommendationNumber()),
                 safe(r.getFindingTitle()),
                 safe(r.getRecommendation()).replace('\n', ' ').replace('\r', ' '),
