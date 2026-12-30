@@ -155,6 +155,7 @@ mvn spring-boot:run
 
 The gateway is at **http://localhost:8085**, Eureka is at
 **http://localhost:8761**, and auth listens on **8082**.
+<<<<<<< HEAD
 
 To start all backend services from one PowerShell window, use the development
 launcher. It installs `rra-common`, starts Eureka and waits for its health
@@ -276,3 +277,130 @@ From the **Reports** page, authenticated users can export the current filtered v
  ---
 
  ## License
+=======
+
+To start all backend services from one PowerShell window, use the development
+launcher. It installs `rra-common`, starts Eureka and waits for its health
+endpoint, then launches the application services and gateway with Maven:
+
+```powershell
+.\microservices\scripts\run-all-dev.ps1
+```
+
+If port 8085 is already occupied on your machine, choose a free gateway port
+with `-GatewayPort` (for example, `-GatewayPort 8089`) and set
+`REACT_APP_API_BASE_URL` in the frontend development environment to
+`http://localhost:8089`.
+
+Each service writes `*.dev.out.log` and `*.dev.err.log` files in its directory.
+Stop the backend Java processes with:
+
+```powershell
+.\microservices\scripts\stop-all.ps1
+```
+
+Docker Compose remains available as an optional full-stack runtime:
+
+```powershell
+docker compose up -d --build
+```
+
+---
+
+### Frontend
+
+```bash
+cd audit-frontend
+npm install
+npm start
+```
+
+The frontend starts on **http://localhost:3000** and calls relative `/api`
+URLs. Configure its development proxy to the API gateway at **http://localhost:8085**.
+This starts the frontend only; start the local backend services separately.
+
+In a server deployment, keep the same relative `/api` URL. Nginx serves the
+React build and proxies `/api/` to Spring Boot, so no server IP is baked into
+the JavaScript bundle. See [MANUAL_TEST_SERVER_DEPLOYMENT.md](MANUAL_TEST_SERVER_DEPLOYMENT.md).
+
+| Runtime | Browser URL | `/api` destination |
+|---|---|---|
+| Local development | `http://localhost:3000` | CRA proxy → `http://localhost:8085` |
+| Manual test server | Server hostname/IP | Nginx → `http://127.0.0.1:8085` |
+| Frontend Docker image | Published container port | Nginx → `BACKEND_UPSTREAM` |
+
+---
+
+## User Accounts
+
+There are no pre-seeded demo users. On a fresh auth database, the auth service
+creates one ADMIN account only when both `APP_SEED_ADMIN_EMAIL` and
+`APP_SEED_ADMIN_PASSWORD` are configured. Other accounts are created through
+signup approval or User Management.
+
+Authenticated browser sessions log out after four minutes without pointer,
+keyboard, touch, or scroll activity. Activity is shared across open tabs. The
+backend JWT still expires after 24 hours; this browser idle timeout does not
+shorten token validity at the server.
+
+> Never commit real email addresses, passwords, or API keys to documentation,
+> configuration, or tests.
+
+---
+
+## User Roles
+
+| Role | Key Permissions |
+|---|---|
+| `INTERNAL_AUDITOR` | Create/edit recommendations, manage drafts, validate evidence |
+| `DIRECTOR_IA` | Dispatch recommendations to departments, review and approve |
+| `QMS_AUDITOR` | Same as Internal Auditor for QMS track |
+| `TEAM_LEADER_QMS` | Same as Director for QMS track |
+| `DEPARTMENTAL_STAFF` | Submit evidence and responses for assigned recommendations |
+| `ADMIN` | User management, role assignment, backup, all of the above |
+
+---
+
+## Key Pages
+
+| Page | Route | Description |
+|---|---|---|
+| Login | `/` | JWT authentication with remember-me |
+| Forgot Password | `/forgot-password` | OTP-based email reset flow |
+| Homepage | `/home` | Stat cards, audit overview chart, info section |
+| Dashboard | `/dashboard` | Analytics — KPI cards, charts, department matrix |
+| Reports | `/reports` | Search, filter, paginate, export recommendations |
+| New Entry | `/audit-entry` | Create or bulk-upload recommendations |
+| Saved Drafts | `/audit/drafts` | Manage DRAFT-status recommendations |
+| Validation Queue | `/audit/validation` | Validate department evidence submissions |
+| Director Review | `/director-review` | Dispatch and review recommendations |
+| Submit Evidence | `/department/evidence` | Department focal persons upload supporting docs |
+| User Management | `/user-management` | Admin: create users, approve signups |
+| Backup | `/backup-management` | Admin: trigger and download database backups |
+| Settings | `/settings` | Profile info, password change, light/dark theme |
+
+---
+
+## Export & Reports
+
+From the **Reports** page, authenticated users can export the current filtered view:
+
+- **PDF** — branded with Rwanda Revenue Authority header, ARTS sub-title, generation date, and a full data table
+- **Excel** — same data in `.xlsx` format with styled header rows
+
+ Both formats are generated server-side by `ReportExportService.java`.
+
+ ---
+
+ ## Screenshots
+
+ > Add screenshots of the login page, homepage, dashboard, and reports page here.
+
+ ---
+
+ ## License
+
+
+
+
+>>>>>>> github/main

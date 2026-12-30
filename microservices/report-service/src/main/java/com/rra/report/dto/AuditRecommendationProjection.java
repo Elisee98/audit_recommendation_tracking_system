@@ -20,6 +20,9 @@ public class AuditRecommendationProjection {
     private String responsibleDepartment;
     private String responsibleDivision;
     private String responsibleUnit;
+    private String targetDepartment;
+    private String targetDivision;
+    private String targetUnit;
     private String implementationStatus;
     private String workflowStatus;
     private String validationStatus;
@@ -65,6 +68,15 @@ public class AuditRecommendationProjection {
 
     public String getResponsibleUnit() { return responsibleUnit; }
     public void setResponsibleUnit(String responsibleUnit) { this.responsibleUnit = responsibleUnit; }
+
+    public String getTargetDepartment() { return targetDepartment; }
+    public void setTargetDepartment(String targetDepartment) { this.targetDepartment = targetDepartment; }
+
+    public String getTargetDivision() { return targetDivision; }
+    public void setTargetDivision(String targetDivision) { this.targetDivision = targetDivision; }
+
+    public String getTargetUnit() { return targetUnit; }
+    public void setTargetUnit(String targetUnit) { this.targetUnit = targetUnit; }
 
     public String getImplementationStatus() { return implementationStatus; }
     public void setImplementationStatus(String implementationStatus) { this.implementationStatus = implementationStatus; }

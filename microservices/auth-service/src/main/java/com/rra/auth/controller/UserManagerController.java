@@ -35,9 +35,9 @@ public class UserManagerController {
         return ResponseEntity.ok(userManagementService.getAllUsers(actor));
     }
 
-    @GetMapping("/auditees")
-    public ResponseEntity<List<UserResponse>> getDepartmentAuditees(@CurrentUser User actor) {
-        return ResponseEntity.ok(userManagementService.getDepartmentAuditees(actor));
+    @GetMapping("/auditors")
+    public ResponseEntity<List<AuditorOptionResponse>> getAuditors(@CurrentUser User actor) {
+        return ResponseEntity.ok(userManagementService.getAuditorOptions(actor));
     }
 
     @GetMapping("/auditors")
@@ -72,7 +72,7 @@ public class UserManagerController {
         return ResponseEntity.ok(userManagementService.getUsersByDepartment(department, actor));
     }
 
-    @GetMapping("/{id}")
+    @GetMapping("/{id:\\d+}")
     public ResponseEntity<UserResponse> getUserById(@PathVariable Long id, @CurrentUser User actor) {
         return ResponseEntity.ok(userManagementService.getUserById(id, actor));
     }
@@ -106,8 +106,12 @@ public class UserManagerController {
     public ResponseEntity<Map<String, String>> resetPassword(@PathVariable Long id,
                                                              @Valid @RequestBody PasswordResetRequest request,
                                                              @CurrentUser User actor) {
-        userManagementService.resetPassword(id, request.getReason(), actor);
-        return ResponseEntity.ok(Map.of("message", "Password reset successfully"));
+        boolean emailSent = userManagementService.resetPassword(id, request.getReason(), actor);
+        String message = emailSent
+                ? "Password reset successfully. Temporary password emailed to the user."
+                : "Password was reset, but the temporary password email could not be sent. "
+                        + "Contact the user and provide the temporary password through a secure channel.";
+        return ResponseEntity.ok(Map.of("message", message, "emailSent", String.valueOf(emailSent)));
     }
 
     @GetMapping("/signup-requests")

@@ -68,6 +68,10 @@ public class AuditRecommendationEntityMapper {
             recommendation.setActivities(request.getActivities());
         }
 
+        if (request.getAssignedAuditorEmails() != null && !request.getAssignedAuditorEmails().isEmpty()) {
+            recommendation.setAssignedAuditorEmails(String.join(",", request.getAssignedAuditorEmails()));
+        }
+
         recommendation.setAssignedFocalPerson(request.getFocalPerson());
         recommendation.setAssignedImplementingStaff(request.getImplementingStaff());
         recommendation.setValidationAuditor(request.getValidationAuditor());
@@ -176,6 +180,7 @@ public class AuditRecommendationEntityMapper {
         res.setAssignedFocalPerson(recommendation.getAssignedFocalPerson());
         res.setAssignedImplementingStaff(recommendation.getAssignedImplementingStaff());
         res.setAssignedAuditeeIds(recommendation.getAssignedAuditeeIds());
+        res.setAssignedAuditorEmails(recommendation.getAssignedAuditorEmails());
         res.setValidationAuditor(recommendation.getValidationAuditor());
         res.setWorkflowStatus(recommendation.getWorkflowStatus() != null
                 ? recommendation.getWorkflowStatus().name() : null);

@@ -1,6 +1,7 @@
 package com.rra.notification.service;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 import com.rra.notification.dto.NotificationRequest;
@@ -28,7 +29,7 @@ public class NotificationService {
 
     public NotificationResponse create(NotificationRequest req) {
         Notification n = new Notification();
-        n.setRecipientEmail(req.getRecipientEmail());
+        n.setRecipientEmail(normalizeEmail(req.getRecipientEmail()));
         n.setSubject(req.getSubject());
         n.setTitle(req.getTitle() == null || req.getTitle().isBlank() ? req.getSubject() : req.getTitle());
         n.setRecipientName(req.getRecipientName());
@@ -38,31 +39,32 @@ public class NotificationService {
         n.setRecommendationId(req.getRecommendationId());
         n.setRecommendationNumber(req.getRecommendationNumber());
         n.setEvidenceId(req.getEvidenceId());
+        n.setFileName(req.getFileName());
         n.setEmailDeliveryStatus(EmailDeliveryStatus.SKIPPED);
 
         Notification saved = repository.save(n);
-        emailService.sendAsync(req.getRecipientEmail(), n.getTitle(), req.getMessage())
+        emailService.sendAsync(n.getRecipientEmail(), n.getTitle(), req.getMessage())
             .whenComplete((status, error) -> emailStatusService.record(saved.getId(),
                 error == null && status != null ? status : EmailDeliveryStatus.FAILED));
         return toResponse(saved);
     }
 
     public List<NotificationResponse> findByRecipient(String email) {
-        return repository.findByRecipientEmailOrderByCreatedAtDesc(email).stream()
+        return repository.findByRecipientEmailIgnoreCaseOrderByCreatedAtDesc(email).stream()
                 .map(this::toResponse).collect(Collectors.toList());
     }
 
     public List<NotificationResponse> findUnread(String email) {
-        return repository.findByRecipientEmailAndIsReadFalseOrderByCreatedAtDesc(email).stream()
+        return repository.findByRecipientEmailIgnoreCaseAndIsReadFalseOrderByCreatedAtDesc(email).stream()
                 .map(this::toResponse).collect(Collectors.toList());
     }
 
     public long countUnread(String email) {
-        return repository.countByRecipientEmailAndIsReadFalse(email);
+        return repository.countByRecipientEmailIgnoreCaseAndIsReadFalse(email);
     }
 
     public void markAllRead(String email) {
-        repository.findByRecipientEmailAndIsReadFalseOrderByCreatedAtDesc(email)
+        repository.findByRecipientEmailIgnoreCaseAndIsReadFalseOrderByCreatedAtDesc(email)
                 .forEach(notification -> notification.setIsRead(true));
     }
 
@@ -99,10 +101,15 @@ public class NotificationService {
         res.setRecommendationId(n.getRecommendationId());
         res.setRecommendationNumber(n.getRecommendationNumber());
         res.setEvidenceId(n.getEvidenceId());
+        res.setFileName(n.getFileName());
         res.setEmailDeliveryStatus(n.getEmailDeliveryStatus() != null ? n.getEmailDeliveryStatus().name() : null);
         res.setEmailSent(n.getEmailSent());
         res.setIsRead(n.getIsRead());
         res.setCreatedAt(n.getCreatedAt() != null ? n.getCreatedAt().toString() : null);
         return res;
+    }
+
+    private static String normalizeEmail(String email) {
+        return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
     }
 }

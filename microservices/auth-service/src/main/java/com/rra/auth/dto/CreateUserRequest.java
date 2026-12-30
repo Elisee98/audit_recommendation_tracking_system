@@ -8,8 +8,12 @@ import jakarta.validation.constraints.Size;
 
 public class CreateUserRequest {
 
+    @NotBlank(message = "Full name is required")
+    @Size(max = 120, message = "Full name must be at most 120 characters")
+    private String fullName;
+
     @NotBlank(message = "User ID is required")
-    @Pattern(regexp = "^[a-zA-Z0-9_\\-]+$", message = "User ID must contain only letters, digits, underscores, or hyphens")
+    @Pattern(regexp = "^[a-zA-Z0-9_-]+$", message = "User ID must contain only letters, digits, underscores, or hyphens")
     @Size(min = 3, max = 50, message = "User ID must be between 3 and 50 characters")
     private String userId;
 
@@ -25,6 +29,9 @@ public class CreateUserRequest {
     @NotBlank(message = "Department is required")
     private String department;
 
+    @Size(max = 120, message = "Division must be at most 120 characters")
+    private String division;
+
     @Size(max = 120, message = "Sub-unit must be at most 120 characters")
     private String subUnit;
 
@@ -33,6 +40,9 @@ public class CreateUserRequest {
 
     public String getUserId() { return userId; }
     public void setUserId(String userId) { this.userId = userId; }
+
+    public String getFullName() { return fullName; }
+    public void setFullName(String fullName) { this.fullName = fullName; }
 
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
@@ -45,6 +55,9 @@ public class CreateUserRequest {
 
     public String getDepartment() { return department; }
     public void setDepartment(String department) { this.department = department; }
+
+    public String getDivision() { return division; }
+    public void setDivision(String division) { this.division = division; }
 
     public String getSubUnit() { return subUnit; }
     public void setSubUnit(String subUnit) { this.subUnit = subUnit; }

@@ -38,6 +38,9 @@ public class Evidence {
 
     @Column(nullable = false)
     private String uploadedBy;
+    /** Role of the uploader at upload time, used to group auditee vs auditor files. */
+    @Column(length = 64)
+    private String uploadedByRole;
 
     @Column(columnDefinition = "TEXT")
     private String description;
@@ -85,6 +88,8 @@ public class Evidence {
 
     public String getUploadedBy() { return uploadedBy; }
     public void setUploadedBy(String uploadedBy) { this.uploadedBy = uploadedBy; }
+    public String getUploadedByRole() { return uploadedByRole; }
+    public void setUploadedByRole(String uploadedByRole) { this.uploadedByRole = uploadedByRole; }
 
     public String getDescription() { return description; }
     public void setDescription(String description) { this.description = description; }

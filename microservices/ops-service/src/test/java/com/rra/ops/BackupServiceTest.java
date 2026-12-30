@@ -45,7 +45,7 @@ class BackupServiceTest {
         runner = mock(BackupCommandRunner.class);
         service = new BackupService(repository, runner,
                 "jdbc:postgresql://127.0.0.1:5432/ops_db",
-                "arts_app", "secret", storage.toString(), 30, "", "ops_db,auth_db");
+                "arts_app", "secret", storage.toString(), 30, "", "ops_db,auth_db", 7);
         when(repository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of());
         when(repository.save(any(Backup.class))).thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -238,5 +238,81 @@ class BackupServiceTest {
         assertEquals("SYSTEM", saved.getCreatedBy());
         assertEquals("Automated daily backup", saved.getDescription());
         verify(repository, never()).delete(any(Backup.class));
+    }
+
+    @Test
+    void crossDatabaseBackupTargetsOwnContainerHost() throws Exception {
+        when(repository.save(any(Backup.class))).thenAnswer(invocation -> {
+            Backup b = invocation.getArgument(0);
+            if (b.getStatus() == BackupStatus.IN_PROGRESS) {
+                createFileAt(b.getBackupFilePath());
+            }
+            return b;
+        });
+        when(runner.execute(any(), any())).thenReturn(new BackupCommandResult(0, "", false));
+
+        Backup result = service.createBackup(BackupType.MANUAL, "admin@rra.gov.rw", "cross-db", "auth_db");
+
+        assertEquals("auth_db", result.getDatabaseName());
+        ArgumentCaptor<List<String>> commandCaptor = ArgumentCaptor.forClass(List.class);
+        verify(runner).execute(commandCaptor.capture(), any());
+        List<String> command = commandCaptor.getValue();
+        int hostIndex = command.indexOf("-h") + 1;
+        // auth_db lives on db-auth, NOT on the ops-service's own host (127.0.0.1 in tests).
+        assertEquals("db-auth", command.get(hostIndex));
+    }
+
+    @Test
+    void failedBackupStoresErrorMessageForUi() {
+        when(runner.execute(any(), any())).thenReturn(new BackupCommandResult(1, "connection refused", false));
+
+        assertThrows(BusinessRuleException.class,
+                () -> service.createBackup(BackupType.MANUAL, "admin@rra.gov.rw", null, null));
+
+        ArgumentCaptor<Backup> captor = ArgumentCaptor.forClass(Backup.class);
+        verify(repository, org.mockito.Mockito.atLeast(2)).save(captor.capture());
+        Backup saved = captor.getValue();
+        assertEquals(BackupStatus.FAILED, saved.getStatus());
+        assertNotNull(saved.getErrorMessage());
+        assertTrue(saved.getErrorMessage().contains("exit code 1"));
+        assertTrue(saved.getErrorMessage().contains("connection refused"));
+    }
+
+    @Test
+    void retentionKeepsRecentFailuresButPurgesOldOnes() throws Exception {
+        Backup oldFailed = new Backup();
+        oldFailed.setId(1L);
+        oldFailed.setBackupFilePath("old-failed.sql");
+        oldFailed.setStatus(BackupStatus.FAILED);
+        oldFailed.setCreatedAt(LocalDateTime.now().minusDays(40));
+        createFileAt(storage.resolve("old-failed.sql").toString());
+
+        Backup recentFailed = new Backup();
+        recentFailed.setId(2L);
+        recentFailed.setBackupFilePath("recent-failed.sql");
+        recentFailed.setStatus(BackupStatus.FAILED);
+        recentFailed.setCreatedAt(LocalDateTime.now().minusDays(2));
+        createFileAt(storage.resolve("recent-failed.sql").toString());
+
+        Backup oldCompleted = new Backup();
+        oldCompleted.setId(3L);
+        oldCompleted.setBackupFilePath("old-completed.sql");
+        oldCompleted.setStatus(BackupStatus.COMPLETED);
+        oldCompleted.setCreatedAt(LocalDateTime.now().minusDays(40));
+        createFileAt(storage.resolve("old-completed.sql").toString());
+
+        when(repository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(oldFailed, recentFailed, oldCompleted));
+        when(repository.findById(1L)).thenReturn(Optional.of(oldFailed));
+        when(repository.findById(3L)).thenReturn(Optional.of(oldCompleted));
+
+        // Standalone sweep — no successful backup needed.
+        service.scheduledRetentionCleanup();
+
+        assertTrue(!Files.exists(storage.resolve("old-failed.sql")));
+        assertTrue(Files.exists(storage.resolve("recent-failed.sql")));
+        assertTrue(!Files.exists(storage.resolve("old-completed.sql")));
+        verify(repository).delete(oldFailed);
+        verify(repository).delete(oldCompleted);
+        verify(repository, never()).delete(recentFailed);
     }
 }

@@ -10,7 +10,11 @@ audit-frontend/.env.local
 audit-frontend/.env.*.local
 
 # ── Maven / Spring Boot ───────────────────
+<<<<<<< HEAD
 audit-backend/audit/target/
+=======
+microservices/*/target/
+>>>>>>> github/main
 *.class
 *.jar
 *.war
@@ -18,8 +22,26 @@ audit-backend/audit/target/
 *.ear
 
 # ── Spring Boot secrets (never commit real credentials) ──
+<<<<<<< HEAD
 audit-backend/audit/src/main/resources/application.properties
 microservices/*/src/main/resources/application-local.properties
+=======
+# Global: any service's local profile secrets, at any depth.
+application-local.properties
+**/application-local.properties
+!**/application-local.properties.example
+
+# ── Secrets of any kind (keys / keystores / dotenv) ──
+**/.env
+**/.env.*
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+secrets/
+>>>>>>> github/main
 
 # ── IDE / OS ──────────────────────────────
 .idea/
@@ -31,7 +53,11 @@ Thumbs.db
 *.swo
 
 # ── User uploads (runtime data, not source code) ──
+<<<<<<< HEAD
 audit-backend/audit/uploads/
+=======
+uploads/
+>>>>>>> github/main
 
 # ── Backups (may contain database dumps) ──
 backups/
@@ -40,13 +66,24 @@ backups/
 *.log
 logs/
 
+<<<<<<< HEAD
 # ── Legacy / duplicate backends (not part of microservices architecture) ──
 audit-backend/
 arts-evidence/
 arts-notification/
 arts-report/
 
+=======
+>>>>>>> github/main
 # ── Test server deployment artifacts ──────
 deployment/.env
 deployment/backend-test-server.env
 deployment/frontend-test-server.env
+<<<<<<< HEAD
+=======
+
+# Local dev junctions that alias the microservice dirs (must never be committed)
+arts-evidence/
+arts-notification/
+arts-report/
+>>>>>>> github/main

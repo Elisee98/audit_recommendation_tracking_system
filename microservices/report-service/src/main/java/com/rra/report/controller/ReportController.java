@@ -7,10 +7,16 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
 import com.rra.report.dto.*;
-import com.rra.report.security.CurrentUser;
+import com.rra.common.security.CurrentUser;
+import com.rra.common.security.JwtUtil;
 import com.rra.report.security.ReportAccessPolicy;
 import com.rra.report.service.ReportService;
+import com.rra.report.service.SummaryMatrixExporter;
+import com.rra.report.service.SummaryMatrixService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -21,12 +27,21 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/reports")
 public class ReportController {
 
+    private static final Logger log = LoggerFactory.getLogger(ReportController.class);
+
     private final ReportService reportService;
     private final ReportAccessPolicy accessPolicy;
+    private final JwtUtil jwtUtil;
+    private final SummaryMatrixService summaryMatrixService;
+    private final SummaryMatrixExporter summaryMatrixExporter;
 
-    public ReportController(ReportService reportService, ReportAccessPolicy accessPolicy) {
+    public ReportController(ReportService reportService, ReportAccessPolicy accessPolicy, JwtUtil jwtUtil,
+                            SummaryMatrixService summaryMatrixService, SummaryMatrixExporter summaryMatrixExporter) {
         this.reportService = reportService;
         this.accessPolicy = accessPolicy;
+        this.jwtUtil = jwtUtil;
+        this.summaryMatrixService = summaryMatrixService;
+        this.summaryMatrixExporter = summaryMatrixExporter;
     }
 
     @PostMapping("/generate")
@@ -34,9 +49,12 @@ public class ReportController {
             @Valid @RequestBody ReportRequest request,
             @CurrentUser String userEmail,
             @RequestHeader(value = "Authorization", required = false) String authToken,
-            @RequestHeader(value = "X-User-Department", required = false) String userDepartment) throws IOException {
+            @RequestHeader(value = "X-User-Department", required = false) String userDepartment,
+            HttpServletRequest servletRequest) throws IOException {
         return ResponseEntity.ok(reportService.generate(
-                request, userEmail, authToken, userDepartment, accessPolicy.isDepartmentScoped()));
+                request, userEmail, authToken,
+                resolveUserDepartment(userDepartment, authToken, servletRequest),
+                accessPolicy.isDepartmentScoped()));
     }
 
     @GetMapping
@@ -78,22 +96,98 @@ public class ReportController {
      * department arrives here as {@code department}. Department-scoped users are
      * always pinned to their own department, matching the monolith
      * {@code DashboardService#getDashboardStats}.
+     *
+     * <p>Department resolution is trusted in this order: the verified JWT
+     * {@code department} claim first, then the filter-injected
+     * {@code X-User-Department} header (also JWT-derived). A raw client header
+     * that disagrees with the JWT is ignored and logged, so a scoped caller
+     * cannot widen their own scope.
      */
     @GetMapping("/stats")
     public ResponseEntity<StatsResponse> stats(
             @RequestParam(required = false) String department,
             @RequestHeader(value = "Authorization", required = false) String authToken,
-            @RequestHeader(value = "X-User-Department", required = false) String userDepartment) {
+            @RequestHeader(value = "X-User-Department", required = false) String userDepartment,
+            HttpServletRequest request) {
         return ResponseEntity.ok(reportService.stats(
-                authToken, userDepartment, accessPolicy.isDepartmentScoped(), department));
+                authToken, resolveUserDepartment(userDepartment, authToken, request),
+                accessPolicy.isDepartmentScoped(), department));
     }
 
     @GetMapping("/trend")
     public ResponseEntity<List<DashboardTrendPoint>> trend(
             @RequestHeader(value = "Authorization", required = false) String authToken,
-            @RequestHeader(value = "X-User-Department", required = false) String userDepartment) {
+            @RequestHeader(value = "X-User-Department", required = false) String userDepartment,
+            HttpServletRequest request) {
         return ResponseEntity.ok(reportService.trend(
-                authToken, userDepartment, accessPolicy.isDepartmentScoped()));
+                authToken, resolveUserDepartment(userDepartment, authToken, request),
+                accessPolicy.isDepartmentScoped()));
+    }
+
+    /**
+     * Summary Matrix JSON preview for the selected reporting period.
+     * Backend enforces Director IA / Unit Director / Team Leader QMS scoping.
+     */
+    @GetMapping("/summary-matrix")
+    public ResponseEntity<SummaryMatrixResponse> summaryMatrix(
+            @RequestParam(required = false) String dateFrom,
+            @RequestParam(required = false) String dateTo,
+            @CurrentUser String userEmail,
+            @RequestHeader(value = "Authorization", required = false) String authToken,
+            @RequestHeader(value = "X-User-Department", required = false) String userDepartment,
+            HttpServletRequest request) {
+        return ResponseEntity.ok(summaryMatrixService.build(
+                parseMatrixDate(dateFrom, "dateFrom"), parseMatrixDate(dateTo, "dateTo"),
+                userEmail, authToken,
+                resolveUserDepartment(userDepartment, authToken, request)));
+    }
+
+    /**
+     * Summary Matrix .xlsx export for the selected reporting period.
+     * Same period filter + role scope as the JSON preview; filename carries the period.
+     */
+    @GetMapping("/summary-matrix/export/xlsx")
+    public ResponseEntity<byte[]> exportSummaryMatrix(
+            @RequestParam(required = false) String dateFrom,
+            @RequestParam(required = false) String dateTo,
+            @CurrentUser String userEmail,
+            @RequestHeader(value = "Authorization", required = false) String authToken,
+            @RequestHeader(value = "X-User-Department", required = false) String userDepartment,
+            HttpServletRequest request) throws IOException {
+        LocalDate from = parseMatrixDate(dateFrom, "dateFrom");
+        LocalDate to = parseMatrixDate(dateTo, "dateTo");
+        SummaryMatrixResponse matrix = summaryMatrixService.build(
+                from, to, userEmail, authToken,
+                resolveUserDepartment(userDepartment, authToken, request));
+        byte[] content = summaryMatrixExporter.toXlsx(matrix);
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
+        headers.setContentDispositionFormData("attachment", summaryMatrixFilename(from, to));
+        headers.setContentLength(content.length);
+
+        return ResponseEntity.ok().headers(headers).body(content);
+    }
+
+    /**
+     * Lenient date parser: absent/blank means unbounded; otherwise strict ISO yyyy-MM-dd.
+     * Blank strings (e.g. All periods sending dateFrom=) must not become HTTP 400 —
+     * that was the "Malformed or invalid request [BAD_REQUEST]" users saw.
+     */
+    private static LocalDate parseMatrixDate(String value, String name) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (Exception e) {
+            throw new IllegalArgumentException("Invalid reporting period: " + name + " must be yyyy-MM-dd");
+        }
+    }
+
+    private static String summaryMatrixFilename(LocalDate from, LocalDate to) {
+        String range = (from != null || to != null)
+                ? "_" + (from != null ? from.toString() : "start") + "_to_" + (to != null ? to.toString() : "now")
+                : "_all_periods";
+        return "ARTS_Summary_Matrix" + range + ".xlsx";
     }
 
     @GetMapping("/export/excel")
@@ -105,9 +199,11 @@ public class ReportController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
             @RequestHeader(value = "Authorization", required = false) String authToken,
-            @RequestHeader(value = "X-User-Department", required = false) String userDepartment) throws IOException {
+            @RequestHeader(value = "X-User-Department", required = false) String userDepartment,
+            HttpServletRequest request) throws IOException {
         byte[] content = reportService.exportExcel(department, auditScope, sortBy, sortDir,
-                dateFrom, dateTo, userDepartment, accessPolicy.isDepartmentScoped(), authToken);
+                dateFrom, dateTo, resolveUserDepartment(userDepartment, authToken, request),
+                accessPolicy.isDepartmentScoped(), authToken);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
@@ -127,9 +223,11 @@ public class ReportController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateFrom,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dateTo,
             @RequestHeader(value = "Authorization", required = false) String authToken,
-            @RequestHeader(value = "X-User-Department", required = false) String userDepartment) throws IOException {
+            @RequestHeader(value = "X-User-Department", required = false) String userDepartment,
+            HttpServletRequest request) throws IOException {
         byte[] content = reportService.exportPdf(department, auditScope, sortBy, sortDir,
-                dateFrom, dateTo, userDepartment, accessPolicy.isDepartmentScoped(), authToken);
+                dateFrom, dateTo, resolveUserDepartment(userDepartment, authToken, request),
+                accessPolicy.isDepartmentScoped(), authToken);
 
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_PDF);
@@ -174,5 +272,49 @@ public class ReportController {
             return "_from_" + from;
         }
         return "_until_" + to;
+    }
+
+    /**
+     * Trusted department for a department-scoped caller.
+     *
+     * <p>Order: (1) the verified JWT {@code department} claim from
+     * {@code Authorization: Bearer}; (2) the {@code X-User-Department} header,
+     * which {@code JwtAuthFilter} already overrides with the JWT-derived value;
+     * (3) the request-scoped wrapper value. A caller-supplied header that
+     * disagrees with the JWT is ignored (JWT wins) and logged, so a scoped
+     * caller can never widen their own scope by spoofing the header.
+     *
+     * <p>Returns {@code null} when neither source knows the department; the
+     * service layer then treats the caller as unscoped-but-empty (no guessing).
+     */
+    private String resolveUserDepartment(String headerDepartment, String authToken,
+                                         HttpServletRequest request) {
+        String jwtDepartment = null;
+        if (authToken != null && authToken.startsWith("Bearer ") && jwtUtil != null) {
+            try {
+                jwtDepartment = jwtUtil.extractDepartment(authToken.substring(7));
+            } catch (Exception ignored) {
+                jwtDepartment = null;
+            }
+        }
+        String header = headerDepartment != null ? headerDepartment.trim() : null;
+        if (jwtDepartment != null && !jwtDepartment.isBlank()) {
+            String trusted = jwtDepartment.trim();
+            if (header != null && !header.isBlank() && !header.equalsIgnoreCase(trusted)) {
+                log.warn("Ignoring spoofed X-User-Department '{}' (JWT department '{}')",
+                        header, trusted);
+            }
+            return trusted;
+        }
+        if (header != null && !header.isBlank()) {
+            return header;
+        }
+        if (request != null) {
+            String wrapped = request.getHeader("X-User-Department");
+            if (wrapped != null && !wrapped.isBlank()) {
+                return wrapped.trim();
+            }
+        }
+        return null;
     }
 }

@@ -25,9 +25,11 @@ export const getSignupApprovalDelegated = () =>
 
 export const logout = (navigateFn) => {
   localStorage.removeItem('jwtToken');
+  localStorage.removeItem('sessionLastActivity');
   localStorage.removeItem('userEmail');
   localStorage.removeItem('userRole');
   localStorage.removeItem('userDepartment');
+  localStorage.removeItem('userDivision');
   localStorage.removeItem('userSubUnit');
   localStorage.removeItem('userId');
   localStorage.removeItem('signupApprovalDelegated');
@@ -47,9 +49,6 @@ export const isAuditor = (role) =>
 /** Department focal person or staff — may submit recommendation evidence. */
 export const canSubmitDepartmentEvidence = (role) => role === ROLES.DEPARTMENTAL_STAFF;
 
-/** Only the department DIRECTOR may assign an IA-dispatched recommendation to auditees. */
-export const canAssignAuditees = (role) => role === ROLES.DIRECTOR;
-
 /** Auditee = the audited department user. Only sees recommendations after dispatch. */
 export const isAuditee = (role) => role === ROLES.DEPARTMENTAL_STAFF;
 
@@ -62,6 +61,10 @@ export const isDepartmentalLeader = (role) =>
   role === ROLES.DIRECTOR ||
   role === ROLES.ASSISTANT_COMMISSIONER ||
   role === ROLES.COMMISSIONER;
+
+/** Summary Matrix: Director IA, Unit Director (DIRECTOR), Team Leader QMS. */
+export const canAccessSummaryMatrix = (role) =>
+  role === ROLES.DIRECTOR_IA || role === ROLES.DIRECTOR || role === ROLES.TEAM_LEADER_QMS;
 
 /** Department-scoped users (staff + leadership). */
 export const isDepartmentScopedUser = (role) =>
@@ -108,7 +111,7 @@ export const canApproveSignups = (role, delegated = false) =>
   isManagementRole(role) ||
   ((role === ROLES.INTERNAL_AUDITOR || role === ROLES.QMS_AUDITOR) && delegated === true);
 
-export const canManageSignupApprovalDelegation = (role) => role === ROLES.ADMIN;
+export const canManageSignupApprovalDelegation = (role) => role === ROLES.ADMIN || isManagementRole(role);
 export const isEligibleForSignupApprovalDelegation = isAuditor;
 
 // ── Display helpers ────────────────────────────────────────────

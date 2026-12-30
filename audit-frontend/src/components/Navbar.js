@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  getUserRole, getUserEmail, logout,
-  canUploadRecommendations, isAuditor,
+  getUserRole, getUserEmail, getUserDepartment, isDepartmentalLeader, logout,
+  canUploadRecommendations, isAuditor, canAccessSummaryMatrix,
   canAccessAdminFeatures, canAccessUserManagement, canManageExistingUsers, canSubmitDepartmentEvidence,
-  canAssignAuditees,
   getSignupApprovalDelegated, isManagementRole, canRequestMeetings,
 } from '../utils/roleUtils';
 import { userManagementService } from '../services/api';
@@ -31,6 +30,7 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
   const [signupApprovalDelegated, setSignupApprovalDelegated] = useState(getSignupApprovalDelegated());
 
   const departmentMonitoring = canSubmitDepartmentEvidence(userRole);
+  const departmentScoped = departmentMonitoring || isDepartmentalLeader(userRole);
   const directorMonitoring = isManagementRole(userRole);
   const monitoringOn = activePage === 'auditor-monitoring' || activePage === 'department-monitoring' || activePage === 'director-monitoring';
   const monitoringBase = directorMonitoring ? '/director/monitoring' : departmentMonitoring ? '/department/monitoring' : '/audit/monitoring';
@@ -161,6 +161,33 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
             <span className="nav-label">Dashboard</span>
           </button>
 
+          {(canAccessAdminFeatures(userRole) || userRole === 'DIRECTOR_IA') && (
+            <>
+              <div className="nav-section-label"><span>Administration</span></div>
+              {canAccessAdminFeatures(userRole) && (
+                <button className={`nav-item${active('department-auditors')}`} onClick={() => navigate('/department-auditors')} title="Department Auditors">
+                  <svg className="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="9" cy="8" r="3" />
+                    <path d="M3 20v-1a6 6 0 0 1 12 0v1" />
+                    <path d="M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.6V20" />
+                  </svg>
+                  <span className="nav-label">Department Auditors</span>
+                </button>
+              )}
+              {userRole === 'DIRECTOR_IA' && (
+                <button className={`nav-item${active('ia-delegations')}`} onClick={() => navigate('/ia-delegations')} title="IA Delegations">
+                  <svg className="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="8" cy="8" r="3" />
+                    <path d="M2.5 20v-1a5.5 5.5 0 0 1 11 0v1" />
+                    <path d="M16 11h6m-3-3v6" />
+                    <path d="M16 4h5v5" />
+                  </svg>
+                  <span className="nav-label">IA Delegations</span>
+                </button>
+              )}
+            </>
+          )}
+
           {/* ── Reports dropdown ── */}
           <div className="nav-reports">
             <button
@@ -184,7 +211,12 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
 
             <div className={`nav-reports-card${reportsOpen ? ' open' : ''}`} aria-hidden={!reportsOpen}>
               <div className="nav-reports-card-inner">
-                {contextDept && (
+                {departmentScoped ? (
+                  <div className="nav-reports-context">
+                    <span className="nav-reports-context-label">Department:</span>
+                    <span className="nav-reports-context-name" title={getUserDepartment() || ''}>{getUserDepartment() || 'Not assigned'}</span>
+                  </div>
+                ) : contextDept && (
                   <div className="nav-reports-context">
                     <span className="nav-reports-context-label">Context:</span>
                     <span className="nav-reports-context-name" title={contextDept}>{contextDept}</span>
@@ -210,27 +242,51 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
                 </button>
 
                 <button
-                  className={`nav-reports-row nav-reports-row--open${statusParam === 'OPEN' ? ' active' : ''}`}
-                  onClick={() => goToReports('OPEN')}
+                  className={`nav-reports-row nav-reports-row--not-implemented${statusParam === 'NOT_IMPLEMENTED' ? ' active' : ''}`}
+                  onClick={() => goToReports('NOT_IMPLEMENTED')}
                 >
                   <span className="nav-reports-chip">
                     <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
                     </svg>
                   </span>
-                  <span className="nav-reports-row-label">Open recommendations</span>
+                  <span className="nav-reports-row-label">Not Implemented</span>
                 </button>
 
                 <button
-                  className={`nav-reports-row nav-reports-row--closed${statusParam === 'CLOSED' ? ' active' : ''}`}
-                  onClick={() => goToReports('CLOSED')}
+                  className={`nav-reports-row nav-reports-row--partially-implemented${statusParam === 'PARTIALLY_IMPLEMENTED' ? ' active' : ''}`}
+                  onClick={() => goToReports('PARTIALLY_IMPLEMENTED')}
                 >
                   <span className="nav-reports-chip">
-                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
+                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
                     </svg>
                   </span>
-                  <span className="nav-reports-row-label">Closed recommendations</span>
+                  <span className="nav-reports-row-label">Partially Implemented</span>
+                </button>
+
+                <button
+                  className={`nav-reports-row nav-reports-row--fully-implemented${statusParam === 'FULLY_IMPLEMENTED' ? ' active' : ''}`}
+                  onClick={() => goToReports('FULLY_IMPLEMENTED')}
+                >
+                  <span className="nav-reports-chip">
+                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                    </svg>
+                  </span>
+                  <span className="nav-reports-row-label">Fully Implemented</span>
+                </button>
+
+                <button
+                  className={`nav-reports-row nav-reports-row--beyond-control${statusParam === 'BEYOND_RRA_MANAGEMENT_CONTROL' ? ' active' : ''}`}
+                  onClick={() => goToReports('BEYOND_RRA_MANAGEMENT_CONTROL')}
+                >
+                  <span className="nav-reports-chip">
+                    <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+                    </svg>
+                  </span>
+                  <span className="nav-reports-row-label">Beyond RRA Management Control</span>
                 </button>
 
                 {userRole && isManagementRole(userRole) && (
@@ -245,6 +301,21 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
                       </svg>
                     </span>
                     <span className="nav-reports-row-label">Action</span>
+                  </button>
+                )}
+                {userRole && canAccessSummaryMatrix(userRole) && (
+                  <button
+                    className={`nav-reports-row nav-reports-row--progress${location.pathname.startsWith('/reports/summary-matrix') ? ' active' : ''}`}
+                    onClick={() => navigate('/reports/summary-matrix')}
+                  >
+                    <span className="nav-reports-chip">
+                      <svg className="nav-reports-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="3" width="18" height="18" rx="2" />
+                        <line x1="3" y1="9" x2="21" y2="9" />
+                        <line x1="9" y1="21" x2="9" y2="9" />
+                      </svg>
+                    </span>
+                    <span className="nav-reports-row-label">Summary Matrix</span>
                   </button>
                 )}
                 </div>
@@ -402,18 +473,6 @@ const Navbar = ({ children, activePage, onReportsFilterClick, pendingCounts = {}
                 <line x1="9" y1="12" x2="15" y2="12" /><line x1="9" y1="16" x2="13" y2="16" />
               </svg>
               <span className="nav-label">Validate &amp; Review</span>
-            </button>
-          )}
-
-          {/* Assign to Auditees — department DIRECTOR only */}
-          {userRole && canAssignAuditees(userRole) && (
-            <button className={`nav-item${active('department-director-assign')}`} onClick={() => navigate('/department/director-assign')} title="Assign to Auditees">
-              <svg className="nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
-                <circle cx="8.5" cy="7" r="4" />
-                <line x1="20" y1="8" x2="20" y2="14" /><line x1="17" y1="11" x2="23" y2="11" />
-              </svg>
-              <span className="nav-label">Assign to Auditees</span>
             </button>
           )}
 

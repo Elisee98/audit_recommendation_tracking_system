@@ -9,7 +9,7 @@ import java.util.stream.Collectors;
 import com.rra.ops.dto.BackupRequest;
 import com.rra.ops.dto.BackupResponse;
 import com.rra.ops.model.Backup;
-import com.rra.ops.security.CurrentUser;
+import com.rra.common.security.CurrentUser;
 import com.rra.ops.security.OpsAccessPolicy;
 import com.rra.ops.service.BackupService;
 import org.springframework.core.io.InputStreamResource;
@@ -64,6 +64,7 @@ public class BackupController {
         response.setDescription(backup.getDescription());
         response.setRestoredAt(backup.getRestoredAt());
         response.setRestoredBy(backup.getRestoredBy());
+        response.setErrorMessage(backup.getErrorMessage());
         return response;
     }
 

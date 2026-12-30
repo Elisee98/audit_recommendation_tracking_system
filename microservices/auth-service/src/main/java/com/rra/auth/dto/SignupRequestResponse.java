@@ -6,9 +6,11 @@ public class SignupRequestResponse {
 
     private Long id;
     private String userId;
+    private String fullName;
     private String email;
     private String phone;
     private String department;
+    private String division;
     private String requestedRole;
     private String status;
     private String rejectionReason;
@@ -16,14 +18,16 @@ public class SignupRequestResponse {
 
     public SignupRequestResponse() {}
 
-    public SignupRequestResponse(Long id, String userId, String email, String phone, String department,
-                                 String requestedRole, String status, String rejectionReason,
+    public SignupRequestResponse(Long id, String userId, String fullName, String email, String phone, String department,
+                                 String division, String requestedRole, String status, String rejectionReason,
                                  LocalDateTime createdAt) {
         this.id = id;
         this.userId = userId;
+        this.fullName = fullName;
         this.email = email;
         this.phone = phone;
         this.department = department;
+        this.division = division;
         this.requestedRole = requestedRole;
         this.status = status;
         this.rejectionReason = rejectionReason;
@@ -36,6 +40,9 @@ public class SignupRequestResponse {
     public String getUserId() { return userId; }
     public void setUserId(String userId) { this.userId = userId; }
 
+    public String getFullName() { return fullName; }
+    public void setFullName(String fullName) { this.fullName = fullName; }
+
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
 
@@ -44,6 +51,9 @@ public class SignupRequestResponse {
 
     public String getDepartment() { return department; }
     public void setDepartment(String department) { this.department = department; }
+
+    public String getDivision() { return division; }
+    public void setDivision(String division) { this.division = division; }
 
     public String getRequestedRole() { return requestedRole; }
     public void setRequestedRole(String requestedRole) { this.requestedRole = requestedRole; }

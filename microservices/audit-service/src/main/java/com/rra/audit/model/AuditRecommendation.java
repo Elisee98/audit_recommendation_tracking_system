@@ -22,7 +22,7 @@ public class AuditRecommendation {
     @Column(unique = true, nullable = false)
     private String recommendationNumber;
 
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String auditTeam;
 
     @Column(nullable = false)
@@ -33,9 +33,10 @@ public class AuditRecommendation {
     @Column(nullable = false)
     private String reportTitle;
 
+    @Column(columnDefinition = "TEXT")
     private String reportScope;
 
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "TEXT")
     private String findingTitle;
 
     @Column(nullable = false, columnDefinition = "TEXT")
@@ -73,6 +74,7 @@ public class AuditRecommendation {
 
     private String responsibleUnit;
 
+    @Column(columnDefinition = "TEXT")
     private String responsibleStaff;
 
     /** Granular routing target (new dispatch pipeline); partially nullable for legacy flat-department records. */
@@ -83,6 +85,15 @@ public class AuditRecommendation {
     private String targetUnit;
 
     /** Comma-separated auditee identifiers assigned by the department DIRECTOR after IA dispatch. */
+
+    /**
+     * Comma-separated responsible-auditor emails assigned to this recommendation
+     * by the department director after IA dispatch (or immediately on creation).
+     * The validation queue for an auditor is driven by this field + workflow
+     * status — never by the uploader alone.
+     */
+    @Column(columnDefinition = "TEXT")
+    private String assignedAuditorEmails;
     private String assignedAuditeeIds;
 
     @Enumerated(EnumType.STRING)
@@ -92,6 +103,7 @@ public class AuditRecommendation {
     @Column(columnDefinition = "TEXT")
     private String implementationStatusJustification;
 
+    @Column(columnDefinition = "TEXT")
     private String auditorFollowUp;
 
     @ElementCollection
@@ -277,6 +289,8 @@ public class AuditRecommendation {
     public String getTargetUnit() { return targetUnit; }
     public void setTargetUnit(String targetUnit) { this.targetUnit = targetUnit; }
 
+    public String getAssignedAuditorEmails() { return assignedAuditorEmails; }
+    public void setAssignedAuditorEmails(String assignedAuditorEmails) { this.assignedAuditorEmails = assignedAuditorEmails; }
     public String getAssignedAuditeeIds() { return assignedAuditeeIds; }
     public void setAssignedAuditeeIds(String assignedAuditeeIds) { this.assignedAuditeeIds = assignedAuditeeIds; }
 

@@ -6,6 +6,8 @@ public class DepartmentResponseRequest {
     private String personCarriedOut;
     private String description;
     private String comment;
+    private String departmentClaimedStatus;
+    private String departmentClaimedStatusJustification;
 
     public String getImplementationActivities() { return implementationActivities; }
     public void setImplementationActivities(String implementationActivities) { this.implementationActivities = implementationActivities; }
@@ -18,4 +20,10 @@ public class DepartmentResponseRequest {
 
     public String getComment() { return comment; }
     public void setComment(String comment) { this.comment = comment; }
+
+    public String getDepartmentClaimedStatus() { return departmentClaimedStatus; }
+    public void setDepartmentClaimedStatus(String departmentClaimedStatus) { this.departmentClaimedStatus = departmentClaimedStatus; }
+
+    public String getDepartmentClaimedStatusJustification() { return departmentClaimedStatusJustification; }
+    public void setDepartmentClaimedStatusJustification(String departmentClaimedStatusJustification) { this.departmentClaimedStatusJustification = departmentClaimedStatusJustification; }
 }

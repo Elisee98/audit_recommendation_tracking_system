@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -133,5 +134,25 @@ class DepartmentEvidenceUploadParityTest {
 
         verify(notificationClient).notifyStandaloneEvidence(any(), eq("Revenue"),
                 eq("staff@rra.gov.rw"), any(), eq("QMS"), eq("Bearer test-token"));
+    }
+
+    @Test
+    void linkedUploadForwardsDepartmentSoOnlyResponsibleAuditorsAreNotified() throws Exception {
+        authenticate("DEPARTMENTAL_STAFF");
+
+        service.upload(null, 42L, "follow-up evidence", "staff@rra.gov.rw", "Bearer test-token", "Revenue");
+
+        verify(notificationClient).notifyEvidenceUploaded(any(), eq(42L), isNull(),
+                eq("staff@rra.gov.rw"), eq("Bearer test-token"), eq("Revenue"), isNull());
+    }
+
+    @Test
+    void linkedUploadWithoutDepartmentKeepsLegacyRoleFanOut() throws Exception {
+        authenticate("DEPARTMENTAL_STAFF");
+
+        service.upload(null, 42L, "follow-up evidence", "staff@rra.gov.rw", "Bearer test-token");
+
+        verify(notificationClient).notifyEvidenceUploaded(any(), eq(42L), isNull(),
+                eq("staff@rra.gov.rw"), eq("Bearer test-token"), isNull(), isNull());
     }
 }

@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -13,6 +15,10 @@ import com.rra.evidence.model.Evidence;
 import com.rra.evidence.client.NotificationClient;
 import com.rra.evidence.repository.EvidenceRepository;
 import com.rra.evidence.security.EvidenceAccessPolicy;
+import com.rra.common.security.JwtUtil;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.AccessDeniedException;
@@ -28,33 +34,40 @@ public class EvidenceService {
     private final FileSecurityScanService fileSecurityScanService;
     private final NotificationClient notificationClient;
     private final EvidenceAccessPolicy accessPolicy;
+    private final JwtUtil jwtUtil;
     private final Path storagePath;
+
+    /** Max size for a single evidence file in a multi-file upload (25 MB). */
+    private static final long MAX_UPLOAD_SIZE = 25L * 1024 * 1024;
 
     @Autowired
     public EvidenceService(EvidenceRepository repository,
                            FileSecurityScanService fileSecurityScanService,
                            NotificationClient notificationClient,
                            EvidenceAccessPolicy accessPolicy,
+                           JwtUtil jwtUtil,
                            @Value("${evidence.storage.path:./uploads/evidence}") String storagePath) {
-        this(repository, fileSecurityScanService, notificationClient, storagePath, accessPolicy);
+        this(repository, fileSecurityScanService, notificationClient, storagePath, accessPolicy, jwtUtil);
     }
 
     public EvidenceService(EvidenceRepository repository,
                            FileSecurityScanService fileSecurityScanService,
                            NotificationClient notificationClient,
                            String storagePath) {
-        this(repository, fileSecurityScanService, notificationClient, storagePath, new EvidenceAccessPolicy());
+        this(repository, fileSecurityScanService, notificationClient, storagePath, new EvidenceAccessPolicy(), null);
     }
 
     private EvidenceService(EvidenceRepository repository,
                             FileSecurityScanService fileSecurityScanService,
                             NotificationClient notificationClient,
                             String storagePath,
-                            EvidenceAccessPolicy accessPolicy) {
+                            EvidenceAccessPolicy accessPolicy,
+                            JwtUtil jwtUtil) {
         this.repository = repository;
         this.fileSecurityScanService = fileSecurityScanService;
         this.notificationClient = notificationClient;
         this.accessPolicy = accessPolicy;
+        this.jwtUtil = jwtUtil;
         this.storagePath = Paths.get(storagePath).toAbsolutePath().normalize();
         try {
             Files.createDirectories(this.storagePath);
@@ -65,20 +78,110 @@ public class EvidenceService {
 
     public EvidenceResponse upload(MultipartFile file, Long recommendationId,
                                    String description, String userEmail, String authToken) throws IOException {
-        Evidence ev = new Evidence();
-        ev.setAuditRecommendationId(recommendationId);
-        ev.setUploadedBy(userEmail);
-        ev.setDescription(description);
-
-        if (file != null && !file.isEmpty()) {
-            fileSecurityScanService.scan(file);
-            storeFile(file, ev);
-        }
-
-        EvidenceResponse response = toResponse(repository.save(ev));
-        notificationClient.notifyEvidenceUploaded(response.getId(), recommendationId, response.getFileName(), userEmail, authToken);
-        return response;
+        return upload(file, recommendationId, description, userEmail, authToken, null);
     }
+
+    /**
+     * Linked evidence upload. When the caller's department is known (JWT claim or
+     * explicit header), only the responsible auditors for that department are
+     * notified; otherwise the legacy all-audit-roles fan-out applies.
+     */
+   public EvidenceResponse upload(MultipartFile file, Long recommendationId,
+   String description, String userEmail, String authToken,
+   String userDepartment) throws IOException {
+   return upload(file, recommendationId, description, userEmail, authToken, userDepartment, null);
+   }
+
+   /**
+   * Linked evidence upload. When the caller's department is known (JWT claim or
+   * explicit header), only the responsible auditors for that department are
+   * notified; otherwise the legacy all-audit-roles fan-out applies.
+   *
+   * The uploader's department and role are persisted so the viewer can attribute
+   * the file: department for scoping, role to separate the auditee's evidence
+   * from the auditor's appendix.
+   */
+   public EvidenceResponse upload(MultipartFile file, Long recommendationId,
+   String description, String userEmail, String authToken,
+   String userDepartment, String userRole) throws IOException {
+   EvidenceResponse response = persistEvidence(file, recommendationId, description,
+           userEmail, userDepartment, userRole, authToken);
+   notificationClient.notifyEvidenceUploaded(response.getId(), recommendationId, response.getFileName(),
+           userEmail, authToken, response.getSubmitterDepartment(), null);
+   return response;
+   }
+
+   /** Persist one evidence row without notifying — shared by single and batch uploads. */
+   private EvidenceResponse persistEvidence(MultipartFile file, Long recommendationId,
+                                            String description, String userEmail,
+                                            String userDepartment, String userRole,
+                                            String authToken) throws IOException {
+       Evidence ev = new Evidence();
+       ev.setAuditRecommendationId(recommendationId);
+       ev.setUploadedBy(userEmail);
+       ev.setDescription(description);
+       String department = departmentOrJwtClaim(userDepartment, authToken);
+       ev.setSubmitterDepartment(department);
+       ev.setUploadedByRole(userRole != null && !userRole.isBlank() ? userRole.trim() : currentUploaderRole());
+
+       if (file != null && !file.isEmpty()) {
+           fileSecurityScanService.scan(file);
+           storeFile(file, ev);
+       }
+       return toResponse(repository.save(ev));
+   }
+
+   /**
+    * Multi-file evidence upload linked to one recommendation. Lets the focal
+    * person attach several files in a single submission instead of one at a
+    * time. Each valid file is persisted as its own {@link Evidence} row via the
+    * same {@link #upload} path (scan, store, attribute, notify), so behaviour is
+    * identical to uploading them one-by-one — only the round-trip is batched.
+    *
+    * <p>Empty/oversized files are skipped and reported in {@code rejected}
+    * rather than failing the whole request, mirroring
+    * {@link SupportingFileService#upload}. Returns
+    * {@code { uploaded: [EvidenceResponse...], rejected: [{fileName, reason}] }}.
+    */
+   public Map<String, Object> uploadMultiple(MultipartFile[] files, Long recommendationId,
+                                             String description, String userEmail, String authToken,
+                                             String userDepartment, String userRole) throws IOException {
+       List<EvidenceResponse> uploaded = new ArrayList<>();
+       List<Map<String, Object>> rejected = new ArrayList<>();
+       for (MultipartFile file : files == null ? new MultipartFile[0] : files) {
+           String originalName = file == null ? "" : file.getOriginalFilename();
+           if (file == null || file.isEmpty()) {
+               rejected.add(Map.of("fileName", originalName, "reason", "empty file"));
+               continue;
+           }
+           if (file.getSize() > MAX_UPLOAD_SIZE) {
+               rejected.add(Map.of("fileName", originalName, "reason", "file is larger than 25 MB"));
+               continue;
+           }
+           try {
+               uploaded.add(persistEvidence(file, recommendationId, description,
+                       userEmail, userDepartment, userRole, authToken));
+           } catch (RuntimeException ex) {
+               rejected.add(Map.of("fileName", originalName, "reason", ex.getMessage()));
+           }
+       }
+       // One notification per submission instead of one per file (dedupes batches).
+       // Multi-file uploads carry no single evidence id, so the bell routes on
+       // recommendationId instead of opening an arbitrary evidence record.
+       if (!uploaded.isEmpty()) {
+           EvidenceResponse first = uploaded.get(0);
+           String fileNames = uploaded.stream()
+                   .map(EvidenceResponse::getFileName)
+                   .filter(n -> n != null && !n.isBlank())
+                   .collect(Collectors.joining(", "));
+           notificationClient.notifyEvidenceUploaded(
+                   uploaded.size() == 1 ? first.getId() : null,
+                   recommendationId,
+                   fileNames.isBlank() ? null : fileNames,
+                   userEmail, authToken, first.getSubmitterDepartment(), null);
+       }
+       return Map.of("uploaded", uploaded, "rejected", rejected);
+   }
 
     /** Backward-compatible overload: no track means every audit team is notified. */
     public EvidenceResponse uploadStandalone(MultipartFile file,
@@ -101,9 +204,10 @@ public class EvidenceService {
                                              String track,
                                              String userEmail, String authToken) throws IOException {
         Evidence ev = new Evidence();
-        ev.setUploadedBy(userEmail);
-        ev.setSubmitterDepartment(submitterDepartment);
-        ev.setComment(comment);
+   ev.setUploadedBy(userEmail);
+   ev.setSubmitterDepartment(submitterDepartment);
+   ev.setUploadedByRole(currentUploaderRole());
+   ev.setComment(comment);
         ev.setImplementationActivities(implementationActivities);
         ev.setPersonCarriedOut(personCarriedOut);
         ev.setDescription(description);
@@ -355,6 +459,41 @@ public class EvidenceService {
         return accessPolicy.isPrivilegedEvidenceAccess();
     }
 
+    /**
+     * Prefer the explicit department header; otherwise decode the department claim
+     * from the caller's JWT. Null means unknown — the notifier then uses the legacy
+     * role fan-out instead of guessing.
+     */
+    /**
+   * The uploader's role without the {@code ROLE_} prefix, read from the
+   * authenticated principal. Used to label evidence as auditee submission vs
+   * auditor appendix. Returns null when unauthenticated, and treats the filter's
+   * {@code ROLE_USER} placeholder (no role claim) as unknown.
+   */
+   private String currentUploaderRole() {
+   Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+   if (authentication == null) {
+   return null;
+   }
+   for (GrantedAuthority authority : authentication.getAuthorities()) {
+   String value = authority == null ? null : authority.getAuthority();
+   if (value != null && value.startsWith("ROLE_") && !"ROLE_USER".equals(value)) {
+   return value.substring("ROLE_".length());
+   }
+   }
+   return null;
+   }
+
+   private String departmentOrJwtClaim(String userDepartment, String authToken) {        if (userDepartment != null && !userDepartment.isBlank()) return userDepartment.trim();
+        if (jwtUtil == null || authToken == null || !authToken.startsWith("Bearer ")) return null;
+        try {
+            String department = jwtUtil.extractDepartment(authToken.substring(7));
+            return department != null && !department.isBlank() ? department.trim() : null;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     private EvidenceResponse toResponse(Evidence ev) {
         EvidenceResponse res = new EvidenceResponse();
         res.setId(ev.getId());
@@ -367,6 +506,7 @@ public class EvidenceService {
         res.setFileType(ev.getFileType());
         res.setFileSize(ev.getFileSize());
         res.setUploadedBy(ev.getUploadedBy());
+   res.setUploadedByRole(ev.getUploadedByRole());
         res.setDescription(ev.getDescription());
         res.setUploadedAt(ev.getUploadedAt() != null ? ev.getUploadedAt().toString() : null);
         res.setStandalone(ev.getAuditRecommendationId() == null);

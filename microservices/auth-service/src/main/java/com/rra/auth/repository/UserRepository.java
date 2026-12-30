@@ -19,6 +19,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     boolean existsByEmail(String email);
 
+    boolean existsByEmailIgnoreCase(String email);
+
     boolean existsByUserId(String userId);
 
     @Query("SELECT u FROM User u WHERE LOWER(u.department) = LOWER(:department) AND u.role = :role")
@@ -39,6 +41,6 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<User> findActiveByDepartmentAndRole(@Param("department") String department,
                                              @Param("role") User.Role role);
 
-    @Query("SELECT u FROM User u WHERE u.role IN :roles AND u.isDeleted = false")
+    @Query("SELECT u FROM User u WHERE u.role IN :roles AND (u.isDeleted = false OR u.isDeleted IS NULL)")
     List<User> findActiveByRoles(@Param("roles") List<User.Role> roles);
 }

@@ -72,21 +72,6 @@ public class UserManagementService {
     }
 
     @Transactional(readOnly = true)
-    public List<UserResponse> getDepartmentAuditees(User requester) {
-        if (!PermissionUtil.isDepartmentScopedUser(requester)) {
-            throw new IllegalArgumentException("Only departmental users can list department staff");
-        }
-        if (requester.getDepartment() == null || requester.getDepartment().isBlank()) {
-            return List.of();
-        }
-        return userRepository.findByDepartmentAndRoleIgnoreCase(
-                        requester.getDepartment(), User.Role.DEPARTMENTAL_STAFF).stream()
-                .filter(u -> !Boolean.TRUE.equals(u.getIsDeleted()))
-                .map(this::toResponse)
-                .collect(Collectors.toList());
-    }
-
-    @Transactional(readOnly = true)
     public List<UserResponse> getUsersByRole(String roleName, User requester) {
         if (requester == null) {
             throw new IllegalArgumentException("Not authenticated");
@@ -102,20 +87,32 @@ public class UserManagementService {
                 .collect(Collectors.toList());
     }
 
-    /** Roles that can carry out an audit (options for the audit-team picker). */
-    private static final List<User.Role> AUDIT_TEAM_ROLES = List.of(
-            User.Role.INTERNAL_AUDITOR,
-            User.Role.QMS_AUDITOR,
-            User.Role.DIRECTOR_IA,
-            User.Role.TEAM_LEADER_QMS);
+    /** Roles that can carry out an audit, grouped by the requester's audit track. */
+    private static final List<User.Role> IA_AUDIT_TEAM_ROLES = List.of(User.Role.INTERNAL_AUDITOR);
+    private static final List<User.Role> QMS_AUDIT_TEAM_ROLES = List.of(
+            User.Role.QMS_AUDITOR);
 
-    /** People who can carry out an audit - feeds the "Team(s) that Carried Out the Audit" picker. */
+    /** Active audit-team members; the Internal Audit Director is excluded. */
     @Transactional(readOnly = true)
     public List<AuditorOptionResponse> getAuditorOptions(User requester) {
         if (requester == null) {
             throw new IllegalArgumentException("Not authenticated");
         }
-        return userRepository.findActiveByRoles(AUDIT_TEAM_ROLES).stream()
+        List<User.Role> allowedRoles = switch (requester.getRole()) {
+            case INTERNAL_AUDITOR, DIRECTOR_IA -> IA_AUDIT_TEAM_ROLES;
+            case QMS_AUDITOR, TEAM_LEADER_QMS -> QMS_AUDIT_TEAM_ROLES;
+            case ADMIN -> List.of(User.Role.INTERNAL_AUDITOR, User.Role.QMS_AUDITOR);
+            default -> List.of();
+        };
+        if (allowedRoles.isEmpty()) {
+            return List.of();
+        }
+        List<User> members = userRepository.findActiveByRoles(allowedRoles);
+        if (members.isEmpty()) {
+            log.warn("No active audit-team users found for requester role {} and picker roles {}",
+                    requester.getRole(), allowedRoles);
+        }
+        return members.stream()
                 .map(u -> new AuditorOptionResponse(
                         u.getId(), u.getUserId(), u.getEmail(), u.getFullName(),
                         u.getRole() != null ? u.getRole().name() : null,
@@ -130,6 +127,11 @@ public class UserManagementService {
         }
         if (department == null || department.isBlank()) {
             return List.of();
+        }
+        boolean sameDepartment = requester.getDepartment() != null
+                && requester.getDepartment().trim().equalsIgnoreCase(department.trim());
+        if (!PermissionUtil.canManageUsers(requester) && !sameDepartment) {
+            throw new IllegalArgumentException("You do not have permission to view users outside your department");
         }
         return userRepository.findByActiveDepartment(department).stream()
                 .map(this::toResponse)
@@ -162,7 +164,19 @@ public class UserManagementService {
      */
     @Transactional(readOnly = true)
     public UserResponse getUserByEmailForService(String email) {
-        User target = currentUserContext.requireUser(email);
+        if (email == null || email.isBlank()) {
+            throw new ResourceNotFoundException("User not found: " + email);
+        }
+        String normalized = email.trim();
+        // Case-insensitive first (DB collation may be case-sensitive), then
+        // exact, then a soft-deleted-aware diagnostic so operators can tell
+        // "wrong database / stale deploy" apart from "truly missing".
+        User target = userRepository.findByEmailIgnoreCase(normalized)
+                .or(() -> userRepository.findByEmail(normalized))
+                .or(() -> userRepository.findByEmailIgnoreCase(normalized.toLowerCase()))
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "User not found: " + normalized
+                                + " (checked case-insensitively; verify the auth_db the service is pointed at)"));
         return toResponse(target);
     }
 
@@ -179,7 +193,8 @@ public class UserManagementService {
         if (admin.getRole() != User.Role.ADMIN) {
             throw new IllegalArgumentException("Only ADMIN can create user accounts");
         }
-        if (userRepository.existsByEmail(request.getEmail())) {
+        if (userRepository.existsByEmailIgnoreCase(
+                request.getEmail() == null ? "" : request.getEmail().trim())) {
             throw new IllegalArgumentException("Email already exists");
         }
         if (userRepository.existsByUserId(request.getUserId())) {
@@ -193,17 +208,21 @@ public class UserManagementService {
             throw new IllegalArgumentException("Invalid role: " + request.getRole());
         }
         RoleDepartmentPolicy.validateAssignment(request.getDepartment(), role);
+        RoleDepartmentPolicy.validateDirectorLocation(
+                request.getDepartment(), request.getDivision(), request.getSubUnit(), role);
 
         boolean adminSetPassword = request.getPassword() != null && !request.getPassword().isBlank();
         String password = adminSetPassword ? request.getPassword() : generateTempPassword();
 
         User user = new User();
         user.setUserId(request.getUserId());
+        user.setFullName(request.getFullName().trim());
         user.setEmail(request.getEmail());
         user.setPhone(request.getPhone());
         user.setPassword(passwordEncoder.encode(password));
         user.setDepartment(request.getDepartment());
-        user.setSubUnit(request.getSubUnit());
+        user.setDivision(request.getDivision());
+        user.setSubUnit(requiresNoUnit(role) ? null : request.getSubUnit());
         user.setRole(role);
         user.setIsTempPassword(true);
         user.setOtpEnabled(false);
@@ -256,6 +275,17 @@ public class UserManagementService {
         String oldEmail = user.getEmail();
         String oldUserId = user.getUserId();
         String oldDepartment = user.getDepartment();
+        User.Role resultingRole = request.getRole() != null ? request.getRole() : user.getRole();
+        boolean departmentChanged = request.getDepartment() != null
+                && !request.getDepartment().equals(oldDepartment);
+        String resultingUnit = request.getRole() == User.Role.DIRECTOR || departmentChanged
+                ? request.getSubUnit()
+                : (request.getSubUnit() != null ? request.getSubUnit() : user.getSubUnit());
+        String resultingDepartment = request.getDepartment() != null ? request.getDepartment() : user.getDepartment();
+        String resultingDivision = departmentChanged ? request.getDivision()
+                : (request.getDivision() != null ? request.getDivision() : user.getDivision());
+        RoleDepartmentPolicy.validateDirectorLocation(
+                resultingDepartment, resultingDivision, resultingUnit, resultingRole);
 
         if (request.getUserId() != null) {
             userRepository.findByUserId(request.getUserId())
@@ -265,13 +295,17 @@ public class UserManagementService {
                     });
             user.setUserId(request.getUserId());
         }
+        if (request.getFullName() != null) {
+            user.setFullName(request.getFullName().trim());
+        }
         if (request.getEmail() != null) {
-            userRepository.findByEmail(request.getEmail())
+            userRepository.findByEmailIgnoreCase(request.getEmail().trim())
+                    .or(() -> userRepository.findByEmail(request.getEmail()))
                     .filter(existing -> !existing.getId().equals(id))
                     .ifPresent(existing -> {
                         throw new IllegalArgumentException("Email already exists");
                     });
-            user.setEmail(request.getEmail());
+            user.setEmail(request.getEmail().trim());
         }
         if (request.getPhone() != null) {
             user.setPhone(request.getPhone());
@@ -279,8 +313,22 @@ public class UserManagementService {
         if (request.getDepartment() != null) {
             user.setDepartment(request.getDepartment());
         }
-        if (request.getSubUnit() != null) {
-            user.setSubUnit(request.getSubUnit());
+        if (requiresNoUnit(resultingRole)) {
+            user.setDivision(null);
+            user.setSubUnit(null);
+        } else if (resultingRole == User.Role.DIRECTOR) {
+            if (departmentChanged) {
+                user.setDivision(request.getDivision());
+                user.setSubUnit(request.getSubUnit());
+            } else {
+                if (request.getDivision() != null) user.setDivision(request.getDivision());
+                if (request.getSubUnit() != null) user.setSubUnit(request.getSubUnit());
+            }
+        } else {
+            user.setDivision(null);
+            if (request.getSubUnit() != null || request.getRole() != null) {
+                user.setSubUnit(request.getSubUnit());
+            }
         }
 
         if (request.getRole() != null && PermissionUtil.canManageUsers(requester)) {
@@ -362,8 +410,15 @@ public class UserManagementService {
                 String.format("Re-enabled (activated) user account: %s (%s)", user.getEmail(), user.getUserId()));
     }
 
+    /**
+     * Admin password reset. Generates a temporary password, emails it, and
+     * returns whether the email was actually delivered — a silent send failure
+     * must not be reported to the administrator as a success.
+     *
+     * @return {@code true} when the temporary password email was sent
+     */
     @Transactional
-    public void resetPassword(Long id, String reason, User admin) {
+    public boolean resetPassword(Long id, String reason, User admin) {
         if (!PermissionUtil.canManageUsers(admin)) {
             throw new IllegalArgumentException("Only authorized user managers can reset passwords");
         }
@@ -375,17 +430,23 @@ public class UserManagementService {
         user.setIsTempPassword(true);
         userRepository.save(user);
 
+        boolean emailSent = true;
         try {
             emailService.sendTempPasswordEmail(user.getEmail(), tempPassword);
         } catch (Exception e) {
+            emailSent = false;
             log.warn("Could not email temporary password to {}: {}", user.getEmail(), e.getMessage());
         }
 
         String resetReason = reason != null ? reason : "Password reset by administrator";
         auditLogger.record(admin, "PASSWORD_RESET", "USER", String.valueOf(user.getId()),
                 AuditLogger.OUTCOME_SUCCESS,
-                String.format("Password reset for user %s (temporary password emailed). Reason: %s",
-                        user.getEmail(), resetReason));
+                String.format("Password reset for user %s (%s). Reason: %s",
+                        user.getEmail(),
+                        emailSent ? "temporary password emailed"
+                                : "WARNING: temporary password email FAILED to send",
+                        resetReason));
+        return emailSent;
     }
 
     @Transactional(readOnly = true)
@@ -409,17 +470,23 @@ public class UserManagementService {
         if (request.getStatus() != SignupRequestStatus.PENDING) {
             throw new IllegalArgumentException("Signup request has already been decided");
         }
-        if (userRepository.existsByEmail(request.getEmail())) {
+        if (userRepository.existsByEmailIgnoreCase(
+                request.getEmail() == null ? "" : request.getEmail().trim())) {
             throw new IllegalArgumentException("Email already exists in user accounts");
+        }
+        if (userRepository.existsByUserId(request.getUserId())) {
+            throw new IllegalArgumentException("User ID already exists in user accounts");
         }
 
         User user = new User();
         user.setUserId(request.getUserId());
+        user.setFullName(request.getFullName());
         user.setEmail(request.getEmail());
         user.setPhone(request.getPhone());
         user.setPassword(request.getPasswordHash());
         user.setDepartment(request.getDepartment());
-        user.setSubUnit(request.getSubUnit());
+        user.setDivision(requiresNoUnit(request.getRequestedRole()) ? null : request.getDivision());
+        user.setSubUnit(requiresNoUnit(request.getRequestedRole()) ? null : request.getSubUnit());
         user.setRole(request.getRequestedRole());
         user.setOtpEnabled(false);
         user.setIsTempPassword(false);
@@ -463,14 +530,20 @@ public class UserManagementService {
 
     @Transactional
     public UserResponse delegateSignupApproval(Long id, User admin) {
-        if (admin.getRole() != User.Role.ADMIN) {
-            throw new IllegalArgumentException("Access denied: only ADMIN can assign signup approval delegation");
+        if (!PermissionUtil.canManageUsers(admin)) {
+            throw new IllegalArgumentException(
+                    "Access denied: only administrators, Director IA, and Team Leader QMS can assign signup approval delegation");
         }
         User target = requireUser(id);
-        String track = com.rra.auth.util.PermissionUtil.delegationTrack(target.getRole());
-        if (track == null) {
+        String targetTrack = PermissionUtil.delegationTrack(target.getRole());
+        if (targetTrack == null) {
             throw new IllegalArgumentException(
                     "Signup approval delegation can only be granted to INTERNAL_AUDITOR (AUDIT track) or QMS_AUDITOR (QMS track) users");
+        }
+        String adminTrack = PermissionUtil.signupApprovalTrack(admin.getRole());
+        if (adminTrack != null && !adminTrack.equals(targetTrack)) {
+            throw new IllegalArgumentException(String.format(
+                    "Track mismatch: %s can only delegate %s-track approvers", admin.getRole(), adminTrack));
         }
         if (Boolean.TRUE.equals(target.getSignupApprovalDelegated())) {
             return toResponse(target);
@@ -478,7 +551,7 @@ public class UserManagementService {
 
         int delegatedCount = userRepository.findByRoleAndSignupApprovalDelegatedTrue(target.getRole()).size();
         if (delegatedCount >= MAX_DELEGATED_APPROVERS_PER_TRACK) {
-            throw new IllegalArgumentException("Maximum of 2 delegated signup approvers reached for the " + track + " track");
+            throw new IllegalArgumentException("Maximum of 2 delegated signup approvers reached for the " + targetTrack + " track");
         }
 
         target.setSignupApprovalDelegated(true);
@@ -487,14 +560,15 @@ public class UserManagementService {
         auditLogger.recordChange(admin, "SIGNUP_APPROVAL_DELEGATED", "USER", String.valueOf(target.getId()),
                 "signupApprovalDelegated", "false", "true",
                 String.format("Delegated signup approval to %s (%s) as backup approver for the %s track",
-                        target.getEmail(), target.getUserId(), track));
+                        target.getEmail(), target.getUserId(), targetTrack));
         return toResponse(target);
     }
 
     @Transactional
     public UserResponse removeSignupApprovalDelegation(Long id, User admin) {
-        if (admin.getRole() != User.Role.ADMIN) {
-            throw new IllegalArgumentException("Access denied: only ADMIN can remove signup approval delegation");
+        if (!PermissionUtil.canManageUsers(admin)) {
+            throw new IllegalArgumentException(
+                    "Access denied: only administrators, Director IA, and Team Leader QMS can remove signup approval delegation");
         }
         User target = requireUser(id);
         if (!Boolean.TRUE.equals(target.getSignupApprovalDelegated())) {
@@ -532,17 +606,23 @@ public class UserManagementService {
     }
 
     private UserResponse toResponse(User user) {
-        return new UserResponse(user.getId(), user.getUserId(), user.getEmail(), user.getPhone(),
-                user.getDepartment(), user.getSubUnit(),
+        return new UserResponse(user.getId(), user.getUserId(), user.getEmail(), user.getFullName(), user.getPhone(),
+                user.getDepartment(), user.getDivision(), user.getSubUnit(),
                 user.getRole() == null ? null : user.getRole().name(),
                 user.getCreatedAt(), user.getUpdatedAt(),
                 Boolean.TRUE.equals(user.getIsDeleted()),
                 Boolean.TRUE.equals(user.getSignupApprovalDelegated()));
     }
 
+    private boolean requiresNoUnit(User.Role role) {
+        return role == User.Role.DEPARTMENTAL_STAFF
+                || role == User.Role.ASSISTANT_COMMISSIONER || role == User.Role.COMMISSIONER
+                || role == User.Role.COMMISSIONER_GENERAL;
+    }
+
     private SignupRequestResponse toSignupRequestResponse(SignupRequest request) {
-        return new SignupRequestResponse(request.getId(), request.getUserId(), request.getEmail(),
-                request.getPhone(), request.getDepartment(),
+        return new SignupRequestResponse(request.getId(), request.getUserId(), request.getFullName(), request.getEmail(),
+                request.getPhone(), request.getDepartment(), request.getDivision(),
                 request.getRequestedRole() == null ? null : request.getRequestedRole().name(),
                 request.getStatus() == null ? null : request.getStatus().name(),
                 request.getRejectionReason(), request.getCreatedAt());

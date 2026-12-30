@@ -1,0 +1,294 @@
+/* ===================================================================
+   Admin — Department Responsible Auditors
+   Built on the shared design tokens so it follows the light/dark theme.
+   =================================================================== */
+
+.draa-page {
+  max-width: 1080px;
+  margin: 2rem auto;
+  padding: 0 1rem 3rem;
+}
+
+.draa-header h1 {
+  margin: 0 0 0.35rem;
+  font-size: 1.45rem;
+  color: var(--color-heading);
+}
+
+.draa-header p {
+  margin: 0 0 1.5rem;
+  max-width: 70ch;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.draa-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+  margin-bottom: 1rem;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.draa-alert.error {
+  border: 1px solid var(--color-danger, #dc2626);
+  background: var(--danger-bg, rgba(220, 38, 38, 0.08));
+  color: var(--danger-ink, #991b1b);
+}
+
+.draa-alert.ok {
+  border: 1px solid var(--color-success, #16a34a);
+  background: var(--success-bg, rgba(22, 163, 74, 0.08));
+  color: var(--success-ink, #166534);
+}
+
+/* ---- cards ---- */
+.draa-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 1.25rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.draa-card h2 {
+  margin: 0 0 14px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--color-heading);
+}
+
+.draa-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.draa-card-head h2 {
+  margin: 0;
+}
+
+/* ---- assign form ---- */
+/* Top-align the columns so the "Department"/"Auditor" labels sit flush at the
+   top edge. Only the button drops to the dropdown baseline (align-self: end). */
+.draa-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.4fr) auto;
+  gap: 12px;
+  align-items: start;
+}
+
+.draa-grid .draa-btn {
+  align-self: end;
+}
+
+.draa-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.draa-field span {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.draa-field select,
+.draa-search {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.86rem;
+  font-family: inherit;
+}
+
+.draa-field select:focus,
+.draa-search:focus {
+  outline: none;
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px var(--color-primary-20, rgba(37, 99, 235, 0.15));
+}
+
+.draa-btn {
+  padding: 9px 1.4rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--color-primary);
+  color: #fff;
+  font-size: 0.88rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: filter 140ms ease;
+}
+
+.draa-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.draa-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ---- current assignments ---- */
+.draa-current {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--color-border);
+}
+
+.draa-current h3 {
+  margin: 0 0 10px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.draa-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.draa-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px 7px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-surface-alt);
+}
+
+.draa-chip-name {
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.draa-chip-email {
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+}
+
+.draa-chip button {
+  border: none;
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.draa-chip button:hover:not(:disabled) {
+  background: var(--color-surface);
+  color: var(--color-danger, #dc2626);
+}
+
+.draa-chip button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.draa-muted {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+/* ---- overview table ---- */
+.draa-search {
+  width: min(320px, 100%);
+}
+
+.draa-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+}
+
+.draa-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.draa-table thead th {
+  position: sticky;
+  top: 0;
+  text-align: left;
+  padding: 10px 14px;
+  background: var(--color-surface-alt);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.draa-table tbody td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  vertical-align: top;
+}
+
+.draa-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.draa-table tbody tr:hover td {
+  background: var(--color-surface-alt);
+}
+
+.draa-dept {
+  font-weight: 700;
+  color: var(--color-heading);
+  background: var(--color-surface-alt);
+  white-space: nowrap;
+}
+
+.draa-name {
+  display: block;
+  font-weight: 600;
+}
+
+.draa-email {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--color-text-muted);
+}
+
+@media (max-width: 720px) {
+  .draa-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .draa-search {
+    width: 100%;
+  }
+}

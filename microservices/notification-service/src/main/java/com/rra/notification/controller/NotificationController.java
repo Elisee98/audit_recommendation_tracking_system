@@ -4,7 +4,7 @@ import java.util.List;
 
 import com.rra.notification.dto.NotificationRequest;
 import com.rra.notification.dto.NotificationResponse;
-import com.rra.notification.security.CurrentUser;
+import com.rra.common.security.CurrentUser;
 import com.rra.notification.security.NotificationAccessPolicy;
 import com.rra.notification.service.NotificationService;
 import jakarta.validation.Valid;

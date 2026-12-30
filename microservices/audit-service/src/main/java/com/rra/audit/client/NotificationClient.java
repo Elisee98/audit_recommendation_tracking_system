@@ -71,26 +71,58 @@ public class NotificationClient {
                 "RECOMMENDATION_UPLOADED", recipientEmail, recommendationId, recommendationNumber, authToken);
     }
 
-    public void notifyDepartmentDirectorOfDispatch(String recipientEmail, String recommendationNumber,
-                                                    Long recommendationId, String findingTitle, String department, String authToken) {
-        sendPlan("Recommendation Awaiting Your Assignment",
-                "The Internal Audit Director has dispatched a recommendation to your department:\n\n"
+    /**
+     * FYI for the department's responsible auditor when a recommendation is
+     * dispatched to that department. Deliberately NOT an action-required
+     * notification: nothing is expected of the auditor until the department
+     * submits evidence, which raises RECOMMENDATION_SUBMITTED separately.
+     */
+    public void notifyResponsibleAuditorOfDispatch(String recipientEmail, String recommendationNumber,
+                                                   Long recommendationId, String findingTitle,
+                                                   String department, String authToken) {
+        sendPlan("Recommendation Assigned to a Department You Audit",
+                "A recommendation has been dispatched to a department you are responsible for. "
+                        + "No action is required yet — you will be notified when the department submits its evidence:\n\n"
                         + "Recommendation Number: " + recommendationNumber + "\n"
                         + "Finding Title: " + findingTitle + "\n"
                         + "Responsible Department: " + department + "\n\n"
-                        + "Please log in to ARTS to assign it to the responsible auditee(s).",
-                "RECOMMENDATION_UPLOADED", recipientEmail, recommendationId, recommendationNumber, authToken);
+                        + "This is for your awareness.",
+                "RECOMMENDATION_ASSIGNED_TO_AUDITED_DEPARTMENT", recipientEmail, recommendationId,
+                recommendationNumber, authToken);
     }
 
-    public void notifyDepartmentStaffOfDispatch(String recipientEmail, String recommendationNumber,
-                                                Long recommendationId, String findingTitle, String department, String authToken) {
-        sendPlan("Audit Recommendation Dispatched to Your Department",
-                "An audit recommendation has been dispatched to your department and is awaiting assignment:\n\n"
+    /**
+     * Assignment-stage notification: the department's responsible auditor has
+     * been assigned this recommendation and it is now in their validation
+     * queue. The recId lets the bell route straight to the record.
+     */
+    public void notifyResponsibleAuditorOfAssignment(String recipientEmail, String recommendationNumber,
+                                                     Long recommendationId, String findingTitle,
+                                                     String responsibleDepartment, String authToken) {
+        sendPlan("Audit Recommendation Assigned to You",
+                "A new audit recommendation has been assigned to you as the responsible auditor for its department:\n\n"
                         + "Recommendation Number: " + recommendationNumber + "\n"
                         + "Finding Title: " + findingTitle + "\n"
+                        + "Responsible Department: " + responsibleDepartment + "\n\n"
+                        + "Please review it in ARTS (Audit Validation).",
+                "RECOMMENDATION_ASSIGNED_TO_RESPONSIBLE_AUDITOR", recipientEmail, recommendationId,
+                recommendationNumber, authToken);
+    }
+
+    /**
+     * Owner-stage notification: the uploader + the assigned responsible auditor
+     * are told when the record moves through a validation stage. Management and
+     * the department keep their existing, separate fan-outs.
+     */
+    public void notifyValidationStage(String recipientEmail, String recommendationNumber,
+                                      Long recommendationId, String findingTitle,
+                                      String department, String workflowStatus, String authToken) {
+        sendPlan("Audit Recommendation Status Updated",
+                "Audit recommendation " + recommendationNumber + " is now at " + workflowStatus + ":\n\n"
+                        + "Finding Title: " + findingTitle + "\n"
                         + "Responsible Department: " + department + "\n\n"
-                        + "You will be notified once it is assigned to you. Please log in to ARTS to respond and submit evidence.",
-                "RECOMMENDATION_UPLOADED", recipientEmail, recommendationId, recommendationNumber, authToken);
+                        + "Check the recommendation in ARTS.",
+                "RECOMMENDATION_VALIDATION_STAGE", recipientEmail, recommendationId, recommendationNumber, authToken);
     }
 
     public void notifyAuditeesOfAssignment(String recipientEmail, String recommendationNumber,
@@ -152,8 +184,28 @@ public class NotificationClient {
                 "RECOMMENDATION_UPDATED", recipientEmail, recommendationId, recommendationNumber, authToken);
     }
 
-    private void sendPlan(String subject, String message, String type, String recipientEmail,
-                          Long recommendationId, String recommendationNumber, String authToken) {
+    public void notifyMeetingRequested(String recipientEmail, String meetingSubject, Long recommendationId,
+                                       String proposedDateTime, String authToken) {
+        sendMeeting("Meeting Request: " + meetingSubject,
+                "You have a new meeting request:\n\n"
+                        + "Subject: " + meetingSubject + "\n"
+                        + (recommendationId != null ? "Recommendation ID: " + recommendationId + "\n" : "")
+                        + (proposedDateTime != null ? "Proposed time: " + proposedDateTime + "\n" : "")
+                        + "\nPlease respond in ARTS (Meeting Inbox).",
+                "MEETING_REQUESTED", recipientEmail, authToken);
+    }
+
+    public void notifyMeetingResponded(String recipientEmail, String meetingSubject, String status,
+                                       String authToken) {
+        sendMeeting("Meeting " + status + ": " + meetingSubject,
+                "Your meeting request has been " + status + ":\n\n"
+                        + "Subject: " + meetingSubject + "\n\n"
+                        + "See details in ARTS (Meeting Requests).",
+                "MEETING_RESPONDED", recipientEmail, authToken);
+    }
+
+    private void sendMeeting(String subject, String message, String type, String recipientEmail,
+                             String authToken) {
         try {
             HttpHeaders headers = new HttpHeaders();
             headers.setContentType(MediaType.APPLICATION_JSON);
@@ -165,11 +217,36 @@ public class NotificationClient {
                     "subject", subject,
                     "title", subject,
                     "message", message,
-                    "type", type,
-                    "recommendationId", recommendationId,
-                    "recommendationNumber", recommendationNumber);
+                    "type", type);
 
             HttpEntity<Map<String, Object>> entity = new HttpEntity<>(body, headers);
+            restTemplate.postForEntity(notificationServiceUrl + "/api/notifications", entity, String.class);
+        } catch (Exception e) {
+            log.warn("Could not notify {}: {}", recipientEmail, e.getMessage());
+        }
+    }
+
+    private void sendPlan(String subject, String message, String type, String recipientEmail,
+                          Long recommendationId, String recommendationNumber, String authToken) {
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            if (authToken != null && authToken.startsWith("Bearer ")) {
+                headers.set("Authorization", authToken);
+            }
+            // HashMap (not Map.of): recommendation fields are legitimately null
+            // for drafts and meeting-adjacent flows — Map.of throws NPE on null
+            // values, which surfaced as HTTP 500 on save/submit.
+            java.util.Map<String, Object> body = new java.util.HashMap<>();
+            body.put("recipientEmail", recipientEmail);
+            body.put("subject", subject);
+            body.put("title", subject);
+            body.put("message", message);
+            body.put("type", type);
+            body.put("recommendationId", recommendationId);
+            body.put("recommendationNumber", recommendationNumber);
+
+            HttpEntity<java.util.Map<String, Object>> entity = new HttpEntity<>(body, headers);
             restTemplate.postForEntity(notificationServiceUrl + "/api/notifications", entity, String.class);
         } catch (Exception e) {
             log.warn("Could not notify {}: {}", recipientEmail, e.getMessage());

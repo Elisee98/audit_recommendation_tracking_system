@@ -98,12 +98,6 @@ const MeetingRequestPage = () => {
 
   const { toasts, showToast, removeToast } = useToast();
 
-  useEffect(() => {
-    if (!userRole || !canRequestMeetings(userRole)) { navigate('/home'); return; }
-    loadUsers();
-    loadSentMeetings();
-  }, [userRole, navigate]);
-
   const loadUsers = async () => {
     try {
       setLoadingUsers(true);
@@ -120,6 +114,13 @@ const MeetingRequestPage = () => {
       setSentMeetings(Array.isArray(data) ? data : []);
     } catch { setSentMeetings([]); } finally { setLoadingSent(false); }
   }, [userEmail]);
+
+  // Declared after both loaders so `loadSentMeetings` is defined before use.
+  useEffect(() => {
+    if (!userRole || !canRequestMeetings(userRole)) { navigate('/home'); return; }
+    loadUsers();
+    loadSentMeetings();
+  }, [userRole, navigate, loadSentMeetings]);
 
   const departments = [...new Set(users.map(u => u.department).filter(Boolean))].sort();
 

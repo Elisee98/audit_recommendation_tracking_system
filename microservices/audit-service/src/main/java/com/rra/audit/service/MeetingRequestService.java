@@ -3,6 +3,7 @@ package com.rra.audit.service;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import com.rra.audit.client.NotificationClient;
 import com.rra.audit.dto.MeetingRequestDto;
 import com.rra.audit.dto.MeetingRespondDto;
 import com.rra.audit.dto.MeetingResponse;
@@ -25,13 +26,19 @@ public class MeetingRequestService {
     private final MeetingRequestRepository meetingRequestRepository;
     private final AuditRecommendationRepository auditRecommendationRepository;
     private final CurrentUserContext currentUserContext;
+    private final NotificationClient notificationClient;
+    private final AuditLogService auditLogService;
 
     public MeetingRequestService(MeetingRequestRepository meetingRequestRepository,
                                  AuditRecommendationRepository auditRecommendationRepository,
-                                 CurrentUserContext currentUserContext) {
+                                 CurrentUserContext currentUserContext,
+                                 NotificationClient notificationClient,
+                                 AuditLogService auditLogService) {
         this.meetingRequestRepository = meetingRequestRepository;
         this.auditRecommendationRepository = auditRecommendationRepository;
         this.currentUserContext = currentUserContext;
+        this.notificationClient = notificationClient;
+        this.auditLogService = auditLogService;
     }
 
     public MeetingResponse createMeetingRequest(MeetingRequestDto request, String userEmail, String authToken) {
@@ -60,6 +67,22 @@ public class MeetingRequestService {
         meetingRequest.setEmailSent(false);
 
         meetingRequest = meetingRequestRepository.save(meetingRequest);
+
+        // Best-effort recipient notification + audit trail (mail failures never block).
+        try {
+            notificationClient.notifyMeetingRequested(meetingRequest.getRecipientEmail(),
+                    meetingRequest.getMeetingSubject(), meetingRequest.getAuditRecommendationId(),
+                    meetingRequest.getProposedDateTime() != null
+                            ? meetingRequest.getProposedDateTime().toString() : null,
+                    authToken);
+            meetingRequest.setEmailSent(true);
+            meetingRequest = meetingRequestRepository.save(meetingRequest);
+        } catch (Exception ignored) {
+        }
+        auditLogService.log(user.getEmail(), "MEETING_REQUESTED",
+                "/api/meeting-requests", "POST", null, null, 200,
+                "Meeting '" + meetingRequest.getMeetingSubject() + "' requested to "
+                        + meetingRequest.getRecipientEmail(), null);
         return mapToResponse(meetingRequest);
     }
 
@@ -143,6 +166,14 @@ public class MeetingRequestService {
         }
         m = meetingRequestRepository.save(m);
 
+        try {
+            notificationClient.notifyMeetingResponded(m.getRequestedBy(), m.getMeetingSubject(),
+                    m.getStatus() != null ? m.getStatus().name() : "UPDATED", authToken);
+        } catch (Exception ignored) {
+        }
+        auditLogService.log(recipientEmail, "MEETING_RESPONDED",
+                "/api/meeting-requests/" + meetingRequestId + "/respond", "POST", null, null, 200,
+                "Meeting '" + m.getMeetingSubject() + "' -> " + m.getStatus(), null);
         return mapToResponse(m);
     }
 

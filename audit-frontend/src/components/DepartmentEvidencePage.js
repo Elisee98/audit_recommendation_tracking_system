@@ -5,6 +5,7 @@ import NotificationBell from './NotificationBell';
 import { getUserDepartment, getUserRole } from '../utils/roleUtils';
 import { canDepartmentSubmitEvidence } from '../utils/recommendationWorkflow';
 import { STATUS_META, LEGEND, resolveStatus, STAGE_LABELS_DEPARTMENT as STAGE_LABELS } from '../utils/monitoring';
+import { IMPL_OPTIONS, implOption, requiresJustification } from '../utils/implementationStatus';
 import Navbar from './Navbar';
 import ActionMenu from './ActionMenu';
 import { actionIcons } from './actionIcons';
@@ -25,6 +26,8 @@ const BLANK_FORM = {
   personCarriedOut: '',
   detailDescription: '',
   comment: '',
+  departmentClaimedStatus: '',
+  departmentClaimedStatusJustification: '',
 };
 
 const DepartmentEvidencePage = () => {
@@ -45,6 +48,7 @@ const DepartmentEvidencePage = () => {
   const [selectedRecId, setSelectedRecId] = useState('');
   const [formData, setFormData] = useState(BLANK_FORM);
   const [file, setFile] = useState(null);
+  const [files, setFiles] = useState([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -129,6 +133,7 @@ const DepartmentEvidencePage = () => {
     setSelectedRecId(String(rec.id));
     setFormData(BLANK_FORM);
     setFile(null);
+    setFiles([]);
     setDrawerOpen(true);
   };
 
@@ -137,6 +142,7 @@ const DepartmentEvidencePage = () => {
     setSelectedRecId('');
     setFormData(BLANK_FORM);
     setFile(null);
+    setFiles([]);
     setError('');
   };
 
@@ -227,8 +233,20 @@ const DepartmentEvidencePage = () => {
       setError('Person / team who carried out the finding is required');
       return;
     }
-    if (!file) {
-      setError('An evidence file is required');
+    if (files.length === 0) {
+      setError('Attach at least one evidence file');
+      return;
+    }
+    // The backend requires a department assessment before the response can be
+    // submitted for validation; catch it here so the department is not told a
+    // generic failure after the file upload.
+    if (!formData.departmentClaimedStatus) {
+      setError('Select a Department Implementation Assessment before submitting for validation');
+      return;
+    }
+    if (requiresJustification(formData.departmentClaimedStatus)
+      && !formData.departmentClaimedStatusJustification.trim()) {
+      setError('Justification is required unless the assessment is Fully Implemented');
       return;
     }
 
@@ -239,9 +257,12 @@ const DepartmentEvidencePage = () => {
         implementationActivities: formData.implementationActivities.trim(),
         personCarriedOut: formData.personCarriedOut.trim(),
         comment: formData.comment.trim() || undefined,
+        departmentClaimedStatus: formData.departmentClaimedStatus,
+        departmentClaimedStatusJustification:
+          formData.departmentClaimedStatusJustification.trim() || undefined,
       });
-      if (file) {
-        await evidenceService.uploadEvidence(recId, file);
+      if (files.length > 0) {
+        await evidenceService.uploadEvidenceMultiple(recId, files);
       }
       await departmentResponseService.submitToAuditor(recId);
       const rec = recs.find((r) => String(r.id) === String(recId));
@@ -249,6 +270,7 @@ const DepartmentEvidencePage = () => {
         `Evidence submitted successfully${rec ? ` for ${rec.recommendationNumber}` : ''}. The auditor and director have been notified and will validate it — the director gives the final verdict.`
       );
       setFile(null);
+      setFiles([]);
       setSelectedRecId('');
       setFormData(BLANK_FORM);
       setDrawerOpen(false);
@@ -641,20 +663,91 @@ const DepartmentEvidencePage = () => {
                   </div>
 
                   <div className="dep-evidence-field">
+                    <label htmlFor="departmentClaimedStatus">
+                      Department Implementation Assessment <span className="dep-evidence-req">*</span>
+                    </label>
+                    <div className="dep-evidence-choices" role="radiogroup" aria-label="Department Implementation Assessment">
+                      {IMPL_OPTIONS.map((opt) => (
+                        <label
+                          key={opt.value}
+                          className={`dep-evidence-choice${formData.departmentClaimedStatus === opt.value ? ' selected' : ''}`}
+                        >
+                          <input
+                            type="radio"
+                            name="departmentClaimedStatus"
+                            value={opt.value}
+                            checked={formData.departmentClaimedStatus === opt.value}
+                            onChange={handleChange}
+                          />
+                          <span className="dep-evidence-choice-dot" style={{ background: opt.color }} aria-hidden="true" />
+                          <span className="dep-evidence-choice-body">
+                            <strong>{opt.label}</strong>
+                            <span>{opt.desc}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                    <p className="dep-evidence-hint">
+                      {(implOption(formData.departmentClaimedStatus) || {}).desc
+                        || 'State how far this recommendation has been implemented in your department. Internal Audit records its own independent verdict afterwards.'}
+                    </p>
+                  </div>
+
+                  <div className="dep-evidence-field">
+                    <label htmlFor="departmentClaimedStatusJustification">
+                      Justification / work carried out
+                      {requiresJustification(formData.departmentClaimedStatus)
+                        ? <span className="dep-evidence-req">*</span>
+                        : <span className="dep-evidence-hint" style={{ display: 'inline', marginLeft: 8 }}>(optional)</span>}
+                    </label>
+                    <textarea
+                      id="departmentClaimedStatusJustification"
+                      name="departmentClaimedStatusJustification"
+                      rows={3}
+                      value={formData.departmentClaimedStatusJustification}
+                      onChange={handleChange}
+                      required={requiresJustification(formData.departmentClaimedStatus)}
+                      placeholder="e.g. 3 of 5 payroll controls remediated. The remaining 2 await board approval in November."
+                    />
+                    <p className="dep-evidence-hint">
+                      {requiresJustification(formData.departmentClaimedStatus)
+                        ? 'Required because your assessment is not Fully Implemented — explain what is done and what remains.'
+                        : 'Not required for Fully Implemented, but it helps the auditor.'}
+                    </p>
+                  </div>
+
+                  <div className="dep-evidence-field">
                     <label htmlFor="evidenceFile">
-                      Evidence file <span className="dep-evidence-req">*</span>
+                      Evidence files <span className="dep-evidence-req">*</span>
                     </label>
                     <input
                       id="evidenceFile"
                       type="file"
-                      required
+                      multiple
                       onChange={(e) => {
-                        setFile(e.target.files?.[0] || null);
+                        setFiles(Array.from(e.target.files || []));
                         setError('');
                       }}
                       accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
                     />
-                    <p className="dep-evidence-hint">PDF, Word, or image.</p>
+                    <p className="dep-evidence-hint">PDF, Word, or image — you can attach more than one file.</p>
+                    {files.length > 0 && (
+                      <ul className="dep-evidence-selected">
+                        {files.map((f, i) => (
+                          <li key={`${f.name}-${i}`}>
+                            <span>{f.name}</span>
+                            <button
+                              type="button"
+                              className="dep-evidence-remove"
+                              onClick={() => setFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                              aria-label={`Remove ${f.name}`}
+                            >
+                              ✕
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
 
                   <div className="dep-evidence-actions">

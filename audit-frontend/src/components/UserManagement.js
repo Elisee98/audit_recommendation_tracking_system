@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { userManagementService } from '../services/api';
 import {
   canAccessUserManagement,
@@ -20,6 +20,9 @@ import {
   defaultRoleForDepartment,
   rolesForDepartment,
   getSubUnitsForDepartment,
+  departmentHasDivisions,
+  getDivisionsForDepartment,
+  getUnitOptionsFor,
 } from '../utils/departments';
 import {
   ShieldIcon,
@@ -91,6 +94,7 @@ const TRACK_META = {
 };
 
 const canCreateUsers = (role) => role === 'ADMIN';
+const UNITLESS_LEADERSHIP_ROLES = new Set(['ASSISTANT_COMMISSIONER', 'COMMISSIONER', 'COMMISSIONER_GENERAL']);
 
 // Stats presentation mode:
 //   'grid'      — every role gets an equal compact card (all 12 visible).
@@ -137,12 +141,12 @@ function PersonAvatar({ email, color }) {
 
 // Leading identity cell: colored initial avatar, bold email on top, muted
 // "ID: …" beneath — folds the low-value User ID column out of its own column.
-function PersonCell({ email, id, color }) {
+function PersonCell({ email, id, color, fullName }) {
   return (
     <div className="um-person-cell">
       <PersonAvatar email={email} color={color} />
       <span className="um-person-cell-text">
-        <span className="um-person-cell-name">{email || '—'}</span>
+        <span className="um-person-cell-name">{fullName || email || '—'}</span>
         {id && <span className="um-person-cell-id">ID: {id}</span>}
       </span>
     </div>
@@ -343,6 +347,7 @@ function EditModal({ user, onSave, onCancel }) {
     const validRoles = rolesForDepartment(user.department);
     return {
       ...user,
+      division: user.division || '',
       subUnit: user.subUnit || '',
       role: validRoles.includes(user.role)
         ? user.role
@@ -355,11 +360,17 @@ function EditModal({ user, onSave, onCancel }) {
   const isBootstrapAdmin = form.role === 'ADMIN';
   const availableRoles = isBootstrapAdmin ? ['ADMIN'] : rolesForDepartment(form.department);
   const subUnits = getSubUnitsForDepartment(form.department);
+  const isDirector = form.role === 'DIRECTOR';
+  const divisionOptions = getDivisionsForDepartment(form.department);
+  const hasDivisions = departmentHasDivisions(form.department);
+  const unitOptions = isDirector ? getUnitOptionsFor(form.department, form.division) : subUnits;
   const set = (k, v) => setForm(f => {
+    if (k === 'role') return { ...f, role: v, division: '', subUnit: '' };
+    if (k === 'division') return { ...f, division: v, subUnit: '' };
     if (k !== 'department') return { ...f, [k]: v };
     const validRoles = rolesForDepartment(v);
     const role = validRoles.includes(f.role) ? f.role : defaultRoleForDepartment(v);
-    return { ...f, department: v, subUnit: '', role };
+    return { ...f, department: v, division: '', subUnit: '', role };
   });
 
   const handleSave = async () => {
@@ -367,6 +378,8 @@ function EditModal({ user, onSave, onCancel }) {
     if (!form.email?.trim())  { setErr('Email is required'); return; }
     if (!isBootstrapAdmin && !form.department) { setErr('Department is required'); return; }
     if (!form.role) { setErr('Role is required'); return; }
+    if (isDirector && hasDivisions && !form.division) { setErr('Division is required for this department'); return; }
+    if (isDirector && !form.subUnit) { setErr('Select the unit this director is responsible for'); return; }
     setSaving(true);
     setErr('');
     try {
@@ -387,6 +400,10 @@ function EditModal({ user, onSave, onCancel }) {
         {err && <div className="um-alert um-alert-error">{err}</div>}
         <div className="um-modal-body">
           <div className="um-field">
+            <label>Full name</label>
+            <input value={form.fullName || ''} onChange={e => set('fullName', e.target.value)} maxLength={120} />
+          </div>
+          <div className="um-field">
             <label>User ID</label>
             <input value={form.userId || ''} onChange={e => set('userId', e.target.value)} />
           </div>
@@ -405,15 +422,6 @@ function EditModal({ user, onSave, onCancel }) {
               {ALL_DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
             </select>
           </div>
-          {!isBootstrapAdmin && form.department && subUnits.length > 0 && (
-            <div className="um-field">
-              <label>Unit</label>
-              <select value={form.subUnit || ''} onChange={e => set('subUnit', e.target.value)}>
-                <option value="">— Select Unit —</option>
-                {subUnits.map(s => <option key={s} value={s}>{s}</option>)}
-              </select>
-            </div>
-          )}
           <div className="um-field">
             <label>Role</label>
             <select value={form.role || ''} onChange={e => set('role', e.target.value)} disabled={isBootstrapAdmin || !form.department}>
@@ -423,6 +431,30 @@ function EditModal({ user, onSave, onCancel }) {
               ))}
             </select>
           </div>
+          {!isBootstrapAdmin && isDirector && hasDivisions && (
+            <div className="um-field">
+              <label>Division <span className="um-required-ast">*</span></label>
+              <select value={form.division || ''} onChange={e => set('division', e.target.value)}>
+                <option value="">— Select Division —</option>
+                {divisionOptions.map(division => <option key={division} value={division}>{division}</option>)}
+              </select>
+            </div>
+          )}
+          {!isBootstrapAdmin && form.department && form.role && form.role !== 'DEPARTMENTAL_STAFF' && !UNITLESS_LEADERSHIP_ROLES.has(form.role)
+            && (isDirector || subUnits.length > 0) && (
+            <div className="um-field">
+              <label>Unit {isDirector && <span className="um-required-ast">*</span>}</label>
+              <select
+                value={form.subUnit || ''}
+                onChange={e => set('subUnit', e.target.value)}
+                disabled={isDirector && hasDivisions && !form.division}
+              >
+                <option value="">— Select Unit —</option>
+                {unitOptions.map(s => <option key={s} value={s}>{s}</option>)}
+                {form.subUnit && !unitOptions.includes(form.subUnit) && <option value={form.subUnit}>{form.subUnit}</option>}
+              </select>
+            </div>
+          )}
         </div>
         <div className="um-modal-footer">
           <button className="um-btn um-btn-ghost" onClick={onCancel} disabled={saving}>Cancel</button>
@@ -522,28 +554,39 @@ function FormField({
   );
 }
 
+function PasswordVisibilityIcon({ visible }) {
+  return visible ? (
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2.1 12s3.6-7 9.9-7 9.9 7 9.9 7-3.6 7-9.9 7-9.9-7-9.9-7Zm9.9 4.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0-2a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5Z" /></svg>
+  ) : (
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m3.3 2 18.7 18.7-1.4 1.4-3.2-3.2a11.8 11.8 0 0 1-5.4 1.3C5.7 20.2 2 13 2 13a18 18 0 0 1 4.1-5.2L1.9 3.4 3.3 2Zm4.3 7a4.5 4.5 0 0 0 6.1 6.1L7.6 9Zm4.4-4c6.3 0 10 7 10 7a18 18 0 0 1-3.1 4.2l-2-2a4.5 4.5 0 0 0-5.1-5.1l-2-2A12 12 0 0 1 12 5Z" /></svg>
+  );
+}
+
 function CreateUserModal({ onSave, onCancel }) {
   const USER_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
   const PW_PATTERN = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
   const [form, setForm] = useState({
-    userId: '', email: '', phone: '', password: '', department: '', subUnit: '', role: ''
+    firstName: '', middleName: '', lastName: '', userId: '', email: '', phone: '', password: '', department: '', division: '', subUnit: '', role: ''
   });
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
-  const [userIdState, setUserIdState] = useState('idle'); // idle | checking | available | taken
   const [succeeded, setSucceeded] = useState(false);
-  const checkTimer = useRef(null);
 
   const availableRoles = rolesForDepartment(form.department);
   const subUnits = getSubUnitsForDepartment(form.department);
+  const isDirector = form.role === 'DIRECTOR';
+  const divisionOptions = getDivisionsForDepartment(form.department);
+  const hasDivisions = departmentHasDivisions(form.department);
+  const unitOptions = isDirector ? getUnitOptionsFor(form.department, form.division) : subUnits;
 
   // Field validity (used for the subtle success checkmark + inline errors)
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((form.email || '').trim());
   const validPhone = (form.phone || '').trim().length >= 6;
-  const validUserId = form.userId && USER_ID_PATTERN.test(form.userId);
   const passwordFilled = Boolean(form.password);
   const passwordValid = passwordFilled && PW_PATTERN.test(form.password);
   const confirmMatches = passwordFilled && confirmPassword === form.password;
@@ -562,30 +605,13 @@ function CreateUserModal({ onSave, onCancel }) {
   const strengthLevel = strength <= 1 ? 'weak' : strength === 2 ? 'medium' : 'strong';
   const strengthLabel = strength === 0 ? '' : strength <= 1 ? 'Weak' : strength === 2 ? 'Medium' : 'Strong';
 
-  // Live User ID availability check (debounced) against existing users.
-  useEffect(() => {
-    const uid = (form.userId || '').trim();
-    if (checkTimer.current) clearTimeout(checkTimer.current);
-    if (!uid || !USER_ID_PATTERN.test(uid)) { setUserIdState('idle'); return undefined; }
-    setUserIdState('checking');
-    checkTimer.current = setTimeout(async () => {
-      try {
-        const existing = await userManagementService.getAllUsers();
-        const taken = (existing || []).some(u => (u.userId || '').toLowerCase() === uid.toLowerCase());
-        setUserIdState(taken ? 'taken' : 'available');
-      } catch {
-        setUserIdState('idle');
-      }
-    }, 450);
-    return () => { if (checkTimer.current) clearTimeout(checkTimer.current); };
-  }, [form.userId]);
-
-  useEffect(() => () => { if (checkTimer.current) clearTimeout(checkTimer.current); }, []);
-
   const set = (k, v) => {
-    setForm(f => k === 'department'
-      ? { ...f, department: v, subUnit: '', role: defaultRoleForDepartment(v) }
-      : { ...f, [k]: v });
+    setForm(f => {
+      if (k === 'department') return { ...f, department: v, division: '', subUnit: '', role: defaultRoleForDepartment(v) };
+      if (k === 'role') return { ...f, role: v, division: '', subUnit: '' };
+      if (k === 'division') return { ...f, division: v, subUnit: '' };
+      return { ...f, [k]: v };
+    });
   };
   const onBlur = (k) => setTouched(t => ({ ...t, [k]: true }));
 
@@ -596,10 +622,14 @@ function CreateUserModal({ onSave, onCancel }) {
 
   const validate = (markAll = false) => {
     const next = {};
-    if (markAll) setTouched({ userId: 1, email: 1, phone: 1 });
+    if (markAll) setTouched({ firstName: 1, lastName: 1, userId: 1, email: 1, phone: 1 });
+    if (!form.firstName?.trim()) next.firstName = 'First name is required';
+    if (!form.lastName?.trim()) next.lastName = 'Last name is required';
+    const fullName = [form.firstName, form.middleName, form.lastName].map(name => name?.trim()).filter(Boolean).join(' ');
+    if (fullName.length > 120) next.firstName = 'Combined name must be 120 characters or fewer';
     if (!form.userId?.trim()) next.userId = 'User ID is required';
     else if (!USER_ID_PATTERN.test(form.userId)) next.userId = 'User ID can only contain letters, digits, underscores (_), and hyphens (-)';
-    else if (userIdState === 'taken') next.userId = 'This User ID is already taken';
+    else if (form.userId.length < 3 || form.userId.length > 50) next.userId = 'User ID must be 3 to 50 characters';
     if (!form.email?.trim()) next.email = 'Email is required';
     else if (!validEmail) next.email = 'Enter a valid email address';
     if (!form.phone?.trim()) next.phone = 'Phone is required';
@@ -607,6 +637,12 @@ function CreateUserModal({ onSave, onCancel }) {
     if (form.department && form.password) {
       if (!passwordValid) next.password = 'Password must be 8+ characters with an uppercase letter, a lowercase letter, and a number';
       else if (!confirmMatches) next.confirmPassword = 'Passwords do not match';
+    }
+    if (form.role === 'DIRECTOR' && departmentHasDivisions(form.department) && !form.division) {
+      next.division = 'Choose a division';
+    }
+    if (form.role === 'DIRECTOR' && !form.subUnit) {
+      next.subUnit = 'Choose the unit this director is responsible for';
     }
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -616,7 +652,9 @@ function CreateUserModal({ onSave, onCancel }) {
     if (!validate(true)) return;
     setSaving(true); setErr('');
     try {
-      await onSave(form);
+      const { firstName, middleName, lastName, ...userData } = form;
+      const fullName = [firstName, middleName, lastName].map(name => name?.trim()).filter(Boolean).join(' ');
+      await onSave({ ...userData, fullName });
       setSucceeded(true);
     } catch (e) {
       setErr(e.message || 'Failed to create user');
@@ -659,29 +697,32 @@ function CreateUserModal({ onSave, onCancel }) {
         {err && <div className="um-alert um-alert-error">{err}</div>}
         <div className="um-modal-body um-form um-scroll-fade">
           <FormSection title="Account Details" icon={UsersIcon}>
+            <FormRow>
+              <FormField label="First name" required error={fieldError('firstName')} valid={!!form.firstName?.trim() && !errors.firstName}>
+                <input value={form.firstName} onChange={e => set('firstName', e.target.value)} onBlur={() => onBlur('firstName')} placeholder="e.g. Jane" autoComplete="given-name" maxLength={120} />
+              </FormField>
+              <FormField label="Middle name (optional)">
+                <input value={form.middleName} onChange={e => set('middleName', e.target.value)} placeholder="e.g. Marie" autoComplete="additional-name" maxLength={120} />
+              </FormField>
+              <FormField label="Last name" required error={fieldError('lastName')} valid={!!form.lastName?.trim() && !errors.lastName}>
+                <input value={form.lastName} onChange={e => set('lastName', e.target.value)} onBlur={() => onBlur('lastName')} placeholder="e.g. Smith" autoComplete="family-name" maxLength={120} />
+              </FormField>
+            </FormRow>
             <FormField
               label="User ID"
               required
               error={fieldError('userId')}
-              valid={!!validUserId && !errors.userId && userIdState === 'available'}
-              status={userIdState === 'checking' ? 'checking' : (userIdState === 'taken' ? 'error' : null)}
-              hint={!form.userId
-                ? 'Letters, digits, _ or - only'
-                : userIdState === 'checking'
-                  ? 'Checking availability…'
-                  : userIdState === 'available'
-                    ? '✓ Available'
-                    : userIdState === 'taken'
-                      ? 'This User ID is unavailable'
-                      : undefined}
+              hint="Letters, digits, _ or -"
             >
               <input
                 value={form.userId}
-                onChange={e => set('userId', e.target.value)}
+                onChange={e => set('userId', e.target.value.replace(/\D/g, ''))}
                 onBlur={() => onBlur('userId')}
-                placeholder="e.g. jspear"
+                placeholder="e.g. 123456"
                 autoComplete="off"
                 spellCheck={false}
+                minLength={3}
+                maxLength={50}
               />
             </FormField>
 
@@ -722,31 +763,37 @@ function CreateUserModal({ onSave, onCancel }) {
               <FormField
                 label="Password"
                 error={fieldError('password')}
-                valid={!!(passwordValid && confirmMatches)}
                 hint="Optional — leave blank to email a temporary password."
               >
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   value={form.password}
                   onChange={e => set('password', e.target.value)}
                   placeholder="Set an initial password"
                   autoComplete="new-password"
+                  style={{ paddingRight: '2.5rem' }}
                 />
+                <button type="button" className="um-password-toggle" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>
+                  <PasswordVisibilityIcon visible={showPassword} />
+                </button>
               </FormField>
               <FormField
                 label="Confirm Password"
                 error={fieldError('confirmPassword')}
-                valid={!!confirmMatches}
                 hint={passwordFilled && !confirmMatches ? undefined : 'Re-enter the password'}
               >
                 <input
-                  type="password"
+                  type={showConfirmPassword ? 'text' : 'password'}
                   value={confirmPassword}
                   onChange={e => setConfirmPassword(e.target.value)}
                   placeholder="Confirm password"
                   autoComplete="new-password"
                   disabled={!passwordFilled}
+                  style={{ paddingRight: '2.5rem' }}
                 />
+                <button type="button" className="um-password-toggle" onClick={() => setShowConfirmPassword(value => !value)} aria-label={showConfirmPassword ? 'Hide password' : 'Show password'} disabled={!passwordFilled}>
+                  <PasswordVisibilityIcon visible={showConfirmPassword} />
+                </button>
               </FormField>
             </FormRow>
             {passwordFilled && (
@@ -797,23 +844,44 @@ function CreateUserModal({ onSave, onCancel }) {
               </div>
             </FormRow>
 
-            {form.department && subUnits.length > 0 && (
+            {isDirector && hasDivisions && (
               <div className="um-field">
-                <label>Unit</label>
+                <label>Division <span className="um-required-ast">*</span></label>
                 <div className="um-control um-select">
-                  <select value={form.subUnit} onChange={e => set('subUnit', e.target.value)}>
-                    <option value="">Select a unit…</option>
-                    {subUnits.map(s => <option key={s} value={s}>{s}</option>)}
+                  <select value={form.division} onChange={e => set('division', e.target.value)}>
+                    <option value="">Select a division…</option>
+                    {divisionOptions.map(division => <option key={division} value={division}>{division}</option>)}
                   </select>
                   <span className="um-select-chev"><ChevronDownIcon size={15} /></span>
                 </div>
+                {errors.division && <span className="um-field-hint um-field-hint--error">{errors.division}</span>}
+              </div>
+            )}
+
+            {form.department && form.role && form.role !== 'DEPARTMENTAL_STAFF' && !UNITLESS_LEADERSHIP_ROLES.has(form.role)
+              && (isDirector || subUnits.length > 0) && (
+              <div className="um-field">
+                <label>Unit {isDirector && <span className="um-required-ast">*</span>}</label>
+                <div className="um-control um-select">
+                  <select
+                    value={form.subUnit}
+                    onChange={e => set('subUnit', e.target.value)}
+                    disabled={isDirector && hasDivisions && !form.division}
+                  >
+                    <option value="">Select a unit…</option>
+                    {unitOptions.map(s => <option key={s} value={s}>{s}</option>)}
+                    {form.subUnit && !unitOptions.includes(form.subUnit) && <option value={form.subUnit}>{form.subUnit}</option>}
+                  </select>
+                  <span className="um-select-chev"><ChevronDownIcon size={15} /></span>
+                </div>
+                {errors.subUnit && <span className="um-field-hint um-field-hint--error">{errors.subUnit}</span>}
               </div>
             )}
           </FormSection>
         </div>
         <div className="um-modal-footer um-form-footer">
           <button className="um-btn um-btn-ghost" onClick={onCancel} disabled={saving}>Cancel</button>
-          <button className="um-btn um-btn-primary" onClick={handleSave} disabled={saving || userIdState === 'checking'}>
+          <button className="um-btn um-btn-primary" onClick={handleSave} disabled={saving}>
             <UserPlusIcon size={15} />
             {saving ? 'Creating…' : 'Create User'}
           </button>
@@ -1017,6 +1085,7 @@ const handleUSort = (field) => {
       email:      form.email,
       phone:      form.phone,
       department: form.department,
+      division:   form.division || null,
       subUnit:    form.subUnit || null,
       role:       form.role,
     });
@@ -1026,9 +1095,20 @@ const handleUSort = (field) => {
   };
 
   const handleSavePassword = async () => {
-    await userManagementService.resetPassword(resetUser.id, null, 'Reset by administrator');
+    const targetEmail = resetUser.email;
+    const res = await userManagementService.resetPassword(resetUser.id, null, 'Reset by administrator');
     setResetUser(null);
-    showToast({ type: 'success', message: `Temporary password emailed to ${resetUser.email}` });
+    if (res && res.emailSent === 'false') {
+      // Backend truth: password changed but the temp-password email failed —
+      // warn accurately instead of claiming an email that never arrived.
+      showToast({
+        type: 'warning',
+        message: 'Password reset, but the temporary password email failed to send',
+        subMessage: `Contact ${targetEmail} and provide the temporary password through a secure channel.`,
+      });
+    } else {
+      showToast({ type: 'success', message: `Temporary password emailed to ${targetEmail}` });
+    }
   };
 
   const handleConfirmDelete = async () => {
@@ -1091,7 +1171,7 @@ const handleUSort = (field) => {
   };
 
   const handleCreateUser = async (form) => {
-    await userManagementService.createUser({ ...form, subUnit: form.subUnit || null });
+    await userManagementService.createUser({ ...form, division: form.division || null, subUnit: form.subUnit || null });
     setShowCreateModal(false);
     showToast({ type: 'success', message: 'User created successfully' });
     loadUsers();
@@ -1179,7 +1259,7 @@ const handleUSort = (field) => {
   // affordance; `render` produces the cell content. DataTable keeps them in
   // a fixed layout so everything fits with no horizontal scroll.
   const pendingColumns = [
-    { key: 'person', label: 'User', className: 'um-col-person', render: r => <PersonCell email={r.email} id={r.userId} color="#2563eb" /> },
+    { key: 'person', label: 'User', className: 'um-col-person', render: r => <PersonCell email={r.email} id={r.userId} fullName={r.fullName} color="#2563eb" /> },
     { key: 'phone', label: 'Phone', className: 'um-col-phone', render: r => <>{(r.phone || '—')}</> },
     { key: 'phone-placeholder', label: ' ', className: 'um-col-filler', render: () => null },
     { key: 'dept', label: 'Department', className: 'um-col-dept', render: r => <span className="um-trunc" title={r.department}>{r.department || '—'}</span> },
@@ -1477,9 +1557,10 @@ const handleUSort = (field) => {
                     <div>
                       <h3 className="um-drawer-title">Signup Approval Delegation</h3>
                       <p className="um-drawer-sub">
-                        Grant an auditor backup approval rights. Internal Audit delegates also
-                        handle Department Staff signups; QMS delegates handle QMS signups.
-                        Admin can't approve directly.
+                        Grant auditors backup approval rights for the Internal Audit and QMS
+                        tracks. Directors and Team Leaders can delegate to INTERNAL_AUDITOR
+                        and QMS_AUDITOR users; delegated auditors approve or reject signup
+                        requests on behalf of the grantor until revoked.
                       </p>
                     </div>
                     <button

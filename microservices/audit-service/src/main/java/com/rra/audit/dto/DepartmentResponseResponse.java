@@ -14,11 +14,17 @@ public class DepartmentResponseResponse {
     private String auditorVerdict;
     private String auditorComment;
     private String auditorValidatedBy;
+    private String auditorValidatedByName;
     private LocalDateTime auditorValidatedAt;
     private String directorVerdict;
     private String directorComment;
     private String directorValidatedBy;
     private LocalDateTime directorValidatedAt;
+    private String departmentClaimedStatus;
+    private String departmentClaimedStatusJustification;
+    private String departmentClaimedStatusBy;
+    private String departmentClaimedStatusByName;
+    private LocalDateTime departmentClaimedStatusAt;
     private String submittedByEmail;
     private String submittedByName;
     private LocalDateTime submittedAt;
@@ -55,6 +61,8 @@ public class DepartmentResponseResponse {
 
     public String getAuditorValidatedBy() { return auditorValidatedBy; }
     public void setAuditorValidatedBy(String auditorValidatedBy) { this.auditorValidatedBy = auditorValidatedBy; }
+    public String getAuditorValidatedByName() { return auditorValidatedByName; }
+    public void setAuditorValidatedByName(String auditorValidatedByName) { this.auditorValidatedByName = auditorValidatedByName; }
 
     public LocalDateTime getAuditorValidatedAt() { return auditorValidatedAt; }
     public void setAuditorValidatedAt(LocalDateTime auditorValidatedAt) { this.auditorValidatedAt = auditorValidatedAt; }
@@ -70,6 +78,21 @@ public class DepartmentResponseResponse {
 
     public LocalDateTime getDirectorValidatedAt() { return directorValidatedAt; }
     public void setDirectorValidatedAt(LocalDateTime directorValidatedAt) { this.directorValidatedAt = directorValidatedAt; }
+
+    public String getDepartmentClaimedStatus() { return departmentClaimedStatus; }
+    public void setDepartmentClaimedStatus(String departmentClaimedStatus) { this.departmentClaimedStatus = departmentClaimedStatus; }
+
+    public String getDepartmentClaimedStatusJustification() { return departmentClaimedStatusJustification; }
+    public void setDepartmentClaimedStatusJustification(String departmentClaimedStatusJustification) { this.departmentClaimedStatusJustification = departmentClaimedStatusJustification; }
+
+    public String getDepartmentClaimedStatusBy() { return departmentClaimedStatusBy; }
+    public void setDepartmentClaimedStatusBy(String departmentClaimedStatusBy) { this.departmentClaimedStatusBy = departmentClaimedStatusBy; }
+
+    public String getDepartmentClaimedStatusByName() { return departmentClaimedStatusByName; }
+    public void setDepartmentClaimedStatusByName(String departmentClaimedStatusByName) { this.departmentClaimedStatusByName = departmentClaimedStatusByName; }
+
+    public LocalDateTime getDepartmentClaimedStatusAt() { return departmentClaimedStatusAt; }
+    public void setDepartmentClaimedStatusAt(LocalDateTime departmentClaimedStatusAt) { this.departmentClaimedStatusAt = departmentClaimedStatusAt; }
 
     public String getSubmittedByEmail() { return submittedByEmail; }
     public void setSubmittedByEmail(String submittedByEmail) { this.submittedByEmail = submittedByEmail; }

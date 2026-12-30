@@ -69,9 +69,33 @@ public class SupportingFileService {
             supportingFile.setUploadedAt(LocalDateTime.now());
             SupportingFile saved = repository.save(supportingFile);
             uploaded.add(Map.of("id", saved.getId(), "fileName", saved.getFileName(), "fileSize", saved.getFileSize()));
-                notificationClient.notifyEvidenceUploaded(saved.getId(), recommendationId,
-                    saved.getFileName(), uploadedBy, authToken);
+        }
+        // One notification per submission, not per file (dedupes N-file batches).
+        // evidenceId is null on purpose: supporting-file ids live in a different
+        // id space than evidence ids, so the bell routes on recommendationId.
+        if (!uploaded.isEmpty()) {
+            String summary = uploaded.size() == 1
+                    ? String.valueOf(uploaded.get(0).get("fileName"))
+                    : uploaded.size() + " files: " + uploaded.stream()
+                            .map(m -> String.valueOf(m.get("fileName")))
+                            .collect(java.util.stream.Collectors.joining(", "));
+            notificationClient.notifyEvidenceUploaded(null, recommendationId, summary, uploadedBy, authToken);
         }
         return Map.of("uploaded", uploaded, "rejected", rejected);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SupportingFile> listByRecommendation(Long recommendationId) {
+        return repository.findByRecommendationIdOrderByUploadedAtDesc(recommendationId);
+    }
+
+    @Transactional(readOnly = true)
+    public SupportingFile findById(Long id) {
+        return repository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Supporting file not found: " + id));
+    }
+
+    public Path getStoredFilePath(String storedName) {
+        return storagePath.resolve(storedName).normalize();
     }
 }

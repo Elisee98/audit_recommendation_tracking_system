@@ -14,7 +14,7 @@ spring.datasource.password=CHANGE_ME
 jwt.secret=CHANGE_ME_BASE64_48_BYTES
 
 # --- CORS ---
-cors.allowed-origins=http://localhost:3000
+cors.allowed-origins=http://localhost:3000,http://127.0.0.1:3000
 
 # --- Mail (SMTP) — set mail.enabled=true and real credentials to actually send ---
 spring.mail.host=smtp.gmail.com

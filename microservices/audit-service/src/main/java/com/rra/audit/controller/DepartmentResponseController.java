@@ -4,7 +4,7 @@ import java.util.List;
 
 import com.rra.audit.dto.DepartmentResponseRequest;
 import com.rra.audit.dto.DepartmentResponseResponse;
-import com.rra.audit.security.CurrentUser;
+import com.rra.common.security.CurrentUser;
 import com.rra.audit.service.DepartmentResponseService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;

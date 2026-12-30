@@ -8,8 +8,13 @@ const NotificationBell = ({ userEmail }) => {
   const navigate = useNavigate();
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifications, setNotifications] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [view, setView] = useState('unread'); // 'unread' | 'history'
+  const [historyLoaded, setHistoryLoaded] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [markingAllRead, setMarkingAllRead] = useState(false);
   const dropdownRef = useRef(null);
 
   const fetchUnreadCount = React.useCallback(async () => {
@@ -28,6 +33,8 @@ const NotificationBell = ({ userEmail }) => {
       setLoading(true);
       const data = await notificationService.getUnreadNotifications(userEmail);
       setNotifications(data || []);
+      // Any fresh unread fetch invalidates the cached history snapshot.
+      setHistoryLoaded(false);
     } catch {
       // Keep last known list during transient failures
     } finally {
@@ -35,14 +42,32 @@ const NotificationBell = ({ userEmail }) => {
     }
   }, [userEmail]);
 
+  const fetchHistory = React.useCallback(async () => {
+    if (!userEmail) return;
+    try {
+      setHistoryLoading(true);
+      const data = await notificationService.getAllNotifications(userEmail);
+      setHistory(data || []);
+      setHistoryLoaded(true);
+    } catch {
+      // Keep last known history during transient failures
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [userEmail]);
+
   useEffect(() => {
     if (userEmail) {
       fetchUnreadCount();
       if (isOpen) {
-        fetchNotifications();
+        if (view === 'history') {
+          if (!historyLoaded) fetchHistory();
+        } else {
+          fetchNotifications();
+        }
       }
     }
-  }, [userEmail, isOpen, fetchUnreadCount, fetchNotifications]);
+  }, [userEmail, isOpen, view, historyLoaded, fetchUnreadCount, fetchNotifications, fetchHistory]);
 
   useEffect(() => {
     // Close dropdown when clicking outside
@@ -68,33 +93,54 @@ const NotificationBell = ({ userEmail }) => {
     const interval = setInterval(() => {
       fetchUnreadCount();
       if (isOpen) {
-        fetchNotifications();
+        if (view === 'history') {
+          if (!historyLoaded) fetchHistory();
+        } else {
+          fetchNotifications();
+        }
       }
     }, 30000);
 
     return () => clearInterval(interval);
-  }, [userEmail, isOpen, fetchUnreadCount, fetchNotifications]);
+  }, [userEmail, isOpen, view, historyLoaded, fetchUnreadCount, fetchNotifications, fetchHistory]);
 
   const handleToggle = () => {
     setIsOpen(!isOpen);
   };
 
   const handleMarkAsRead = async (notificationId) => {
+    const target = [...notifications, ...history].find((n) => n.id === notificationId);
+    // Optimistic removal with rollback on failure — never silently drop.
+    setNotifications((prev) => prev.filter((n) => n.id !== notificationId));
+    setHistory((prev) => prev.map((n) => (n.id === notificationId ? { ...n, isRead: true } : n)));
+    setUnreadCount((prev) => Math.max(0, prev - 1));
     try {
-      await notificationService.markAsRead(notificationId);
-      setNotifications(notifications.filter(n => n.id !== notificationId));
-      setUnreadCount(Math.max(0, unreadCount - 1));
+      const updated = await notificationService.markAsRead(notificationId);
+      if (updated && typeof updated.isRead !== 'undefined') {
+        setHistory((prev) => prev.map((n) => (n.id === notificationId ? { ...n, ...updated } : n)));
+      }
+      // Count is authoritative from the server — one extra round-trip keeps
+      // the badge honest after races (two tabs, slow network).
+      fetchUnreadCount();
     } catch {
-      // Optimistic UI — retry will fix on next poll
+      // Roll back so the item reappears instead of vanishing.
+      if (target) {
+        setNotifications((prev) => (prev.some((n) => n.id === notificationId) ? prev : [target, ...prev]));
+        setHistory((prev) => prev.map((n) => (n.id === notificationId ? target : n)));
+      }
+      fetchUnreadCount();
     }
   };
 
   const handleNotificationClick = async (notification) => {
-    handleMarkAsRead(notification.id);
+    await handleMarkAsRead(notification.id);
     setIsOpen(false);
 
     const role = getUserRole();
-    const { notificationType, evidenceId, recommendationId } = notification;
+    const { evidenceId, recommendationId } = notification;
+    // Backend serializes the field as `type` (NotificationResponse); keep
+    // `notificationType` as a fallback for payloads that still carry it.
+    const notificationType = notification.notificationType || notification.type;
     const isDeptStaff = canSubmitDepartmentEvidence(role);
     const isDirector  = isManagementRole(role);
     const isAuditor   = canUploadRecommendations(role) && !isDeptStaff;
@@ -116,6 +162,11 @@ const NotificationBell = ({ userEmail }) => {
       if (isDirector) {
         // Directors go straight to the recommendation in the review page
         navigate(`/director-review/${recommendationId}`);
+      } else if (isAuditor && notificationType === 'RECOMMENDATION_SUBMITTED') {
+        // A submitted response can only be reviewed on the validation screen —
+        // the department's answer and its attached evidence render nowhere else,
+        // so the Reports list would show the auditor nothing to act on.
+        navigate(`/audit/validation?id=${recommendationId}`);
       } else {
         // Auditors and dept staff: Reports page highlights the row
         navigate(`/reports?highlight=${recommendationId}`);
@@ -124,7 +175,13 @@ const NotificationBell = ({ userEmail }) => {
     }
 
     // ── No specific ID — route by type + role ───────────────────
-    if (notificationType === 'SIGNUP_REQUEST_RECEIVED') {
+    if (notificationType === 'MEETING_REQUESTED') {
+      // Recipient of a meeting request answers in the Meeting Inbox.
+      navigate('/meeting-inbox');
+    } else if (notificationType === 'MEETING_RESPONDED') {
+      // Requester sees accept/reject/reschedule outcomes in Meeting Requests.
+      navigate('/meeting-requests');
+    } else if (notificationType === 'SIGNUP_REQUEST_RECEIVED') {
       navigate('/user-management');
     } else if (notificationType === 'STANDALONE_EVIDENCE_SUBMITTED') {
       navigate(isDeptStaff ? '/department/sent-evidence' : '/audit/sent-evidence');
@@ -138,13 +195,35 @@ const NotificationBell = ({ userEmail }) => {
   };
 
   const handleMarkAllAsRead = async () => {
-    if (!userEmail) return;
+    if (!userEmail || markingAllRead || notifications.length === 0) return;
+    // Snapshot for rollback; disable the button while the PUT is in flight so
+    // a double-click cannot zero the badge while the server still holds unread.
+    const snapshot = notifications;
+    setMarkingAllRead(true);
+    setNotifications([]);
+    setHistory((prev) => prev.map((n) => ({ ...n, isRead: true })));
     try {
       await notificationService.markAllAsRead(userEmail);
-      setNotifications([]);
-      setUnreadCount(0);
+      const [freshUnread, freshHistory] = await Promise.all([
+        notificationService.getUnreadNotifications(userEmail),
+        view === 'history' ? notificationService.getAllNotifications(userEmail) : Promise.resolve(null),
+      ]);
+      setNotifications(freshUnread || []);
+      if (freshHistory !== null) {
+        setHistory(freshHistory || []);
+        setHistoryLoaded(true);
+      } else {
+        setHistoryLoaded(false);
+      }
+      // Badge follows the server, not local math: a partial backend failure
+      // must not leave the badge pinned at 0.
+      await fetchUnreadCount();
     } catch {
-      // Will be corrected on next poll cycle
+      setNotifications(snapshot);
+      setHistoryLoaded(false);
+      await fetchUnreadCount();
+    } finally {
+      setMarkingAllRead(false);
     }
   };
 
@@ -169,10 +248,14 @@ const NotificationBell = ({ userEmail }) => {
       SIGNUP_REQUEST_DECIDED: 'Signup Request Decision',
       RECOMMENDATION_UPLOADED: 'New Recommendation',
       RECOMMENDATION_SUBMITTED: 'Submitted for Validation',
+  RECOMMENDATION_ASSIGNED_TO_AUDITED_DEPARTMENT: 'Assigned to an Audited Department',
       RECOMMENDATION_UPDATED: 'Updated by Audit Team',
       RECOMMENDATION_VALIDATED: 'Validated by Director',
       WORKFLOW_STATUS_CHANGED: 'Workflow Status Changed',
       STANDALONE_EVIDENCE_SUBMITTED: 'Department evidence submitted',
+      EVIDENCE_UPLOADED: 'Evidence Uploaded',
+      MEETING_REQUESTED: 'Meeting Request',
+      MEETING_RESPONDED: 'Meeting Update',
     };
     return labels[type] || type;
   };
@@ -196,14 +279,64 @@ const NotificationBell = ({ userEmail }) => {
           <div className="notification-header">
             <h3>Notifications</h3>
             {notifications.length > 0 && (
-              <button className="mark-all-read-btn" onClick={handleMarkAllAsRead}>
-                Mark all as read
+              <button className="mark-all-read-btn" onClick={handleMarkAllAsRead} disabled={markingAllRead}>
+                {markingAllRead ? 'Marking…' : 'Mark all as read'}
               </button>
             )}
           </div>
 
+          <div className="notification-tabs" role="tablist" aria-label="Notification views">
+            <button
+              role="tab"
+              aria-selected={view === 'unread'}
+              className={view === 'unread' ? 'notification-tab notification-tab--active' : 'notification-tab'}
+              onClick={() => setView('unread')}
+            >
+              Unread{unreadCount > 0 ? ` (${unreadCount > 99 ? '99+' : unreadCount})` : ''}
+            </button>
+            <button
+              role="tab"
+              aria-selected={view === 'history'}
+              className={view === 'history' ? 'notification-tab notification-tab--active' : 'notification-tab'}
+              onClick={() => { setView('history'); if (!historyLoaded && !historyLoading) fetchHistory(); }}
+            >
+              History
+            </button>
+          </div>
+
           <div className="notification-list">
-            {loading ? (
+            {view === 'history' ? (
+              historyLoading ? (
+                <div className="notification-loading">Loading…</div>
+              ) : history.length === 0 ? (
+                <div className="notification-empty">{historyLoaded ? 'No notifications yet' : 'Open History to load past notifications'}</div>
+              ) : (
+                history.map((notification) => (
+                  <div
+                    key={notification.id}
+                    className={`notification-item notification-item--clickable${notification.isRead ? ' notification-item--read' : ''}`}
+                    onClick={() => handleNotificationClick(notification)}
+                    style={{ cursor: 'pointer' }}
+                    title="Click to go to the related task"
+                  >
+                    <div className="notification-content">
+                      <div className="notification-item-header">
+                        <div className="notification-type">{getNotificationTypeLabel(notification.notificationType || notification.type)}</div>
+                        <span className="notification-nav-arrow" aria-hidden="true">→</span>
+                      </div>
+                      {notification.recommendationNumber && (
+                        <div className="notification-rec-number">#{notification.recommendationNumber}</div>
+                      )}
+                      {notification.fileName && (
+                        <div className="notification-file-name">{notification.fileName}</div>
+                      )}
+                      <div className="notification-message">{notification.message}</div>
+                      <div className="notification-time">{formatDate(notification.createdAt)}</div>
+                    </div>
+                  </div>
+                ))
+              )
+            ) : loading ? (
               <div className="notification-loading">Loading...</div>
             ) : notifications.length === 0 ? (
               <div className="notification-empty">No new notifications</div>
@@ -218,11 +351,14 @@ const NotificationBell = ({ userEmail }) => {
                 >
                   <div className="notification-content">
                     <div className="notification-item-header">
-                      <div className="notification-type">{getNotificationTypeLabel(notification.notificationType)}</div>
+                      <div className="notification-type">{getNotificationTypeLabel(notification.notificationType || notification.type)}</div>
                       <span className="notification-nav-arrow" aria-hidden="true">→</span>
                     </div>
-                    {!notification.evidenceId && notification.recommendationNumber && (
+                    {notification.recommendationNumber && (
                       <div className="notification-rec-number">#{notification.recommendationNumber}</div>
+                    )}
+                    {notification.fileName && (
+                      <div className="notification-file-name">{notification.fileName}</div>
                     )}
                     <div className="notification-message">{notification.message}</div>
                     <div className="notification-time">{formatDate(notification.createdAt)}</div>

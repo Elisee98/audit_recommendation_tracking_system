@@ -15,6 +15,9 @@ public class SignupRequest {
     @Column(nullable = false)
     private String userId;
 
+    @Column(name = "full_name", length = 120)
+    private String fullName;
+
     @Column(unique = true, nullable = false)
     private String email;
 
@@ -26,6 +29,9 @@ public class SignupRequest {
 
     @Column
     private String department;
+
+    @Column(length = 120)
+    private String division;
 
     @Column(name = "sub_unit", length = 120)
     private String subUnit;
@@ -64,6 +70,9 @@ public class SignupRequest {
     public String getUserId() { return userId; }
     public void setUserId(String userId) { this.userId = userId; }
 
+    public String getFullName() { return fullName; }
+    public void setFullName(String fullName) { this.fullName = fullName; }
+
     public String getEmail() { return email; }
     public void setEmail(String email) { this.email = email; }
 
@@ -75,6 +84,9 @@ public class SignupRequest {
 
     public String getDepartment() { return department; }
     public void setDepartment(String department) { this.department = department; }
+
+    public String getDivision() { return division; }
+    public void setDivision(String division) { this.division = division; }
 
     public String getSubUnit() { return subUnit; }
     public void setSubUnit(String subUnit) { this.subUnit = subUnit; }

@@ -4,7 +4,6 @@ import { auditRecommendationService, evidenceService, userManagementService } fr
 import { canCreateRecommendation, getUserRole, ROLES } from '../utils/roleUtils';
 import {
   RECOMMENDATION_DEPARTMENTS,
-  getSelectableUnits,
   departmentHasDivisions,
   getDivisionsForDepartment,
   getUnitOptionsFor,
@@ -145,6 +144,40 @@ const FinalReportUploader = ({ value, onChange, error, isEdit, inputRef, disable
   );
 };
 
+// Recommendation types are scoped per audit track. The backend rejects a type
+// that does not belong to the creator's track
+// (PermissionUtil.validateRecommendationTypeForCreator -> HTTP 403), so the form
+// must never hold a value outside the set allowed for the current role.
+const TYPE_OPTIONS_BY_TRACK = {
+  qms: [
+    { value: 'QMS/IA', label: 'Internal QMS (QMS/IA)' },
+    { value: 'QMS/EA', label: 'External QMS (QMS/EA)' },
+  ],
+  audit: [
+    { value: 'IA', label: 'Internal Audit (IA)' },
+    { value: 'EA', label: 'External Audit (EA)' },
+    { value: 'OAG', label: 'OAG (Office of the Auditor General)' },
+  ],
+};
+
+/** Options offered to `role`, derived solely from the reactive role. */
+const typeOptionsForRole = (role) => (
+  role === ROLES.TEAM_LEADER_QMS || role === ROLES.QMS_AUDITOR
+    ? TYPE_OPTIONS_BY_TRACK.qms
+    : TYPE_OPTIONS_BY_TRACK.audit
+);
+
+/**
+ * Coerces `value` into the set allowed for `role`. Returns it unchanged when it
+ * is already valid, otherwise falls back to the first allowed type — this keeps
+ * a restored draft (or a stale default) from surviving as a value that is
+ * missing from the select's own options and would be rejected on submit.
+ */
+const normalizeTypeForRole = (value, role) => {
+  const options = typeOptionsForRole(role);
+  return options.some((option) => option.value === value) ? value : options[0].value;
+};
+
 const AuditEntry = () => {
   const navigate = useNavigate();
   const { id } = useParams();            // present when editing an existing record
@@ -156,7 +189,6 @@ const AuditEntry = () => {
   const fileInputRef = useRef(null);
   const DRAFT_STORAGE_KEY = 'arts_new_audit_entry_v1';
 
-  const initRole = getUserRole();
   const [formData, setFormData] = useState({
     auditTeam: '',
     auditType: '',
@@ -176,10 +208,10 @@ const AuditEntry = () => {
     responsibleUnit: '',
     responsibleSubUnit: '',
     responsibleStaff: '',
-    implementationStatus: 'Pending',
+    implementationStatus: 'Not Implemented',
     implementationStatusJustification: '',
     auditorFollowUp: '',
-    recommendationType: (initRole === ROLES.QMS_AUDITOR || initRole === ROLES.TEAM_LEADER_QMS) ? 'QMS/IA' : 'IA',
+    recommendationType: normalizeTypeForRole(null, getUserRole()),
     attachment: null,
     attachmentDescription: '',
   });
@@ -207,6 +239,7 @@ const AuditEntry = () => {
   const [activities, setActivities] = useState([{ id: Date.now(), activity: '' }]);
   const [auditTeams, setAuditTeams] = useState([{ id: Date.now(), value: '' }]);
   const [auditorOptions, setAuditorOptions] = useState([]);
+  const [auditorOptionsError, setAuditorOptionsError] = useState('');
   const [responsibleStaffList, setResponsibleStaffList] = useState([{ id: Date.now(), value: '' }]);
   const [auditorFollowUpList, setAuditorFollowUpList] = useState([{ id: Date.now(), value: '' }]);
   const { toasts, showToast, removeToast } = useToast();
@@ -215,10 +248,12 @@ const AuditEntry = () => {
   const [loading, setLoading] = useState(false);
   const [loadingData, setLoadingData] = useState(isEditMode); // true while fetching existing rec
   const [userRole, setUserRole] = useState(() => getUserRole());
-  const [previousImplementationStatus, setPreviousImplementationStatus] = useState('Pending');
+  const [previousImplementationStatus, setPreviousImplementationStatus] = useState('Not Implemented');
   const [linkedEvidenceIds, setLinkedEvidenceIds] = useState([]);
-  const [pendingStandaloneEvidence, setPendingStandaloneEvidence] = useState([]);
-  const [loadingStandaloneEvidence, setLoadingStandaloneEvidence] = useState(false);
+  // Fetched and cached by the standalone-evidence effect below, but not yet
+  // rendered anywhere. Setters are retained so that effect keeps working.
+  const [, setPendingStandaloneEvidence] = useState([]);
+  const [, setLoadingStandaloneEvidence] = useState(false);
   const [step, setStep] = useState(0);
   const [maxReached, setMaxReached] = useState(0);
   const [removingIds, setRemovingIds] = useState({});
@@ -243,19 +278,7 @@ const AuditEntry = () => {
     }, 170);
   };
 
-  const recommendationTypes = useMemo(() => {
-    if (userRole === ROLES.TEAM_LEADER_QMS || userRole === ROLES.QMS_AUDITOR) {
-      return [
-        { value: 'QMS/IA', label: 'Internal QMS (QMS/IA)' },
-        { value: 'QMS/EA', label: 'External QMS (QMS/EA)' },
-      ];
-    }
-    return [
-      { value: 'IA', label: 'Internal Audit (IA)' },
-      { value: 'EA', label: 'External Audit (EA)' },
-      { value: 'OAG', label: 'OAG (Office of the Auditor General)' },
-    ];
-  }, [userRole]);
+  const recommendationTypes = useMemo(() => typeOptionsForRole(userRole), [userRole]);
 
   // Appends a legacy/custom auditType value to the standard options so editing
   // an old record never drops its original value.
@@ -370,17 +393,22 @@ const AuditEntry = () => {
     setUserRole(role);
 
     // In create mode, only auditors/admins can access
-    if (!isEditMode && (role === ROLES.TEAM_LEADER_QMS || role === ROLES.QMS_AUDITOR)) {
-      setFormData((prev) => ({
-        ...prev,
-        recommendationType:
-      ['IA', 'EA', 'OAG'].includes(prev.recommendationType) ? 'QMS/IA' : prev.recommendationType,
-      }));
-    }
     if (!isEditMode && role && !canCreateRecommendation(role)) {
       navigate('/home');
     }
   }, [navigate, isEditMode]);
+
+  // Keep the selected type inside the set the current role may create. Keyed on
+  // the value itself as well as the role, so it also corrects a value that the
+  // draft-restore effect writes afterwards — that effect runs later in this
+  // component and would otherwise overwrite any coercion done on mount.
+  useEffect(() => {
+    if (isEditMode) return;
+    const allowed = normalizeTypeForRole(formData.recommendationType, userRole);
+    if (allowed !== formData.recommendationType) {
+      setFormData((prev) => ({ ...prev, recommendationType: allowed }));
+    }
+  }, [formData.recommendationType, userRole, isEditMode]);
 
   useEffect(() => {
     const d = formData.responsibleDepartment || '';
@@ -468,9 +496,15 @@ const AuditEntry = () => {
     (async () => {
       try {
         const list = await userManagementService.getAuditors();
-        if (!cancelled) setAuditorOptions(Array.isArray(list) ? list : []);
-      } catch {
-        if (!cancelled) setAuditorOptions([]);
+        if (!cancelled) {
+          setAuditorOptions(Array.isArray(list) ? list : []);
+          setAuditorOptionsError('');
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setAuditorOptions([]);
+          setAuditorOptionsError(error.message || 'Could not load auditors. Check your connection and try again.');
+        }
       }
     })();
     return () => {
@@ -506,13 +540,13 @@ const AuditEntry = () => {
           responsibleUnit: (rec.responsibleUnit || '').split(' - ')[0],
           responsibleSubUnit: (rec.responsibleUnit || '').includes(' - ') ? (rec.responsibleUnit || '').split(' - ').slice(1).join(' - ') : '',
           responsibleStaff: rec.responsibleStaff || '',
-          implementationStatus: rec.implementationStatus || 'Pending',
+          implementationStatus: rec.implementationStatus || 'Not Implemented',
           implementationStatusJustification: '',
           auditorFollowUp: rec.auditorFollowUp || '',
           recommendationType: rec.recommendationType || 'IA',
         });
         setAuditTypeSelect(rec.auditType || '');
-        setPreviousImplementationStatus(rec.implementationStatus || 'Pending');
+        setPreviousImplementationStatus(rec.implementationStatus || 'Not Implemented');
 
         // Populate the finding card so an edited draft shows its saved finding fields
         setFindings([{
@@ -616,12 +650,9 @@ const AuditEntry = () => {
   }, [isEditMode, formData, findings, activities, auditTeams, responsibleStaffList, auditorFollowUpList, auditTypeSelect, customAuditType, step]);
 
   const implementationStatuses = [
-    'Pending',
-    'In Progress',
+    'Not Implemented',
     'Partially Implemented',
     'Fully Implemented',
-    'Not Implemented',
-    'Not Applicable',
     'Beyond RRA Management Control',
   ];
 
@@ -646,19 +677,6 @@ const AuditEntry = () => {
     } else if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: '' }));
     }
-  };
-
-  // Department change: reset the downstream division / unit / sub-unit selection.
-  const handleDepartmentChange = (e) => {
-    const value = e.target.value;
-    setFormData((prev) => ({
-      ...prev,
-      responsibleDepartment: value,
-      responsibleDivision: '',
-      responsibleUnit: '',
-      responsibleSubUnit: '',
-    }));
-    setErrors((prev) => ({ ...prev, responsibleDepartment: '', responsibleDivision: '', responsibleUnit: '' }));
   };
 
   // Division change: reset the downstream unit / sub-unit selection.
@@ -793,26 +811,15 @@ const AuditEntry = () => {
     }, 180);
   };
 
-  const handleActivityChange = (id, value) => {
-    setActivities((prev) =>
-      prev.map((act) => (act.id === id ? { ...act, activity: value } : act))
-    );
-  };
-
-  const addActivity = () => {
-    setActivities((prev) => [...prev, { id: Date.now(), activity: '' }]);
-  };
-
-  const removeActivity = (id) => {
-    setActivities((prev) => prev.filter((act) => act.id !== id));
-  };
-
   const validateRequiredFields = (isSubmit = false) => {
     if (!isSubmit) {
       return {};
     }
     const newErrors = {};
-    const teamsJoined = auditTeams.filter((t) => t.value.trim() !== '').map((t) => t.value.trim()).join('; ');
+    const teamsJoined = auditTeams.filter((t) => t.value.trim() !== '').map((t) => {
+      const auditor = auditorOptions.find((option) => option.email === t.value.trim());
+      return auditor?.fullName || auditor?.userId || t.value.trim();
+    }).join('; ');
     const teamsValid = teamsJoined !== '';
     if (!teamsValid) newErrors.auditTeam = 'At least one audit team is required';
     else if (teamsJoined.length > 255) newErrors.auditTeam = 'Audit team selection is too long (max 255 characters) - please select fewer people';
@@ -863,7 +870,7 @@ const AuditEntry = () => {
     // If implementation status changed, require justification (submit only)
     if (isSubmit &&
       formData.implementationStatus !== previousImplementationStatus &&
-      formData.implementationStatus !== 'Pending' &&
+      formData.implementationStatus !== 'Not Implemented' &&
       !formData.implementationStatusJustification?.trim()) {
       setErrors((prev) => ({
         ...prev,
@@ -949,7 +956,12 @@ const AuditEntry = () => {
           .map((f) => (f.responsibleStaff || '').trim())
           .filter(Boolean)
           .join('; '),
-        auditTeam: auditTeams.filter((t) => t.value.trim() !== '').map((t) => t.value.trim()).join('; '),
+        auditTeam: auditTeams.filter((t) => t.value.trim() !== '').map((t) => {
+          const value = t.value.trim();
+          const auditor = auditorOptions.find((option) => option.email === value
+            || option.fullName === value || option.userId === value);
+          return auditor?.fullName || auditor?.userId || value;
+        }).join('; '),
         auditorFollowUp: auditorFollowUpList.filter((a) => a.value.trim() !== '').map((a) => a.value.trim()).join('; '),
         activities: activities.filter((a) => a.activity.trim() !== '').map((a) => a.activity),
         workflowStatus: isSubmit ? 'SUBMITTED_FOR_VALIDATION' : 'DRAFT',
@@ -1146,7 +1158,7 @@ const AuditEntry = () => {
                       <option value="">Select a person or team</option>
                       {auditorOptions.map((a) => (
                         <option key={a.id} value={a.email}>
-                          {(a.fullName || a.email)}{a.department ? ` - ${a.department}` : ''}
+                          {(a.fullName || a.userId || a.email)}{a.department ? ` - ${a.department}` : ''}
                         </option>
                       ))}
                       {team.value && !auditorOptions.some((a) => a.email === team.value) && (
@@ -1167,6 +1179,13 @@ const AuditEntry = () => {
                     )}
                   </div>
                 ))}
+                {auditorOptionsError ? (
+                  <span className="field-hint error-message" role="alert">
+                    Could not load auditors for your audit track: {auditorOptionsError}
+                  </span>
+                ) : auditorOptions.length === 0 ? (
+                  <span className="field-hint" role="status">No active auditors for your audit track are available.</span>
+                ) : null}
                 {errors.auditTeam && <span className="error-message">{errors.auditTeam}</span>}
               </div>
 
@@ -1582,7 +1601,7 @@ const AuditEntry = () => {
               </div>
 
               {formData.implementationStatus !== previousImplementationStatus &&
-                formData.implementationStatus !== 'Pending' && (
+                formData.implementationStatus !== 'Not Implemented' && (
                   <div className="form-group full-width">
                     <label htmlFor="implementationStatusJustification">
                       Justification for Status Change <span className="required">*</span>
@@ -1653,7 +1672,12 @@ const AuditEntry = () => {
               <div className="review-summary-grid">
                 <div className="review-summary-item">
                   <span>Audit Team</span>
-                  <strong>{auditTeams.filter((t) => t.value.trim()).map((t) => t.value.trim()).join(', ') || '—'}</strong>
+                  <strong>{auditTeams.filter((t) => t.value.trim()).map((t) => {
+                    const value = t.value.trim();
+                    const auditor = auditorOptions.find((option) => option.email === value
+                      || option.fullName === value || option.userId === value);
+                    return auditor?.fullName || auditor?.userId || value;
+                  }).join(', ') || '—'}</strong>
                 </div>
                 <div className="review-summary-item">
                   <span>Audit Type</span>

@@ -1,11 +1,11 @@
-.home-container,
+﻿.home-container,
 .home-container-with-sidebar {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
   background: var(--color-bg);
   position: relative;
-  /* overflow-x: clip instead of hidden — "hidden" creates a scroll container
+  /* overflow-x: clip instead of hidden â€” "hidden" creates a scroll container
      which silently breaks position:sticky on child headers. "clip" cuts off
      horizontal overflow without creating a scroll container. */
   overflow-x: clip;
@@ -25,7 +25,7 @@
   z-index: 0;
 }
 
-/* ═══ Sidebar ═══════════════════════════════════════════════════ */
+/* â•â•â• Sidebar â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 .home-container-with-sidebar {
   flex-direction: row;
 }
@@ -43,7 +43,7 @@
   z-index: 1000;
   /* Deep, calm shadow to lift the navy rail off the page */
   box-shadow: 4px 0 24px rgba(3, 10, 24, 0.35);
-  /* Smooth open ↔ icon-rail collapse */
+  /* Smooth open â†” icon-rail collapse */
   transition: width 0.25s ease;
   /* Visible so the user menu can escape the rail on the right */
   overflow: visible;
@@ -88,7 +88,7 @@
 }
 .sidebar-nav::-webkit-scrollbar { display: none; }
 
-/* ── Nav items ── */
+/* â”€â”€ Nav items â”€â”€ */
 .nav-item {
   position: relative;
   display: flex;
@@ -107,7 +107,7 @@
   width: 100%;
 }
 
-/* Left accent bar — slides in smoothly for the active item */
+/* Left accent bar â€” slides in smoothly for the active item */
 .nav-item::before {
   content: '';
   position: absolute;
@@ -170,7 +170,7 @@
   white-space: nowrap;
 }
 
-/* ── Reports / Monitoring: expandable groups ── */
+/* â”€â”€ Reports / Monitoring: expandable groups â”€â”€ */
 .nav-reports {
   position: relative;
 }
@@ -214,7 +214,7 @@
   white-space: nowrap;
 }
 
-/* Chevron — rotates 90° to point down when the group is open */
+/* Chevron â€” rotates 90Â° to point down when the group is open */
 .nav-reports-caret {
   width: 12px;
   height: 12px;
@@ -229,7 +229,7 @@
   opacity: 1;
 }
 
-/* Sub-menu — slides down smoothly via the 0fr → 1fr grid trick */
+/* Sub-menu â€” slides down smoothly via the 0fr â†’ 1fr grid trick */
 .nav-reports-card {
   display: grid;
   grid-template-rows: 0fr;
@@ -251,7 +251,7 @@
   overflow: hidden;
 }
 
-/* Each row — one shared structural grid so every icon + label aligns perfectly */
+/* Each row â€” one shared structural grid so every icon + label aligns perfectly */
 .nav-reports-row {
   position: relative;
   display: flex;
@@ -275,13 +275,13 @@
   margin-top: 2px;
 }
 
-/* Hover — modern, subtle: faint white/5 wash + text brightens to pure white */
+/* Hover â€” modern, subtle: faint white/5 wash + text brightens to pure white */
 .nav-reports-row:hover {
   background: rgba(255, 255, 255, 0.05);
   color: #ffffff;
 }
 
-/* Icon chip — invisible 30px slot that owns the shared icon column (no box) */
+/* Icon chip â€” invisible 30px slot that owns the shared icon column (no box) */
 .nav-reports-chip {
   display: grid;
   place-items: center;
@@ -310,7 +310,7 @@
   color: #38bdf8;
 }
 
-/* Active row — borderless: crisp white label, no background box */
+/* Active row â€” borderless: crisp white label, no background box */
 .nav-reports-row.active {
   color: #ffffff;
   font-weight: 600;
@@ -329,7 +329,7 @@
   white-space: nowrap;
 }
 
-/* ── Monitoring sub-menu chevron ── */
+/* â”€â”€ Monitoring sub-menu chevron â”€â”€ */
 .nav-chevron {
   width: 14px;
   height: 14px;
@@ -338,7 +338,7 @@
   opacity: 0.8;
 }
 
-/* ── Section grouping ── */
+/* â”€â”€ Section grouping â”€â”€ */
 .nav-divider {
   height: 1px;
   background: rgba(255,255,255,0.06);
@@ -357,7 +357,7 @@
   color: rgba(255,255,255,0.4);
 }
 
-/* ── Pending-count badge (renders only when a count is supplied) ── */
+/* â”€â”€ Pending-count badge (renders only when a count is supplied) â”€â”€ */
 .nav-badge {
   min-width: 20px;
   height: 20px;
@@ -385,12 +385,12 @@
   flex-shrink: 0;
 }
 
-/* Old logout button hidden — replaced by sidebar-user-card */
+/* Old logout button hidden â€” replaced by sidebar-user-card */
 .sidebar-logout {
   display: none;
 }
 
-/* ── Sidebar toggle (collapse/expand ‹ ›) ── */
+/* â”€â”€ Sidebar toggle (collapse/expand â€¹ â€º) â”€â”€ */
 .sidebar-toggle {
   background: none;
   border: none;
@@ -412,7 +412,7 @@
   transition: transform 0.2s ease;
 }
 
-/* ── Collapsed icon-rail state ── */
+/* â”€â”€ Collapsed icon-rail state â”€â”€ */
 .home-sidebar.hidden {
   width: var(--app-sidebar-collapsed-width);
   transform: none;
@@ -480,7 +480,7 @@
   margin-left: var(--app-sidebar-collapsed-width);
 }
 
-/* ── Show button — desktop never needs it (the rail is always reachable); mobile only ── */
+/* â”€â”€ Show button â€” desktop never needs it (the rail is always reachable); mobile only â”€â”€ */
 .sidebar-show-btn {
   display: none;
   position: fixed;
@@ -504,7 +504,7 @@
   transform: scale(1.05);
 }
 
-/* ── User profile card ── */
+/* â”€â”€ User profile card â”€â”€ */
 .sidebar-user-card {
   display: flex;
   align-items: center;
@@ -573,7 +573,7 @@
   transform: rotate(90deg);
 }
 
-/* User menu — pops to the right of the rail, anchored near the footer */
+/* User menu â€” pops to the right of the rail, anchored near the footer */
 .sidebar-user-menu {
   position: absolute;
   left: calc(100% + 8px);
@@ -738,7 +738,7 @@
   border-color: var(--danger-border);
 }
 
-/* ─── Glossy circular Logout orb (visual only — logic untouched) ─── */
+/* â”€â”€â”€ Glossy circular Logout orb (visual only â€” logic untouched) â”€â”€â”€ */
 .logout-orb {
   --orb-size: 48px;
   position: relative;
@@ -768,7 +768,7 @@
   transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
 }
 
-/* Glossy dome reflection — semi-transparent white oval at the top */
+/* Glossy dome reflection â€” semi-transparent white oval at the top */
 .logout-orb::before {
   content: "";
   position: absolute;
@@ -2447,7 +2447,7 @@
 }
 
 .activity-title::before {
-  content: '📈';
+  content: 'ðŸ“ˆ';
   font-size: 1.5rem;
 }
 
@@ -3117,7 +3117,7 @@
   font-weight: 600;
 }
 
-/* ── Sidebar mobile overlay ───────────────────────────────────────────────── */
+/* â”€â”€ Sidebar mobile overlay â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .sidebar-overlay {
   display: none;
 }
@@ -3179,7 +3179,7 @@
     to   { opacity: 1; }
   }
 
-  /* Floating hamburger — always visible on mobile */
+  /* Floating hamburger â€” always visible on mobile */
   .sidebar-show-btn {
     display: flex !important;
     top: 14px;
@@ -3189,11 +3189,11 @@
   }
 }
 
-/* ══════════════════════════════════════════════════════════════════
-   Homepage redesign — h- prefix
-   ══════════════════════════════════════════════════════════════════ */
+/* â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+   Homepage redesign â€” h- prefix
+   â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 
-/* ── Hero ── */
+/* â”€â”€ Hero â”€â”€ */
 .h-hero {
   background: linear-gradient(135deg, #0d1f38 0%, #1565c0 55%, #1976d2 100%);
   position: relative;
@@ -3217,7 +3217,7 @@
   width: 420px;
 }
 
-/* ── Hero chart card (glowing ascending bars) ── */
+/* â”€â”€ Hero chart card (glowing ascending bars) â”€â”€ */
 .h-hero-chart-card {
   background: rgba(255,255,255,0.07);
   backdrop-filter: blur(16px);
@@ -3381,7 +3381,7 @@
   border-color: rgba(255,255,255,0.85);
 }
 
-/* ── Stats bar ── */
+/* â”€â”€ Stats bar â”€â”€ */
 .h-statsbar-wrap {
   padding: 0 2.5rem;
   margin-top: -2.2rem;
@@ -3444,9 +3444,9 @@
 }
 .h-stats-btn:hover { background: var(--color-primary-hover); }
 
-/* ── Sections ── */
+/* â”€â”€ Sections â”€â”€ */
 /* The eyebrow, section title and content grids are all direct children of the
-   padded .h-section, so they share the same content-box left edge — the title
+   padded .h-section, so they share the same content-box left edge â€” the title
    (e.g. ">> ANALYTICS") lines up exactly with the left border of the first card. */
 .h-section {
   padding: 3rem 2.5rem;
@@ -3472,7 +3472,7 @@
   letter-spacing: -0.3px;
 }
 
-/* ── Action cards ── */
+/* â”€â”€ Action cards â”€â”€ */
 .h-actions-row {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
@@ -3524,7 +3524,7 @@
   line-height: 1.3;
 }
 
-/* ── Featured / KPI section ── */
+/* â”€â”€ Featured / KPI section â”€â”€ */
 .h-featured-section {
   background: var(--color-surface-alt);
 }
@@ -3604,7 +3604,7 @@
 .h-feat-card:nth-child(3) .h-feat-btn { background: #fffbeb; border-color: #fde68a; color: #78350f; }
 .h-feat-card:nth-child(4) .h-feat-btn { background: #fef2f2; border-color: #fecaca; color: #7f1d1d; }
 
-/* ── Workflow cards ── */
+/* â”€â”€ Workflow cards â”€â”€ */
 .h-workflow-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -3675,7 +3675,7 @@
   font-weight: 600;
 }
 
-/* ── Responsive ── */
+/* â”€â”€ Responsive â”€â”€ */
 @media (max-width: 1100px) {
   .h-featured-grid  { grid-template-columns: repeat(2, 1fr); }
   .h-workflow-grid  { grid-template-columns: repeat(2, 1fr); }
@@ -3708,7 +3708,7 @@
 .h-action-lbl { font-size: 0.9rem; }
 .h-action-sub { font-size: 0.76rem; }
 
-/* ── About ARTS section ── */
+/* â”€â”€ About ARTS section â”€â”€ */
 .h-about-section {
   background: var(--color-surface-alt);
 }
@@ -3758,7 +3758,7 @@
   margin: 0;
 }
 
-/* ── Analytics section ── */
+/* â”€â”€ Analytics section â”€â”€ */
 .h-analytics-section {
   background: var(--color-bg);
 }
@@ -3881,7 +3881,7 @@
   min-width: 4px;
 }
 
-/* ══ DARK MODE ══════════════════════════════════════════════════════ */
+/* â•â• DARK MODE â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â• */
 [data-theme="dark"] .h-statsbar {
   box-shadow: 0 8px 32px rgba(0,0,0,0.35);
 }
@@ -3920,7 +3920,7 @@
   border-color: rgba(255,255,255,0.12);
 }
 
-/* ── Responsive additions ── */
+/* â”€â”€ Responsive additions â”€â”€ */
 @media (max-width: 1200px) {
   .h-about-grid { grid-template-columns: repeat(2, 1fr); }
 }
@@ -3951,7 +3951,7 @@
   .h-analytics-layout { gap: 1rem; }
 }
 
-/* ── Reports dropdown: active department context indicator (borderless) ── */
+/* â”€â”€ Reports dropdown: active department context indicator (borderless) â”€â”€ */
 .nav-reports-context {
   display: flex;
   align-items: center;
@@ -3997,7 +3997,7 @@
   color: #fff;
 }
 
-/* ── Assigned to My Department (departmental leaders) ── */
+/* â”€â”€ Assigned to My Department (departmental leaders) â”€â”€ */
 .h-assigned-head {
   display: flex;
   align-items: flex-start;
@@ -4084,5 +4084,18 @@
   text-decoration: underline;
 }
 
+.nav-reports-row--not-implemented .nav-reports-chip {
+  color: #f87171;
+}
 
+.nav-reports-row--partially-implemented .nav-reports-chip {
+  color: #fbbf24;
+}
 
+.nav-reports-row--fully-implemented .nav-reports-chip {
+  color: #34d399;
+}
+
+.nav-reports-row--beyond-control .nav-reports-chip {
+  color: #a78bfa;
+}

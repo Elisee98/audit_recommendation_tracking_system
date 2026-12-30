@@ -30,6 +30,10 @@ const DirectorReview = () => {
   const { toasts, showToast, removeToast } = useToast();
   const [filterStatus, setFilterStatus] = useState(arrivedForDispatch ? 'DISPATCH' : 'ALL');
   const [filterDepartment, setFilterDepartment] = useState('ALL');
+<<<<<<< HEAD
+=======
+  // Preselects the dispatch department on L121, but the value is not rendered.
+>>>>>>> github/main
   const [, setDispatchDepartment] = useState('');
   const [iaTargetDepartment, setIaTargetDepartment] = useState('');
   const [iaTargetDivision, setIaTargetDivision] = useState('');
@@ -39,6 +43,12 @@ const DirectorReview = () => {
   const [iaComment, setIaComment] = useState('');
   const [returnReason, setReturnReason] = useState('');
   const [showReturnForm, setShowReturnForm] = useState(false);
+<<<<<<< HEAD
+=======
+  // Pre-dispatch inline edit of routing + narrative fields. Auditor-owned
+  // creation fields (type, audit team, category) and validation status stay
+  // read-only here.
+>>>>>>> github/main
   const [showEditForm, setShowEditForm] = useState(false);
   const [editForm, setEditForm] = useState({});
   const [editUnitSub, setEditUnitSub] = useState('');
@@ -56,12 +66,23 @@ const DirectorReview = () => {
   const PAGE_SIZE = 5;
 
   useEffect(() => {
+<<<<<<< HEAD
+=======
+    // Focal persons are chosen per DEPARTMENT. Unit is deliberately not part of
+    // this lookup: the recommendation's unit only drives unit-level visibility
+    // for Unit Directors, and several departments have a single department-wide
+    // focal person with no unit set.
+>>>>>>> github/main
     if (!iaTargetDepartment) { setIaFocalOptions([]); return; }
     userManagementService.getUsersByDepartment(iaTargetDepartment)
       .then(users => setIaFocalOptions((users || []).filter(u => u.role === 'DEPARTMENTAL_STAFF' && !u.deleted)))
       .catch(() => setIaFocalOptions([]));
   }, [iaTargetDepartment]);
 
+<<<<<<< HEAD
+=======
+  // Same department-wide rule inside the inline edit form.
+>>>>>>> github/main
   useEffect(() => {
     if (!showEditForm || !editForm.responsibleDepartment) { setEditFocalOptions([]); return; }
     userManagementService.getUsersByDepartment(editForm.responsibleDepartment)
@@ -171,6 +192,7 @@ const DirectorReview = () => {
     }
   };
 
+<<<<<<< HEAD
   const canEditRouting = (rec) => !!rec && !rec.dispatchedAt;
 
   const openEditForm = (rec) => {
@@ -211,6 +233,85 @@ const DirectorReview = () => {
   const submitEdit = async (rec) => {
     if (!editForm.responsibleDepartment) {
       showToast({ type: 'warning', message: 'Department required', subMessage: 'Choose the responsible department.' });
+=======
+  // ── Pre-dispatch inline edit ──────────────────────────────────────
+// Only routing and narrative fields. The auditor-owned creation fields
+// (recommendation type, audit team, category) and validation status are sent
+// back unchanged so a director edit can never rewrite them.
+const canEditRouting = (rec) => !!rec && !rec.dispatchedAt;
+
+const openEditForm = (rec) => {
+    setEditForm({
+        responsibleDepartment: rec.responsibleDepartment || rec.targetDepartment || '',
+        responsibleDivision: rec.responsibleDivision || '',
+        responsibleUnit: rec.responsibleUnit || '',
+        deadline: rec.deadline || '',
+        description: rec.description || '',
+        correctiveActions: rec.correctiveActions || '',
+        assignedFocalPerson: rec.assignedFocalPerson || '',
+    });
+    setEditUnitSub('');
+    setShowEditForm(true);
+};
+
+const handleEditChange = (e) => {
+    const { name, value } = e.target;
+    setEditForm(prev => ({ ...prev, [name]: value }));
+};
+
+const handleEditDepartmentChange = (e) => {
+    const department = e.target.value;
+    setEditForm(prev => ({ ...prev, responsibleDepartment: department, responsibleDivision: '', responsibleUnit: '' }));
+};
+
+const handleEditDivisionChange = (e) => {
+    const division = e.target.value;
+    setEditForm(prev => ({ ...prev, responsibleDivision: division, responsibleUnit: '' }));
+};
+
+const handleEditUnitChange = (e) => {
+    const unit = e.target.value;
+    setEditForm(prev => ({ ...prev, responsibleUnit: unit }));
+    setEditUnitSub('');
+};
+
+const submitEdit = async (rec) => {
+    if (!editForm.responsibleDepartment) {
+        showToast({ type: 'warning', message: 'Department required', subMessage: 'Choose the responsible department.' });
+        return;
+    }
+    // Rec.responsibleUnit may carry the "Unit - SubUnit" form the creation form
+    // produces; split it so the cascade pickers stay in step.
+    const unitWithSub = editUnitSub
+        ? `${editForm.responsibleUnit} - ${editUnitSub}`
+        : editForm.responsibleUnit;
+    try {
+        setSubmitting(true);
+        await auditRecommendationService.updateRecommendation(rec.id, {
+            ...rec,
+            responsibleDepartment: editForm.responsibleDepartment,
+            responsibleDivision: editForm.responsibleDivision || null,
+            responsibleUnit: unitWithSub || null,
+            deadline: editForm.deadline || null,
+            description: editForm.description,
+            correctiveActions: editForm.correctiveActions,
+            focalPerson: editForm.assignedFocalPerson || null,
+        });
+        showToast({ type: 'success', message: 'Recommendation updated', subMessage: 'Routing changes were recorded in the audit trail.' });
+        setShowEditForm(false);
+        setSelectedRec(null);
+        fetchRecommendations();
+    } catch (err) {
+        showToast({ type: 'error', message: 'Update failed', subMessage: err.message || 'Please try again.' });
+    } finally {
+        setSubmitting(false);
+    }
+};
+
+const handleDispatch = async (rec) => {
+    if (!rec.responsibleDepartment) {
+      showToast({ type: 'error', message: 'No department set', subMessage: 'The auditor must set a responsible department before dispatch.' });
+>>>>>>> github/main
       return;
     }
     const unitWithSub = editUnitSub
@@ -218,6 +319,7 @@ const DirectorReview = () => {
       : editForm.responsibleUnit;
     try {
       setSubmitting(true);
+<<<<<<< HEAD
       await auditRecommendationService.updateRecommendation(rec.id, {
         ...rec,
         responsibleDepartment: editForm.responsibleDepartment,
@@ -230,6 +332,14 @@ const DirectorReview = () => {
       });
       showToast({ type: 'success', message: 'Recommendation updated', subMessage: 'Routing changes were recorded in the audit trail.' });
       setShowEditForm(false);
+=======
+      if (!iaFocalPersonEmail) {
+        showToast({ type: 'warning', message: 'Focal person required', subMessage: 'Select the department focal person before dispatching.' });
+        return;
+      }
+      await auditRecommendationService.dispatchToDepartment(rec.id, { focalPersonEmail: iaFocalPersonEmail });
+      showToast({ type: 'success', message: 'Dispatched to focal person', subMessage: `${rec.recommendationNumber} was assigned directly to ${iaFocalPersonEmail}.` });
+>>>>>>> github/main
       setSelectedRec(null);
       fetchRecommendations();
     } catch (err) {
@@ -244,6 +354,12 @@ const DirectorReview = () => {
       showToast({ type: 'warning', message: 'No department set', subMessage: 'The auditor must select a department before submitting the recommendation.' });
       return;
     }
+<<<<<<< HEAD
+=======
+    // Unit is deliberately not required here: focal persons are chosen per
+    // department, and the recommendation's unit is only used for unit-level
+    // visibility by Unit Directors. Dispatch never rewrites it.
+>>>>>>> github/main
     if (!iaFocalPersonEmail) {
       showToast({ type: 'warning', message: 'Focal person required', subMessage: 'Select the department focal person before dispatching.' });
       return;
@@ -399,7 +515,12 @@ const DirectorReview = () => {
       );
     }
 
+<<<<<<< HEAD
     if (filterStatus === 'DISPATCH') list = list.filter((r) => r.workflowStatus === 'PENDING_DISPATCH' || r.workflowStatus === 'FORWARDED_TO_INTERNAL_AUDIT');
+=======
+    // Status filter
+    if (filterStatus === 'DISPATCH') list = list.filter((r) => r.workflowStatus === 'PENDING_DISPATCH');
+>>>>>>> github/main
     else if (filterStatus === 'PENDING') list = list.filter((r) => r.workflowStatus === 'PROPOSED_TO_DIRECTOR');
     else if (filterStatus === 'VALIDATION_PHASE') list = list.filter((r) => r.workflowStatus === 'AUDITOR_VALIDATED' || r.workflowStatus === 'SUBMITTED_FOR_VALIDATION');
     else if (filterStatus === 'RETURNED') list = list.filter((r) => r.workflowStatus === 'RETURNED_TO_AUDITOR');
@@ -440,12 +561,20 @@ const DirectorReview = () => {
     return <span className={`sort-icon sort-icon--active ${sortDir === 'asc' ? 'sort-icon--asc' : 'sort-icon--desc'}`}>{sortDir === 'asc' ? '↑' : '↓'}</span>;
   };
 
+<<<<<<< HEAD
   const pendingDispatchCount = recommendations.filter((r) => r.workflowStatus === 'PENDING_DISPATCH' || r.workflowStatus === 'FORWARDED_TO_INTERNAL_AUDIT').length;
+=======
+  const pendingDispatchCount = recommendations.filter((r) => r.workflowStatus === 'PENDING_DISPATCH').length;
+>>>>>>> github/main
   const validationPhaseCount = recommendations.filter((r) => r.workflowStatus === 'AUDITOR_VALIDATED' || r.workflowStatus === 'SUBMITTED_FOR_VALIDATION').length;
   const awaitingValidationCount = recommendations.filter((r) => r.workflowStatus === 'PROPOSED_TO_DIRECTOR').length;
   const returnedCount = recommendations.filter((r) => r.workflowStatus === 'RETURNED_TO_AUDITOR').length;
   const validatedCount = recommendations.filter((r) => Boolean(r.validationStatus)).length;
 
+<<<<<<< HEAD
+=======
+  // Loading state before role is determined
+>>>>>>> github/main
   if (!userRole) {
     return <div className="director-review-container"><div className="director-loading">Loading...</div></div>;
   }
@@ -547,16 +676,29 @@ const DirectorReview = () => {
             />
           </section>
 
+<<<<<<< HEAD
+=======
+          {/* ── Pre-dispatch inline edit (routing + narrative only) ── */}
+>>>>>>> github/main
           {canEditRouting(selectedRec) && !showEditForm && (
             <section className="director-section">
               <button
                 type="button"
+<<<<<<< HEAD
                 className="btn-edit-toggle"
                 onClick={() => openEditForm(selectedRec)}
               >
                 ✎ Edit recommendation before dispatch
               </button>
               <p className="edit-hint">
+=======
+                onClick={() => openEditForm(selectedRec)}
+                style={{ padding: '0.6rem 1.2rem', borderRadius: '8px', border: '2px solid var(--color-primary)', background: 'transparent', color: 'var(--color-primary)', cursor: 'pointer', fontWeight: 600, fontSize: '0.88rem' }}
+              >
+                ✎ Edit recommendation before dispatch
+              </button>
+              <p style={{ margin: '0.6rem 0 0', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+>>>>>>> github/main
                 Adjust the responsible department, division, unit, deadline, description and corrective actions.
                 Recommendation type, audit team, category and validation status stay as set by Internal Audit.
               </p>
@@ -566,12 +708,20 @@ const DirectorReview = () => {
           {showEditForm && (
             <section className="director-section status-selection">
               <h2>Edit Recommendation</h2>
+<<<<<<< HEAD
               <p className="edit-hint">
+=======
+              <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1rem' }}>
+>>>>>>> github/main
                 Changes are recorded in the audit trail with a before → after summary. Available until the
                 recommendation is dispatched.
               </p>
 
+<<<<<<< HEAD
               <div className="read-only-fields">
+=======
+              <div style={{ marginBottom: '1rem', padding: '0.8rem', borderRadius: '8px', background: 'var(--color-surface-alt)' }}>
+>>>>>>> github/main
                 <strong>Set by Internal Audit (read-only)</strong>
                 <div>Type: {selectedRec.recommendationType || '—'}</div>
                 <div>Audit team: {selectedRec.auditTeam || '—'}</div>
@@ -579,51 +729,76 @@ const DirectorReview = () => {
                 <div>Validation status: {selectedRec.validationStatus || '—'}</div>
               </div>
 
+<<<<<<< HEAD
               <div className="edit-field">
                 <label>Responsible Department</label>
                 <select
                   value={editForm.responsibleDepartment || ''}
                   onChange={handleEditDepartmentChange}
                 >
+=======
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Responsible Department</label>
+                <select value={editForm.responsibleDepartment || ''} onChange={handleEditDepartmentChange} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }}>
+>>>>>>> github/main
                   <option value="">Select a department</option>
                   {ALL_DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
                 </select>
               </div>
 
               {getDivisionsForDepartment(editForm.responsibleDepartment).length > 0 && (
+<<<<<<< HEAD
                 <div className="edit-field">
                   <label>Division</label>
                   <select
                     value={editForm.responsibleDivision || ''}
                     onChange={handleEditDivisionChange}
                   >
+=======
+                <div style={{ marginBottom: '1rem' }}>
+                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Division</label>
+                  <select value={editForm.responsibleDivision || ''} onChange={handleEditDivisionChange} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }}>
+>>>>>>> github/main
                     <option value="">Select a division</option>
                     {getDivisionsForDepartment(editForm.responsibleDepartment).map(d => <option key={d} value={d}>{d}</option>)}
                   </select>
                 </div>
               )}
 
+<<<<<<< HEAD
               <div className="edit-field">
                 <label>Unit</label>
                 <select
                   value={editForm.responsibleUnit || ''}
                   onChange={handleEditUnitChange}
                 >
+=======
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Unit</label>
+                <select value={editForm.responsibleUnit || ''} onChange={handleEditUnitChange} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }}>
+>>>>>>> github/main
                   <option value="">Select a unit</option>
                   {getUnitOptionsFor(editForm.responsibleDepartment, editForm.responsibleDivision).map(u => <option key={u} value={u}>{u}</option>)}
                 </select>
               </div>
 
               {editForm.responsibleUnit && getSubOptionsForUnit(editForm.responsibleUnit).length > 0 && (
+<<<<<<< HEAD
                 <div className="edit-field">
                   <label>Sub-unit</label>
                   <select value={editUnitSub} onChange={e => setEditUnitSub(e.target.value)}>
+=======
+                <div style={{ marginBottom: '1rem' }}>
+                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Sub-unit</label>
+                  <select value={editUnitSub} onChange={e => setEditUnitSub(e.target.value)} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }}>
+>>>>>>> github/main
                     <option value="">Optional</option>
                     {getSubOptionsForUnit(editForm.responsibleUnit).map(s => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </div>
               )}
 
+<<<<<<< HEAD
               <div className="edit-field">
                 <label>Focal person</label>
                 <select
@@ -634,10 +809,20 @@ const DirectorReview = () => {
                   {editFocalOptions.map(person => <option key={person.email} value={person.email}>{person.fullName || person.userId || person.email} — {person.email}</option>)}
                 </select>
                 <p className="edit-hint">
+=======
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Focal person</label>
+                <select value={editForm.assignedFocalPerson || ''} onChange={e => setEditForm(prev => ({ ...prev, assignedFocalPerson: e.target.value }))} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }}>
+                  <option value="">Not assigned yet</option>
+                  {editFocalOptions.map(person => <option key={person.email} value={person.email}>{person.fullName || person.userId || person.email} — {person.email}</option>)}
+                </select>
+                <p style={{ margin: '0.35rem 0 0', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+>>>>>>> github/main
                   All focal persons in {editForm.responsibleDepartment || 'the selected department'} are listed, whatever unit they belong to.
                 </p>
               </div>
 
+<<<<<<< HEAD
               <div className="edit-field">
                 <label>Deadline</label>
                 <input
@@ -673,6 +858,29 @@ const DirectorReview = () => {
                   {submitting ? 'Saving...' : 'Save changes'}
                 </button>
                 <button type="button" className="btn-cancel" onClick={() => setShowEditForm(false)} disabled={submitting}>
+=======
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Deadline</label>
+                <input type="date" value={editForm.deadline ? String(editForm.deadline).slice(0, 10) : ''} onChange={handleEditChange} name="deadline" style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }} />
+              </div>
+
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Description</label>
+                <textarea value={editForm.description} onChange={handleEditChange} name="description" rows={4} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', resize: 'vertical' }} />
+              </div>
+
+              <div style={{ marginBottom: '1.25rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Corrective Actions</label>
+                <textarea value={editForm.correctiveActions} onChange={handleEditChange} name="correctiveActions" rows={4} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', resize: 'vertical' }} />
+              </div>
+
+              <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                <button className="btn-submit" onClick={() => submitEdit(selectedRec)} disabled={submitting}>
+                  {submitting ? 'Saving...' : 'Save changes'}
+                </button>
+                <button type="button" onClick={() => setShowEditForm(false)} disabled={submitting}
+                  style={{ padding: '0.65rem 1.4rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', background: 'transparent', color: 'var(--color-text)', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}>
+>>>>>>> github/main
                   Cancel
                 </button>
               </div>
@@ -682,16 +890,25 @@ const DirectorReview = () => {
           {selectedRec.workflowStatus === 'FORWARDED_TO_INTERNAL_AUDIT' ? (
             <section className="director-section status-selection">
               <h2>Internal Audit Review & Dispatch</h2>
+<<<<<<< HEAD
               <p className="edit-hint">
                 The auditor selected this destination when creating the recommendation. Choose a focal person from the responsible department to receive it directly.
               </p>
 
               <div className="read-only-fields">
+=======
+              <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.25rem' }}>
+                The auditor selected this destination when creating the recommendation. Choose a focal person from the responsible department to receive it directly.
+              </p>
+
+              <div style={{ marginBottom: '1rem', padding: '0.8rem', borderRadius: '8px', background: 'var(--color-surface-alt)' }}>
+>>>>>>> github/main
                 <strong>Dispatch destination</strong>
                 <div>{iaTargetDepartment || 'Department not set'}</div>
                 {iaTargetDivision && <div>{iaTargetDivision}</div>}
                 {iaTargetUnit && <div>{iaTargetUnit}</div>}
               </div>
+<<<<<<< HEAD
 
               <div className="edit-field">
                 <label>Department focal person</label>
@@ -703,21 +920,47 @@ const DirectorReview = () => {
                   {iaFocalOptions.map(person => <option key={person.email} value={person.email}>{person.fullName || person.userId || person.email} — {person.email}</option>)}
                 </select>
                 <p className="edit-hint">
+=======
+              {/* Comment */}
+              <div style={{ marginBottom: '1.25rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>Department focal person</label>
+                <select value={iaFocalPersonEmail} onChange={e => setIaFocalPersonEmail(e.target.value)} style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }}>
+                  <option value="">Select a focal person</option>
+                  {iaFocalOptions.map(person => <option key={person.email} value={person.email}>{person.fullName || person.userId || person.email} — {person.email}</option>)}
+                </select>
+                <p style={{ margin: '0.35rem 0 0', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+>>>>>>> github/main
                   All focal persons in {iaTargetDepartment || 'the responsible department'} are listed, whatever unit they belong to.
                 </p>
               </div>
 
+<<<<<<< HEAD
               <div className="edit-field">
                 <label>Comment (optional)</label>
+=======
+              {/* Comment */}
+              <div style={{ marginBottom: '1.25rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+                  Comment (optional)
+                </label>
+>>>>>>> github/main
                 <textarea
                   value={iaComment}
                   onChange={(e) => setIaComment(e.target.value)}
                   rows={3}
                   placeholder="Notes for the focal person…"
+<<<<<<< HEAD
                 />
               </div>
 
               <div className="edit-actions">
+=======
+                  style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', resize: 'vertical', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+>>>>>>> github/main
                 <button className="btn-submit" onClick={() => handleIAReviewDispatch(selectedRec)} disabled={submitting || !iaTargetDepartment || !iaFocalPersonEmail}>
                   {submitting ? 'Dispatching...' : 'Dispatch to Focal Person'}
                 </button>
@@ -726,7 +969,72 @@ const DirectorReview = () => {
                   disabled={submitting}
                   className="btn-return-toggle"
                 >
+<<<<<<< HEAD
                   {showReturnForm ? 'Hide Return' : '↩ Return to Auditor'}
+=======
+                  ↩ Return to Auditor
+                </button>
+              </div>
+            </section>
+          ) : null}
+
+          {selectedRec.workflowStatus === 'PENDING_DISPATCH' ? (
+            <section className="director-section status-selection">
+              <h2>Dispatch to Focal Person</h2>
+              <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.25rem' }}>
+                Confirm the responsible department and select its focal person for direct dispatch.
+              </p>
+              <div style={{ marginBottom: '1.25rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+                  Responsible Department
+                </label>
+                <div style={{
+                  padding: '0.65rem 0.9rem', borderRadius: '8px',
+                  border: '2px solid var(--color-primary)',
+                  fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface-alt)',
+                  fontWeight: 600,
+                }}>
+                  {selectedRec.responsibleDepartment || '— Not set —'}
+                </div>
+                <p style={{ margin: '0.35rem 0 0', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                  Department is set by the auditor and cannot be changed during dispatch.
+                </p>
+              </div>
+
+              <div style={{ marginBottom: '1.25rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+                  Department focal person
+                </label>
+                <select value={iaFocalPersonEmail} onChange={e => setIaFocalPersonEmail(e.target.value)} required style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', boxSizing: 'border-box' }}>
+                  <option value="">Select a focal person</option>
+                  {iaFocalOptions.map(person => <option key={person.email} value={person.email}>{person.fullName || person.userId || person.email} — {person.email}</option>)}
+                </select>
+                <p style={{ margin: '0.35rem 0 0', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                  All focal persons in {selectedRec.responsibleDepartment || 'the responsible department'} are listed, whatever unit they belong to.
+                </p>
+              </div>
+
+              <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', marginBottom: '1.5rem' }}>
+                <button
+                  className="btn-submit"
+                  onClick={() => handleDispatch(selectedRec)}
+                  disabled={submitting || !selectedRec.responsibleDepartment || !iaFocalPersonEmail}
+                >
+                  {submitting ? 'Dispatching...' : 'Dispatch to Focal Person'}
+                </button>
+                <button
+                  onClick={() => setShowReturnForm((v) => !v)}
+                  disabled={submitting}
+                  style={{
+                    padding: '0.65rem 1.4rem', borderRadius: '8px',
+                    border: '2px solid var(--warning)',
+                    background: showReturnForm ? 'var(--warning)' : 'transparent',
+                    color: showReturnForm ? '#fff' : 'var(--warning)',
+                    cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem', transition: 'all 0.2s',
+                  }}
+                >
+                  ↩ Return to Auditor
+>>>>>>> github/main
                 </button>
               </div>
 
@@ -758,6 +1066,7 @@ const DirectorReview = () => {
                 to the department for revision.
               </p>
 
+<<<<<<< HEAD
               {departmentResponse ? (
                 <>
                   <div className="response-card">
@@ -766,6 +1075,98 @@ const DirectorReview = () => {
                       <div className="info-item">
                         <label>Submitted by:</label>
                         <span>{departmentResponse.submittedByName || departmentResponse.submittedByEmail || 'Unknown'}</span>
+=======
+            {departmentResponse ? (
+              <>
+                {/* Department's submitted response (read-only) */}
+                <div style={{ background: 'var(--color-surface-alt)', borderRadius: '10px', border: '1px solid var(--color-border)', padding: '1.25rem', marginBottom: '1.5rem' }}>
+                  <h3 style={{ fontSize: '0.95rem', margin: '0 0 1rem', color: 'var(--color-heading)' }}>Department Submission</h3>
+                  <div className="info-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+                    <div className="info-item">
+                      <label>Submitted by:</label>
+                      <span>{departmentResponse.submittedByName || departmentResponse.submittedByEmail || 'Unknown'}</span>
+                    </div>
+                    <div className="info-item">
+                      <label>Submitted at:</label>
+                      <span>{departmentResponse.submittedAt ? new Date(departmentResponse.submittedAt).toLocaleString() : '—'}</span>
+                    </div>
+                  </div>
+                  <div className="info-item full-width" style={{ marginTop: '1rem' }}>
+                    <label>Implementation Activities:</label>
+                    <p>{departmentResponse.implementationActivities || '—'}</p>
+                  </div>
+                  <div className="info-item full-width" style={{ marginTop: '0.75rem' }}>
+                    <label>Person Who Carried Out the Finding:</label>
+                    <p>{departmentResponse.personCarriedOut || '—'}</p>
+                  </div>
+                  <div className="info-item full-width" style={{ marginTop: '0.75rem' }}>
+                    <label>Description:</label>
+                    <p>{departmentResponse.description || '—'}</p>
+                  </div>
+                  <div className="info-item full-width" style={{ marginTop: '0.75rem' }}>
+                    <label>Department Comment:</label>
+                    <p>{departmentResponse.comment || '—'}</p>
+                  </div>
+                </div>
+
+                {/* Auditor's verdict required before final validation */}
+                <div style={{ background: 'color-mix(in srgb, var(--brand-50) 60%, var(--color-surface))', borderRadius: '10px', border: '1px solid var(--color-border)', padding: '1.25rem', marginBottom: '1.5rem' }}>
+                  <h3 style={{ fontSize: '0.95rem', margin: '0 0 0.75rem', color: 'var(--color-heading)' }}>Auditor's Verdict</h3>
+                  {departmentResponse.auditorVerdict ? (
+                    <>
+                      <p style={{ margin: '0 0 0.5rem' }}>
+                        <span className={`status-badge ${statusBadgeMeta(departmentResponse.auditorVerdict).className}`}>
+                          {statusBadgeMeta(departmentResponse.auditorVerdict).label}
+                        </span>
+                        {departmentResponse.auditorValidatedBy && (
+                          <span style={{ marginLeft: '1rem', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
+                            by {departmentResponse.auditorValidatedByName || departmentResponse.auditorValidatedBy}
+                            {departmentResponse.auditorValidatedAt ? ` on ${new Date(departmentResponse.auditorValidatedAt).toLocaleDateString()}` : ''}
+                          </span>
+                        )}
+                      </p>
+                      {departmentResponse.auditorComment && (
+                        <p style={{ margin: '0', fontSize: '0.9rem', color: 'var(--color-text-secondary)' }}>
+                          <strong>Comment:</strong> {departmentResponse.auditorComment}
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <p style={{ margin: '0', fontSize: '0.9rem', color: 'var(--color-text-muted)' }}>
+                      The responsible auditor has not validated this response yet. You may still give your
+                      final validation now — your verdict is final.
+                    </p>
+                  )}
+                </div>
+
+                <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.5rem' }}>
+                  Choose the final validation status for this recommendation:
+                </p>
+
+                <div className="validation-options">
+                  {[
+                    { value: 'FULLY_IMPLEMENTED', label: 'Fully Implemented', color: 'var(--success)', desc: 'All corrective actions completed and evidence confirmed.' },
+                    { value: 'PARTIALLY_IMPLEMENTED', label: 'Partially Implemented', color: 'var(--warning)', desc: 'Some corrective actions completed; further work remains.' },
+                    { value: 'NOT_IMPLEMENTED', label: 'Not Implemented', color: 'var(--danger)', desc: 'Required corrective actions were not implemented.' },
+                    { value: 'NOT_APPLICABLE', label: 'Not Applicable', color: 'var(--brand-400)', desc: 'The recommendation no longer applies.' },
+                    { value: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA Management Control', color: 'var(--danger)', desc: 'Implementation is outside the authority of RRA management.' },
+                  ].map((opt) => (
+                    <label
+                      key={opt.value}
+                      className={`validation-option ${selectedStatus === opt.value ? 'selected' : ''}`}
+                      style={{ borderColor: selectedStatus === opt.value ? opt.color : 'var(--color-border-strong)' }}
+                    >
+                      <input
+                        type="radio"
+                        name="validationStatus"
+                        value={opt.value}
+                        checked={selectedStatus === opt.value}
+                        onChange={(e) => setSelectedStatus(e.target.value)}
+                      />
+                      <div className="option-content">
+                        <span className="option-label" style={{ color: opt.color }}>{opt.label}</span>
+                        <span className="option-desc">{opt.desc}</span>
+>>>>>>> github/main
                       </div>
                       <div className="info-item">
                         <label>Submitted at:</label>
@@ -1095,6 +1496,10 @@ const DirectorReview = () => {
       </header>
 
       <main className="director-main">
+<<<<<<< HEAD
+=======
+        {/* Summary Cards */}
+>>>>>>> github/main
         <div className="director-summary-cards" aria-label="Recommendation overview">
           {[
             { key: 'DISPATCH', title: 'Pending Dispatch', count: pendingDispatchCount, action: 'Review dispatch queue', tone: 'dispatch' },
@@ -1131,7 +1536,11 @@ const DirectorReview = () => {
                 : 'All Audit Recommendations'}
             </h2>
             {filterStatus === 'VALIDATION_PHASE' && (
+<<<<<<< HEAD
               <p className="section-hint">
+=======
+              <p style={{ margin: '0 0 1.5rem', color: 'var(--color-text-secondary)', fontSize: '0.9rem' }}>
+>>>>>>> github/main
                 The department has submitted evidence. You can give <strong>your final validation</strong> now,
                 or wait for the responsible auditor's verdict first — whichever comes first, your decision is final.
                 You may also return the evidence to the department for revision.
@@ -1159,12 +1568,21 @@ const DirectorReview = () => {
                 <label>Status</label>
                 <div style={{ display: 'flex', gap: '0.4rem' }}>
                   {[
+<<<<<<< HEAD
                     { key: 'ALL', label: 'All' },
                     { key: 'DISPATCH', label: `Pending Dispatch (${pendingDispatchCount})` },
                     { key: 'VALIDATION_PHASE', label: `Ready for Final Validation (${validationPhaseCount})` },
                     { key: 'PENDING', label: `Awaiting Validation (${awaitingValidationCount})` },
                     { key: 'RETURNED', label: `Returned (${returnedCount})` },
                     { key: 'VALIDATED', label: 'Validated' },
+=======
+                    { key: 'ALL',             label: 'All' },
+                    { key: 'DISPATCH',        label: `Pending Dispatch (${pendingDispatchCount})` },
+                    { key: 'VALIDATION_PHASE', label: `Ready for Final Validation (${validationPhaseCount})` },
+                    { key: 'PENDING',         label: `Awaiting Validation (${awaitingValidationCount})` },
+                    { key: 'RETURNED',        label: `Returned (${returnedCount})` },
+                    { key: 'VALIDATED',       label: 'Validated' },
+>>>>>>> github/main
                   ].map(({ key, label }) => (
                     <button
                       key={key}

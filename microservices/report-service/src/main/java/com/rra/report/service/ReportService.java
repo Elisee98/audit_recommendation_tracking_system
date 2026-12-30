@@ -240,12 +240,16 @@ public class ReportService {
 
             if (isFullyImplemented(r)) {
                 stats.setFullyImplemented(stats.getFullyImplemented() + 1);
+                stats.setCompleted(stats.getCompleted() + 1);
             } else if (isNotImplemented(r)) {
                 stats.setNotImplemented(stats.getNotImplemented() + 1);
+                stats.setPending(stats.getPending() + 1);
             } else if (isInProgress(r)) {
                 stats.setInProgress(stats.getInProgress() + 1);
+                stats.setPending(stats.getPending() + 1);
             } else {
                 stats.setOpen(stats.getOpen() + 1);
+                stats.setPending(stats.getPending() + 1);
             }
 
             if (r.getDeadline() != null && r.getDeadline().isBefore(today) && !isFullyImplemented(r)) {
@@ -286,7 +290,8 @@ public class ReportService {
                               boolean departmentScoped, String authToken) throws IOException {
         List<AuditRecommendationProjection> data = scopeByDepartment(
                 auditClient.fetchByDepartment(department, authToken), userDepartment, departmentScoped);
-        return exporter.toXlsx(filterForExport(data, scope, sortBy, sortDir, dateFrom, dateTo));
+        return exporter.toXlsx(filterForExport(data, scope, sortBy, sortDir, dateFrom, dateTo),
+                department == null || department.isBlank() ? "All departments" : department);
     }
 
     public byte[] exportPdf(String department, String scope, String sortBy, String sortDir,
@@ -299,9 +304,10 @@ public class ReportService {
 
     private List<AuditRecommendationProjection> scopeByDepartment(List<AuditRecommendationProjection> source,
                                                                   String userDepartment, boolean departmentScoped) {
-        if (!departmentScoped || userDepartment == null || userDepartment.isBlank()) {
+        if (!departmentScoped) {
             return source;
         }
+        if (userDepartment == null || userDepartment.isBlank()) return List.of();
         return source.stream()
                 .filter(r -> userDepartment.trim()
                         .equalsIgnoreCase(orEmpty(r.getResponsibleDepartment()).trim()))
@@ -346,7 +352,7 @@ public class ReportService {
 
     private boolean isSubmitted(AuditRecommendationProjection r) {
         return r.getWorkflowStatus() != null && Set.of("SUBMITTED_FOR_VALIDATION", "RETURNED_BY_AUDITOR",
-                "PROPOSED_TO_DIRECTOR", "RETURNED_TO_AUDITOR", "VALIDATED_BY_DIRECTOR").contains(r.getWorkflowStatus());
+                "PROPOSED_TO_DIRECTOR", "RETURNED_TO_AUDITOR", "AUDITOR_VALIDATED", "VALIDATED_BY_DIRECTOR").contains(r.getWorkflowStatus());
     }
 
     private boolean isFullyImplemented(AuditRecommendationProjection r) {

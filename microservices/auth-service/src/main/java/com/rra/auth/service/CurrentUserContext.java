@@ -19,7 +19,8 @@ public class CurrentUserContext {
     }
 
     public User requireUser(String email) {
-        return userRepository.findByEmail(email)
+        return userRepository.findByEmailIgnoreCase(email)
+                .or(() -> userRepository.findByEmail(email))
                 .orElseThrow(() -> new ResourceNotFoundException("User not found: " + email));
     }
 
@@ -32,6 +33,7 @@ public class CurrentUserContext {
         if (email == null || email.isBlank()) {
             return null;
         }
-        return userRepository.findByEmail(email).orElse(null);
+        return userRepository.findByEmailIgnoreCase(email)
+                .or(() -> userRepository.findByEmail(email)).orElse(null);
     }
 }

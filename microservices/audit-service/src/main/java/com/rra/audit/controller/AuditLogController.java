@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 
 import com.rra.audit.model.AuditLog;
 import com.rra.audit.service.AuditLogService;
-import com.rra.audit.security.CurrentUser;
+import com.rra.common.security.CurrentUser;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.web.bind.annotation.*;

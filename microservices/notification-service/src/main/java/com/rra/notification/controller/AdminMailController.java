@@ -2,7 +2,7 @@ package com.rra.notification.controller;
 
 import java.util.Map;
 
-import com.rra.notification.security.CurrentUser;
+import com.rra.common.security.CurrentUser;
 import com.rra.notification.security.NotificationAccessPolicy;
 import com.rra.notification.service.EmailService;
 import org.springframework.http.ResponseEntity;

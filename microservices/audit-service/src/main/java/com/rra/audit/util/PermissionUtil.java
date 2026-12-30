@@ -18,10 +18,10 @@ public final class PermissionUtil {
     }
 
     /** IA or EA — Internal / External Audit (not QMS). */
-    public static boolean isIAEARecommendation(AuditRecommendation rec) {
+    public static boolean isInternalAuditRecommendation(AuditRecommendation rec) {
         if (rec == null || rec.getRecommendationType() == null) return false;
         RecommendationType t = rec.getRecommendationType();
-        return t == RecommendationType.IA || t == RecommendationType.EA;
+        return t == RecommendationType.IA || t == RecommendationType.EA || t == RecommendationType.OAG;
     }
 
     /** QMS internal or external audit recommendation. */
@@ -49,11 +49,79 @@ public final class PermissionUtil {
         return Role.DIRECTOR_IA;
     }
 
+    public static AuditRecommendation.WorkflowStatus initialDispatchStatus(RecommendationType type) {
+        return directorRoleForType(type) == Role.TEAM_LEADER_QMS
+                ? AuditRecommendation.WorkflowStatus.PENDING_DISPATCH
+                : AuditRecommendation.WorkflowStatus.FORWARDED_TO_INTERNAL_AUDIT;
+    }
+
     public static boolean isAuditorForRec(UserInfo user, AuditRecommendation rec) {
         if (user == null || rec == null) return false;
         return user.getRole() == auditorRoleForType(rec.getRecommendationType());
     }
 
+    /** Workflow statuses in which an auditor still owns the record for action. */
+    public static final Set<AuditRecommendation.WorkflowStatus> AUDIT_QUEUE_STATUSES = Set.of(
+            AuditRecommendation.WorkflowStatus.FORWARDED_TO_INTERNAL_AUDIT,
+            AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION,
+            AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED,
+            AuditRecommendation.WorkflowStatus.PROPOSED_TO_DIRECTOR,
+            AuditRecommendation.WorkflowStatus.RETURNED_TO_AUDITOR,
+            AuditRecommendation.WorkflowStatus.RETURNED_BY_DIRECTOR);
+
+    /**
+     * Transitions on which the owner (uploader + assigned auditor) is told the
+     * record moved. RETURNED_TO_AUDITOR and RETURNED_TO_FOCAL_PERSON are
+     * excluded: their existing notifications already cover the right people.
+     */
+    public static final Set<AuditRecommendation.WorkflowStatus> VALIDATION_OWNER_NOTIFY_STATUSES = Set.of(
+            AuditRecommendation.WorkflowStatus.SUBMITTED_FOR_VALIDATION,
+            AuditRecommendation.WorkflowStatus.AUDITOR_VALIDATED,
+            AuditRecommendation.WorkflowStatus.PROPOSED_TO_DIRECTOR,
+            AuditRecommendation.WorkflowStatus.VALIDATED_BY_DIRECTOR,
+            AuditRecommendation.WorkflowStatus.RETURNED_BY_AUDITOR,
+            AuditRecommendation.WorkflowStatus.RETURNED_BY_DIRECTOR);
+
+    /**
+     * Auditor queue rule. An auditor sees a recommendation only when they are
+     * the department's assigned responsible auditor for it, or a department
+     * staff member assigned to it as an auditee. The uploader is never the
+     * default queue owner; they stay recorded for history.
+     */
+    public static boolean isAuditorForQueue(UserInfo user, AuditRecommendation rec) {
+        if (user == null || rec == null) return false;
+        Role role = user.getRole();
+        if (role == Role.INTERNAL_AUDITOR || role == Role.QMS_AUDITOR) {
+            return isAuditorForAssignment(user, rec);
+        }
+        if (role == Role.DEPARTMENTAL_STAFF) {
+            return isAssignedAuditee(user, rec);
+        }
+        if (isDepartmentalLeader(user)) {
+            return canViewInDepartmentQueue(user, rec);
+        }
+        return true;
+    }
+
+    /**
+     * The department's responsible auditor for this recommendation. The creator
+     * is recorded for history but never gates the queue on their own creation.
+     */
+    public static boolean isAuditorForAssignment(UserInfo user, AuditRecommendation rec) {
+        if (user == null || rec == null) return false;
+        String me = user.getEmail() != null ? user.getEmail().trim().toLowerCase() : null;
+        if (me == null) return false;
+        return hasText(rec.getAssignedAuditorEmails())
+                && java.util.Arrays.stream(rec.getAssignedAuditorEmails().split(","))
+                .map(String::trim).map(String::toLowerCase)
+                .collect(java.util.stream.Collectors.toSet())
+                .contains(me);
+    }
+
+    /**
+     * The department's responsible auditor for this recommendation. The creator
+     * is recorded for history but never gates the queue on their own creation.
+     */
     public static boolean isDirectorForRec(UserInfo user, AuditRecommendation rec) {
         if (user == null || rec == null) return false;
         return user.getRole() == directorRoleForType(rec.getRecommendationType());
@@ -66,6 +134,10 @@ public final class PermissionUtil {
     public static boolean canUploadOrEditRecommendations(UserInfo user) {
         if (user == null) return false;
         Role role = user.getRole();
+        // Directors submit via IA review; a stale/legacy JWT without a role claim
+        // must not silently pass — it fails closed here and the 403 message tells
+        // the caller to re-login.
+        if (role == null) return false;
         return role == Role.INTERNAL_AUDITOR
                 || role == Role.QMS_AUDITOR
                 || role == Role.DIRECTOR_IA
@@ -150,7 +222,7 @@ public final class PermissionUtil {
         switch (role) {
             case INTERNAL_AUDITOR:
             case DIRECTOR_IA:
-                return isIAEARecommendation(recommendation);
+                return isInternalAuditRecommendation(recommendation);
             case QMS_AUDITOR:
             case TEAM_LEADER_QMS:
                 return isQmsRecommendation(recommendation);
@@ -286,13 +358,6 @@ public final class PermissionUtil {
                 && user.getDepartment().trim().equalsIgnoreCase(department.trim());
     }
 
-    public static boolean isSameUnit(UserInfo user, String unit) {
-        return user != null
-                && user.getSubUnit() != null
-                && unit != null
-                && user.getSubUnit().trim().equalsIgnoreCase(unit.trim());
-    }
-
     public static String recommendationUnit(AuditRecommendation rec) {
         if (rec == null) return null;
         if (hasText(rec.getTargetUnit())) return rec.getTargetUnit().trim();
@@ -302,13 +367,11 @@ public final class PermissionUtil {
     public static boolean unitScopedMatch(UserInfo user, AuditRecommendation rec) {
         if (user == null || !isDepartmentalLeader(user) || !hasText(user.getSubUnit())) return true;
         String unit = recommendationUnit(rec);
-        return !hasText(unit) || isSameUnit(user, unit);
-    }
-
-    public static boolean canAssignAuditees(UserInfo user, AuditRecommendation rec) {
-        if (user == null || user.getRole() != Role.DIRECTOR) return false;
-        if (!isSameDepartment(user, rec.getResponsibleDepartment())) return false;
-        return unitScopedMatch(user, rec);
+        if (!hasText(unit)) return true;
+        String directorUnit = user.getSubUnit().trim();
+        String recommendationUnit = unit.trim();
+        return recommendationUnit.equalsIgnoreCase(directorUnit)
+                || recommendationUnit.regionMatches(true, 0, directorUnit + " - ", 0, directorUnit.length() + 3);
     }
 
     public static boolean canExportDepartment(UserInfo user, String department) {

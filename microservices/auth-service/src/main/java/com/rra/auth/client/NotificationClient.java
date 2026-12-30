@@ -52,17 +52,16 @@ public class NotificationClient {
                 + "\n\nPlease review in the User Management screen.";
 
         Set<String> recipients = new LinkedHashSet<>();
-        userRepository.findByRole(User.Role.DIRECTOR_IA)
-                .forEach(u -> addRecipient(recipients, u));
-        userRepository.findByRole(User.Role.TEAM_LEADER_QMS)
-                .forEach(u -> addRecipient(recipients, u));
-
         String requestTrack = com.rra.auth.util.PermissionUtil.signupRequestTrack(request.getRequestedRole());
         if ("AUDIT".equals(requestTrack)) {
+            userRepository.findByRole(User.Role.DIRECTOR_IA)
+                    .forEach(u -> addRecipient(recipients, u));
             userRepository.findByRoleAndSignupApprovalDelegatedTrue(User.Role.INTERNAL_AUDITOR)
                     .forEach(u -> addRecipient(recipients, u));
         }
         if ("QMS".equals(requestTrack)) {
+            userRepository.findByRole(User.Role.TEAM_LEADER_QMS)
+                    .forEach(u -> addRecipient(recipients, u));
             userRepository.findByRoleAndSignupApprovalDelegatedTrue(User.Role.QMS_AUDITOR)
                     .forEach(u -> addRecipient(recipients, u));
         }

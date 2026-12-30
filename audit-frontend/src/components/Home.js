@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { dashboardService, auditRecommendationService } from '../services/api';
 import NotificationBell from './NotificationBell';
-import { isManagementRole, isDepartmentalLeader, getDirectorTitle, getUserRole, getUserDepartment, getUserSubUnit, canAccessAdminFeatures, canManageExistingUsers, canSubmitDepartmentEvidence, canUploadRecommendations, canAssignAuditees, isAuditor, logout, ROLES } from '../utils/roleUtils';
+import { isManagementRole, isDepartmentalLeader, getDirectorTitle, getUserRole, getUserDepartment, getUserSubUnit, canAccessAdminFeatures, canManageExistingUsers, canSubmitDepartmentEvidence, canUploadRecommendations, isAuditor, logout } from '../utils/roleUtils';
 import { renderIcon, ChevronIcon } from '../utils/icons';
 import Navbar from './Navbar';
 import './Home.css';
@@ -50,7 +50,7 @@ const Home = () => {
     setUserEmail(email || '');
     setUserRole(role);
     setUserDepartment(department || '');
-    if (role && canSubmitDepartmentEvidence(role) && department) setSelectedDepartment(department);
+    if (role && (canSubmitDepartmentEvidence(role) || isDepartmentalLeader(role)) && department) setSelectedDepartment(department);
   }, []);
 
   useEffect(() => {
@@ -78,7 +78,10 @@ const Home = () => {
             if ((r.responsibleDepartment || '').trim().toLowerCase() !== dept.trim().toLowerCase()) return false;
             if (!subUnit) return true;
             const unit = r.targetUnit || r.responsibleUnit || '';
-            return !unit || unit.trim().toLowerCase() === subUnit.trim().toLowerCase();
+            const normalizedUnit = unit.trim().toLowerCase();
+            const normalizedDirectorUnit = subUnit.trim().toLowerCase();
+            return !normalizedUnit || normalizedUnit === normalizedDirectorUnit
+              || normalizedUnit.startsWith(`${normalizedDirectorUnit} - `);
           }
         );
         setAssignedRecs(mine);
@@ -141,9 +144,6 @@ const Home = () => {
     }
     if (userRole && isAuditor(userRole)) {
       cards.push({ label: 'Validate Evidence', sub: 'Review submissions',   iconType: 'validate', onClick: () => navigate('/audit/validation') });
-    }
-    if (userRole && canAssignAuditees(userRole)) {
-      cards.push({ label: 'Assign to Auditees', sub: 'Recommendations awaiting assignment', iconType: 'users', onClick: () => navigate('/department/director-assign') });
     }
     if (isDeptStaff) {
       cards.push({ label: 'Submit Evidence',  sub: 'Upload files',          iconType: 'upload',   onClick: () => navigate('/department/evidence') });
@@ -288,11 +288,9 @@ const Home = () => {
             </div>
           )}
           {loading && !error && (
-            <div className="loading-message">Loading dashboard statistics...</div>
+            <div className="loading-message" role="status">Refreshing dashboard statistics…</div>
           )}
 
-          {!loading && (
-            <>
               {/* ── Hero Banner with mini chart ── */}
               <div className="h-hero">
                 <div className="h-hero-shapes">
@@ -385,14 +383,7 @@ const Home = () => {
                         Audit Director.
                       </p>
                     </div>
-                    {userRole === ROLES.DIRECTOR && assignedRecs.length > 0 && (
-                      <button
-                        className="h-assigned-btn"
-                        onClick={() => navigate('/department/director-assign')}
-                      >
-                        Assign to Auditees →
-                      </button>
-                    )}
+
                   </div>
 
                   {assignedLoading ? (
@@ -541,8 +532,6 @@ const Home = () => {
                   })}
                 </div>
               </section>
-            </>
-          )}
         </main>
 
         <footer className="home-footer-compact">

@@ -4,7 +4,7 @@ import java.util.List;
 
 import com.rra.audit.dto.ReminderRequest;
 import com.rra.audit.dto.ReminderResponse;
-import com.rra.audit.security.CurrentUser;
+import com.rra.common.security.CurrentUser;
 import com.rra.audit.service.ReminderService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;

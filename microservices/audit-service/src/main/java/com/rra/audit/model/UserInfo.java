@@ -8,6 +8,7 @@ public class UserInfo {
 
     private Long id;
     private String userId;
+    private String fullName;
     private String email;
     private String phone;
     private String department;
@@ -26,6 +27,9 @@ public class UserInfo {
     public String getUserId() {
         return userId;
     }
+
+    public String getFullName() { return fullName; }
+    public void setFullName(String fullName) { this.fullName = fullName; }
 
     public void setUserId(String userId) {
         this.userId = userId;

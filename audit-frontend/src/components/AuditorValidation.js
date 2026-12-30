@@ -2,16 +2,17 @@
 
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { auditRecommendationService, departmentResponseService, userManagementService } from '../services/api';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { auditRecommendationService, departmentResponseService } from '../services/api';
 import EvidenceUpload from './EvidenceUpload';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
 import ReassignModal from './ReassignModal';
-import { isAuditor, getUserRole, trackForRole, ROLES } from '../utils/roleUtils';
+import { isAuditor, getUserRole, trackForRole } from '../utils/roleUtils';
 import Navbar from './Navbar';
 import ActionMenu from './ActionMenu';
 import { actionIcons } from './actionIcons';
+import { IMPL_OPTIONS, implLabel, implOption } from '../utils/implementationStatus';
 import './DirectorReview.css';
 
 const isQmsRec = (rec) => {
@@ -29,15 +30,8 @@ function valPageBtn(disabled, active = false) {
   };
 }
 
-const IMPL_OPTIONS = [
-  { value: 'FULLY_IMPLEMENTED', label: 'Fully Implemented', color: 'var(--success)', desc: 'Evidence confirms the recommendation is fully implemented.' },
-  { value: 'PARTIALLY_IMPLEMENTED', label: 'Partially Implemented', color: 'var(--warning)', desc: 'Some actions done; further work remains.' },
-  { value: 'IN_PROGRESS', label: 'In Progress', color: 'var(--info)', desc: 'Implementation has started but is not complete.' },
-  { value: 'NOT_IMPLEMENTED', label: 'Not Implemented', color: 'var(--danger)', desc: 'No adequate implementation/evidence provided.' },
-  { value: 'NOT_APPLICABLE', label: 'Not Applicable', color: 'var(--brand-400)', desc: 'The recommendation no longer applies.' },
-  { value: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA Management Control', color: 'var(--neutral-status)', desc: 'Outside the authority of RRA management.' },
-];
-
+// Implementation-status vocabulary is shared with the department's own
+// assessment picker so both statements stay comparable.
 // Returning evidence is an explicit auditor decision, not an automatic result of a verdict.
 const NEEDS_MORE_EVIDENCE = new Set();
 
@@ -56,8 +50,10 @@ const STATUS_LABEL = {
 };
 
 const AuditorValidation = () => {
-  const navigate = useNavigate();
-  const [recs, setRecs] = useState([]);
+const navigate = useNavigate();
+const [searchParams] = useSearchParams();
+const preselectId = searchParams.get('id');
+const [recs, setRecs] = useState([]);
   const [historyRecs, setHistoryRecs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -154,6 +150,17 @@ const AuditorValidation = () => {
     fetchRecs();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Deep link from the "submitted for validation" bell notification.
+  // ?id=<recommendationId> opens that item straight away, so the auditor lands
+  // on the department response and its evidence instead of an empty queue.
+  // Keyed on the loaded list so it fires once the recommendations arrive.
+  useEffect(() => {
+    if (!preselectId || selected || !Array.isArray(recs) || recs.length === 0) return;
+    const match = recs.find((r) => String(r.id) === String(preselectId));
+    if (match) openRec(match);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preselectId, recs]);
 
   const fetchRecs = async () => {
     try {
@@ -417,6 +424,25 @@ const AuditorValidation = () => {
                   <p style={{ color: 'var(--color-text-muted)' }}>Loading department response…</p>
               ) : response ? (
                   <div className="info-grid">
+                    <div className="info-item full-width">
+                      <label>Department Implementation Assessment:</label>
+                      <p>
+                        <span style={{ color: (implOption(response.departmentClaimedStatus) || {}).color || 'var(--color-text-muted)', fontWeight: 600 }}>
+                          {implLabel(response.departmentClaimedStatus)}
+                        </span>
+                        {response.departmentClaimedStatusAt ? (
+                          <span style={{ color: 'var(--color-text-muted)', marginLeft: '0.5rem' }}>
+                            — stated by {response.departmentClaimedStatusByName || response.departmentClaimedStatusBy}
+                          </span>
+                        ) : null}
+                      </p>
+                    </div>
+                    {response.departmentClaimedStatusJustification ? (
+                      <div className="info-item full-width">
+                        <label>Department Justification:</label>
+                        <p>{response.departmentClaimedStatusJustification}</p>
+                      </div>
+                    ) : null}
                     <div className="info-item full-width"><label>Implementation Activities:</label><p>{response.implementationActivities || '—'}</p></div>
                     <div className="info-item"><label>Person Who Carried Out:</label><span>{response.personCarriedOut || '—'}</span></div>
                     <div className="info-item"><label>Submitted By:</label><span>{response.submittedByName || response.submittedByEmail || '—'}</span></div>

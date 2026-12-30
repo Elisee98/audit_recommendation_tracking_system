@@ -1277,6 +1277,23 @@
   justify-content: center;
   pointer-events: none;
 }
+.um-password-toggle {
+  position: absolute;
+  right: 0.55rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-muted, #64748b);
+  cursor: pointer;
+}
+.um-password-toggle svg { width: 17px; height: 17px; }
+.um-password-toggle:disabled { cursor: not-allowed; opacity: 0.45; }
 .um-control-check { color: #16a34a; }
 .um-control-err {
   width: 15px; height: 15px;
