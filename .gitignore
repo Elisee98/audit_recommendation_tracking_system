@@ -40,6 +40,12 @@ backups/
 *.log
 logs/
 
+# ── Legacy / duplicate backends (not part of microservices architecture) ──
+audit-backend/
+arts-evidence/
+arts-notification/
+arts-report/
+
 # ── Test server deployment artifacts ──────
 deployment/.env
 deployment/backend-test-server.env

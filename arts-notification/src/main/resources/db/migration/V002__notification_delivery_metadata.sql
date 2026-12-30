@@ -1,8 +1,0 @@
-ALTER TABLE notifications ADD COLUMN IF NOT EXISTS recipient_name VARCHAR(255);
-ALTER TABLE notifications ADD COLUMN IF NOT EXISTS recipient_role VARCHAR(255);
-ALTER TABLE notifications ADD COLUMN IF NOT EXISTS title VARCHAR(255);
-ALTER TABLE notifications ADD COLUMN IF NOT EXISTS evidence_id BIGINT;
-ALTER TABLE notifications ADD COLUMN IF NOT EXISTS email_delivery_status VARCHAR(32) NOT NULL DEFAULT 'SKIPPED';
-ALTER TABLE notifications ADD COLUMN IF NOT EXISTS email_sent BOOLEAN NOT NULL DEFAULT FALSE;
-
-UPDATE notifications SET title = subject WHERE title IS NULL;

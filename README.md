@@ -1,92 +1,278 @@
-# microservice
+# Audit Recommendation Tracking System (ARTS)
 
+A full-stack web application for Rwanda Revenue Authority's Internal Audit Unit to manage, track, and report on audit recommendations across departments.
 
+---
 
-## Getting started
+## Table of Contents
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+- [Overview](#overview)
+- [Features](#features)
+- [Tech Stack](#tech-stack)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+  - [Prerequisites](#prerequisites)
+  - [Microservices](#microservices)
+  - [Frontend](#frontend)
+  - [User Accounts](#user-accounts)
+- [User Roles](#user-roles)
+- [Key Pages](#key-pages)
+- [Export & Reports](#export--reports)
+- [Screenshots](#screenshots)
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+---
 
-## Add your files
+## Overview
 
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
+ARTS digitises the audit recommendation lifecycle at Rwanda Revenue Authority (RRA). Auditors raise findings, directors dispatch them to responsible departments, department focal persons submit evidence, and auditors validate closure — all tracked in one place with full change logs, notifications, and exportable reports.
+
+---
+
+## Features
+
+- **Role-based access control** — five distinct roles with tailored views and permissions
+- **Full audit workflow** — Draft → Dispatch → Evidence Upload → Validation → Closed
+- **Analytics Dashboard** — KPI cards, SVG bar/donut charts, department progress matrix
+- **Reports & Export** — PDF and Excel exports branded with RRA / ARTS headers
+- **Real-time Notifications** — in-app bell and email alerts on status changes
+- **OTP Password Reset** — email-based one-time-password flow
+- **Settings Page** — profile info, password change, and light/dark theme toggle
+- **Backup Management** — admin-triggered database backups
+- **Comments & Change Log** — full audit trail on every recommendation
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, React Router v6, Create React App |
+| Backend | Spring Boot 3.2 microservices, Java 21 |
+| Database | PostgreSQL 17+ (service databases) |
+| Auth | Spring Security + JWT (stateless) |
+| Service discovery | Eureka |
+| API routing | Spring Cloud Gateway |
+
+---
+
+## Project Structure
 
 ```
-cd existing_repo
-git remote add origin https://rracodelab.revenue.local/was-internal-projects/microservice.git
-git branch -M main
-git push -uf origin main
+audit_tracking_system/
+├── audit-frontend/              # React 19 + Router v6 (port 3000, proxy → :8085)
+│   ├── src/components/          # Home, Dashboard, Reports, DirectorReview, Evidence, UserMgmt, Backup
+│   ├── src/services/api.js      # /api client (auth, audit, evidence, reports, notifications, backups)
+│   └── src/utils/               # roleUtils, departments, implementationStatus, workflow, stats
+├── microservices/               # Spring Boot 3.2 / Java 21, Spring Cloud 2023.0.0
+│   ├── eureka-server/           # :8761 service registry
+│   ├── api-gateway/             # :8085 routes + CORS + CorrelationIdGlobalFilter
+│   ├── auth-service/            # :8082 login/signup/OTP, users, dept-auditors, ia-delegations
+│   ├── audit-service/           # :8083 recommendations, workflow, comments, meetings, reminders
+│   ├── evidence-service/        # :8084 evidence + supporting-files
+│   ├── notification-service/    # :8086 in-app + email (Brevo SMTP)
+│   ├── report-service/          # :8087 reports export (XLSX/PDF/CSV) + /dashboard rewrite
+│   ├── ops-service/             # :8088 backups/restore, health, ops
+│   └── scripts/                 # start-all/stop-all/run-service/test-all PowerShell helpers
+├── deployment/                  # nginx-test-server.conf, *.env.example, runbooks
+├── monitoring/ + docker-compose.monitoring.yml  # Prometheus + Grafana overlay
+├── performance/k6/load-test.js  # smoke|load|stress|soak profiles (via gateway :8085/api)
+├── docker-compose.yml           # 6x Postgres 17 + 8 services (DB_PASSWORD, JWT_SECRET required)
+└── .env.example                 # root secrets template (copy to .env, gitignored)
 ```
 
-## Integrate with your tools
+> Monolith removal is deferred to the END of the finish plan (after E2E parity proven).
 
-- [ ] [Set up project integrations](https://rracodelab.revenue.local/was-internal-projects/microservice/-/settings/integrations)
+---
 
-## Collaborate with your team
+## Getting Started
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+### Prerequisites
 
-## Test and Deploy
+| Tool | Version |
+|---|---|
+| Java (JDK) | 21+ |
+| Maven | 3.9+ (installed as `mvn` on PATH) |
+| Node.js | 18+ |
+| npm | 9+ |
+| PostgreSQL | 17+ (local server; Docker is optional) |
 
-Use the built-in continuous integration in GitLab.
+---
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing(SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+### Credentials
 
-***
+Never commit credentials. Docker Compose reads secrets from the root `.env`.
+Native local service runs read environment variables or each service's ignored
+`src/main/resources/application-local.properties`; the root `.env` is not
+automatically loaded by every service.
 
-# Editing this README
+For Docker Compose, `.env.example` lists the expected environment variable names.
+For native service runs, configure those values in the current PowerShell
+environment or in each service's ignored local profile file.
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thank you to [makeareadme.com](https://www.makeareadme.com/) for this template.
+---
 
-## Suggestions for a good README
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+### Native local backend (no Docker)
 
-## Name
-Choose a self-explaining name for your project.
+Install JDK 21 and Maven 3.9+, set `JAVA_HOME` to the JDK 21 directory, and
+confirm `java -version` and `mvn -version` both show Java 21. Start a local
+PostgreSQL server and create six databases owned by the `arts_app` user:
+`auth_db`, `audit_recommendation_db`, `evidence_db`, `notification_db`,
+`report_db`, and `ops_db`. Configure database credentials and the shared JWT
+secret in environment variables or the ignored local profile properties. Never
+commit those secrets.
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+Install the shared module once before starting services individually:
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+```powershell
+mvn -f microservices\rra-common\pom.xml install
+```
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+Start Eureka in its own PowerShell window:
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+```powershell
+cd microservices\eureka-server
+mvn spring-boot:run
+```
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+For each application service, activate the local profile and point Spring to
+the ignored local configuration file in that PowerShell window, then run the
+Maven command. For example:
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+```powershell
+$env:SPRING_PROFILES_ACTIVE = "local"
+cd microservices\auth-service
+$env:SPRING_CONFIG_ADDITIONAL_LOCATION = "file:$((Resolve-Path .\src\main\resources\application-local.properties).Path.Replace('\', '/'))"
+mvn spring-boot:run
+```
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+Repeat for `audit-service`, `evidence-service`, `notification-service`,
+`report-service`, and `ops-service`. Start `api-gateway` after those services:
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+```powershell
+cd microservices\api-gateway
+mvn spring-boot:run
+```
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+The gateway is at **http://localhost:8085**, Eureka is at
+**http://localhost:8761**, and auth listens on **8082**.
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+To start all backend services from one PowerShell window, use the development
+launcher. It installs `rra-common`, starts Eureka and waits for its health
+endpoint, then launches the application services and gateway with Maven:
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+```powershell
+.\microservices\scripts\run-all-dev.ps1
+```
 
-## License
-For open source projects, say how it is licensed.
+If port 8085 is already occupied on your machine, choose a free gateway port
+with `-GatewayPort` (for example, `-GatewayPort 8089`) and set
+`REACT_APP_API_BASE_URL` in the frontend development environment to
+`http://localhost:8089`.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Each service writes `*.dev.out.log` and `*.dev.err.log` files in its directory.
+Stop the backend Java processes with:
+
+```powershell
+.\microservices\scripts\stop-all.ps1
+```
+
+Docker Compose remains available as an optional full-stack runtime:
+
+```powershell
+docker compose up -d --build
+```
+
+---
+
+### Frontend
+
+```bash
+cd audit-frontend
+npm install
+npm start
+```
+
+The frontend starts on **http://localhost:3000** and calls relative `/api`
+URLs. Configure its development proxy to the API gateway at **http://localhost:8085**.
+This starts the frontend only; start the local backend services separately.
+
+In a server deployment, keep the same relative `/api` URL. Nginx serves the
+React build and proxies `/api/` to Spring Boot, so no server IP is baked into
+the JavaScript bundle. See [MANUAL_TEST_SERVER_DEPLOYMENT.md](MANUAL_TEST_SERVER_DEPLOYMENT.md).
+
+| Runtime | Browser URL | `/api` destination |
+|---|---|---|
+| Local development | `http://localhost:3000` | CRA proxy → `http://localhost:8085` |
+| Manual test server | Server hostname/IP | Nginx → `http://127.0.0.1:8085` |
+| Frontend Docker image | Published container port | Nginx → `BACKEND_UPSTREAM` |
+
+---
+
+## User Accounts
+
+There are no pre-seeded demo users. On a fresh auth database, the auth service
+creates one ADMIN account only when both `APP_SEED_ADMIN_EMAIL` and
+`APP_SEED_ADMIN_PASSWORD` are configured. Other accounts are created through
+signup approval or User Management.
+
+Authenticated browser sessions log out after four minutes without pointer,
+keyboard, touch, or scroll activity. Activity is shared across open tabs. The
+backend JWT still expires after 24 hours; this browser idle timeout does not
+shorten token validity at the server.
+
+> Never commit real email addresses, passwords, or API keys to documentation,
+> configuration, or tests.
+
+---
+
+## User Roles
+
+| Role | Key Permissions |
+|---|---|
+| `INTERNAL_AUDITOR` | Create/edit recommendations, manage drafts, validate evidence |
+| `DIRECTOR_IA` | Dispatch recommendations to departments, review and approve |
+| `QMS_AUDITOR` | Same as Internal Auditor for QMS track |
+| `TEAM_LEADER_QMS` | Same as Director for QMS track |
+| `DEPARTMENTAL_STAFF` | Submit evidence and responses for assigned recommendations |
+| `ADMIN` | User management, role assignment, backup, all of the above |
+
+---
+
+## Key Pages
+
+| Page | Route | Description |
+|---|---|---|
+| Login | `/` | JWT authentication with remember-me |
+| Forgot Password | `/forgot-password` | OTP-based email reset flow |
+| Homepage | `/home` | Stat cards, audit overview chart, info section |
+| Dashboard | `/dashboard` | Analytics — KPI cards, charts, department matrix |
+| Reports | `/reports` | Search, filter, paginate, export recommendations |
+| New Entry | `/audit-entry` | Create or bulk-upload recommendations |
+| Saved Drafts | `/audit/drafts` | Manage DRAFT-status recommendations |
+| Validation Queue | `/audit/validation` | Validate department evidence submissions |
+| Director Review | `/director-review` | Dispatch and review recommendations |
+| Submit Evidence | `/department/evidence` | Department focal persons upload supporting docs |
+| User Management | `/user-management` | Admin: create users, approve signups |
+| Backup | `/backup-management` | Admin: trigger and download database backups |
+| Settings | `/settings` | Profile info, password change, light/dark theme |
+
+---
+
+## Export & Reports
+
+From the **Reports** page, authenticated users can export the current filtered view:
+
+- **PDF** — branded with Rwanda Revenue Authority header, ARTS sub-title, generation date, and a full data table
+- **Excel** — same data in `.xlsx` format with styled header rows
+
+ Both formats are generated server-side by `ReportExportService.java`.
+
+ ---
+
+ ## Screenshots
+
+ > Add screenshots of the login page, homepage, dashboard, and reports page here.
+
+ ---
+
+ ## License
