@@ -6,6 +6,9 @@ export const ROLES = {
   DIRECTOR_IA: 'DIRECTOR_IA',
   TEAM_LEADER_QMS: 'TEAM_LEADER_QMS',
   DEPARTMENTAL_STAFF: 'DEPARTMENTAL_STAFF',
+  DIRECTOR: 'DIRECTOR',
+  ASSISTANT_COMMISSIONER: 'ASSISTANT_COMMISSIONER',
+  COMMISSIONER: 'COMMISSIONER',
   COMMISSIONER_GENERAL: 'COMMISSIONER_GENERAL',
   ADMIN: 'ADMIN',
 };
@@ -15,6 +18,7 @@ export const ROLES = {
 export const getUserRole = () => localStorage.getItem('userRole');
 export const getUserEmail = () => localStorage.getItem('userEmail');
 export const getUserDepartment = () => localStorage.getItem('userDepartment');
+export const getUserSubUnit = () => localStorage.getItem('userSubUnit');
 
 export const getSignupApprovalDelegated = () =>
   localStorage.getItem('signupApprovalDelegated') === 'true';
@@ -24,6 +28,7 @@ export const logout = (navigateFn) => {
   localStorage.removeItem('userEmail');
   localStorage.removeItem('userRole');
   localStorage.removeItem('userDepartment');
+  localStorage.removeItem('userSubUnit');
   localStorage.removeItem('userId');
   localStorage.removeItem('signupApprovalDelegated');
   navigateFn('/login', { replace: true });
@@ -42,8 +47,25 @@ export const isAuditor = (role) =>
 /** Department focal person or staff — may submit recommendation evidence. */
 export const canSubmitDepartmentEvidence = (role) => role === ROLES.DEPARTMENTAL_STAFF;
 
+/** Only the department DIRECTOR may assign an IA-dispatched recommendation to auditees. */
+export const canAssignAuditees = (role) => role === ROLES.DIRECTOR;
+
 /** Auditee = the audited department user. Only sees recommendations after dispatch. */
 export const isAuditee = (role) => role === ROLES.DEPARTMENTAL_STAFF;
+
+/**
+ * Departmental leadership (Access Matrix): Director, Assistant Commissioner, Commissioner.
+ * Full Section/Unit-filtered access to their OWN department, own-department comments,
+ * NO access to other departments. Not auditees — response/evidence submission stays with staff.
+ */
+export const isDepartmentalLeader = (role) =>
+  role === ROLES.DIRECTOR ||
+  role === ROLES.ASSISTANT_COMMISSIONER ||
+  role === ROLES.COMMISSIONER;
+
+/** Department-scoped users (staff + leadership). */
+export const isDepartmentScopedUser = (role) =>
+  role === ROLES.DEPARTMENTAL_STAFF || isDepartmentalLeader(role);
 
 /** Commissioner General — read-only view across both tracks. */
 export const isCommissionerGeneral = (role) => role === ROLES.COMMISSIONER_GENERAL;
@@ -71,7 +93,8 @@ export const canCreateRecommendation = canUploadRecommendations;
 export const canEditAnyRecommendation = isManagementRole;
 export const canSendReminders = canUploadRecommendations;
 export const canRequestMeetings = isManagementRole;
-export const canViewDepartmentRecommendations = (role) => role === ROLES.DEPARTMENTAL_STAFF;
+export const canViewDepartmentRecommendations = (role) =>
+  role === ROLES.DEPARTMENTAL_STAFF || isDepartmentalLeader(role);
 
 export const canAccessAdminFeatures = (role) => role === ROLES.ADMIN;
 
@@ -113,6 +136,7 @@ export const recommendationTypeOptions = (role) => {
 
 const DISPATCHED_WORKFLOW_STATUSES = new Set([
   'ASSIGNED_TO_FOCAL_PERSON',
+  'ASSIGNED_TO_DEPARTMENT_DIRECTOR',
   'RETURNED_BY_AUDITOR',
   'RETURNED_TO_FOCAL_PERSON',
   'SUBMITTED_FOR_VALIDATION',

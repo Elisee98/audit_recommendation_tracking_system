@@ -6,6 +6,7 @@ import Navbar from './Navbar';
 import { statusColor } from '../styles/statusTokens';
 import { getUserRole, getUserDepartment, canSubmitDepartmentEvidence } from '../utils/roleUtils';
 import { useDepartmentContext } from '../utils/departmentContext';
+import { STATUS_ITEMS, pct, buildDeptStats, buildOverallFromList } from '../utils/stats';
 import Toast, { useToast } from './Toast';
 import './Dashboard.css';
 
@@ -13,40 +14,6 @@ const DEPT_COLORS = [
   '#2563eb','#10b981','#f59e0b','#ef4444','#8b5cf6',
   '#06b6d4','#f97316','#84cc16','#ec4899','#6366f1',
 ];
-
-function pct(num, total) {
-  return total === 0 ? 0 : Math.round((num / total) * 100);
-}
-
-function buildDeptStats(list) {
-  const byDept = {};
-  list.forEach((rec) => {
-    const vs = rec.validationStatus || 'NOT_IMPLEMENTED';
-    const dept = rec.responsibleDepartment || 'Unknown';
-    if (!byDept[dept]) byDept[dept] = { total:0, fullyImplemented:0, partiallyImplemented:0, notImplemented:0, beyondControl:0, notApplicable:0 };
-    byDept[dept].total++;
-    if (vs === 'FULLY_IMPLEMENTED')                    byDept[dept].fullyImplemented++;
-    else if (vs === 'PARTIALLY_IMPLEMENTED')           byDept[dept].partiallyImplemented++;
-    else if (vs === 'BEYOND_RRA_MANAGEMENT_CONTROL')   byDept[dept].beyondControl++;
-    else if (vs === 'NOT_APPLICABLE')                  byDept[dept].notApplicable++;
-    else                                               byDept[dept].notImplemented++;
-  });
-  return byDept;
-}
-
-function buildOverallFromList(list) {
-  const s = { total:0, fullyImplemented:0, partiallyImplemented:0, notImplemented:0, beyondControl:0, notApplicable:0 };
-  list.forEach((rec) => {
-    const vs = rec.validationStatus || 'NOT_IMPLEMENTED';
-    s.total++;
-    if (vs === 'FULLY_IMPLEMENTED')                    s.fullyImplemented++;
-    else if (vs === 'PARTIALLY_IMPLEMENTED')           s.partiallyImplemented++;
-    else if (vs === 'BEYOND_RRA_MANAGEMENT_CONTROL')   s.beyondControl++;
-    else if (vs === 'NOT_APPLICABLE')                  s.notApplicable++;
-    else                                               s.notImplemented++;
-  });
-  return s;
-}
 
 /* Classify a record into a matrix bucket by its reported implementation status
    (the same dimension the status cards / filters use). */
@@ -105,32 +72,24 @@ function matchesActiveFilter(rec, filter) {
   }
 }
 
-const STATUS_ITEMS = [
-  { key: 'fullyImplemented',     label: 'Fully Implemented',    short: 'Fully'   },
-  { key: 'partiallyImplemented', label: 'Partially Implemented', short: 'Partial' },
-  { key: 'notImplemented',       label: 'Not Implemented',       short: 'Not Impl.' },
-  { key: 'beyondControl',        label: 'Beyond RRA Control',    short: 'Beyond'  },
-  { key: 'notApplicable',        label: 'Not Applicable',        short: 'N/A'     },
-];
-
-/* ── Stat Card ── */
+/* ── Stat Card (admin/um-stat-card style) ── */
 function StatCard({ label, value, sub, color, bg, icon, active = false, onClick }) {
   return (
     <div
-      className="jh-stat-card"
+      className={`jh-stat-card${active ? ' jh-stat-card--active' : ''}`}
       onClick={onClick}
       style={{
         cursor: onClick ? 'pointer' : undefined,
         borderColor: active ? color : undefined,
-        boxShadow: active ? `0 0 0 3px ${color}33` : undefined,
+        background: active ? `${color}14` : undefined,
       }}
     >
-      <div className="jh-stat-row">
-        <p className="jh-stat-label">{label}</p>
-        <div className="jh-stat-icon" style={{ background: bg, color }}>{icon}</div>
-      </div>
-      <p className="jh-stat-value" style={{ color }}>{value}</p>
-      {sub && <p className="jh-stat-sub">{sub}</p>}
+      <span className="jh-stat-icon" style={{ background: bg, color }}>{icon}</span>
+      <span className="jh-stat-text">
+        <span className="jh-stat-value" style={{ color }}>{value}</span>
+        <span className="jh-stat-label">{label}</span>
+        {sub && <span className="jh-stat-sub">{sub}</span>}
+      </span>
     </div>
   );
 }

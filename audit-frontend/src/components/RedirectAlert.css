@@ -8,11 +8,14 @@
   --ra-text: var(--color-text, #0f172a);
   --ra-muted: var(--color-text-muted, #64748b);
   --ra-accent: var(--success, #16a34a);
+  --ra-accent-bright: #4ade80;
+  --ra-accent-deep: #15803d;
   --ra-accent-soft: color-mix(in srgb, var(--ra-accent) 12%, transparent);
   --ra-border: color-mix(in srgb, var(--color-text, #0f172a) 10%, transparent);
   --ra-shadow:
-    0 24px 48px -12px rgba(2, 6, 23, 0.28),
-    0 8px 16px -8px rgba(2, 6, 23, 0.16);
+    0 36px 72px -12px rgba(2, 6, 23, 0.34),
+    0 18px 36px -16px rgba(2, 6, 23, 0.22),
+    0 6px 16px -6px rgba(2, 6, 23, 0.10);
 
   position: fixed;
   top: 24px;
@@ -24,101 +27,308 @@
 .ra-toast {
   position: relative;
   overflow: hidden;
-  width: 360px;
+  width: 372px;
   max-width: calc(100vw - 3rem);
   display: flex;
   gap: 14px;
   align-items: flex-start;
-  padding: 16px 18px 18px;
-  border-radius: 12px;
+  padding: 18px 46px 20px 18px;
+  border-radius: 18px;
   border: 1px solid var(--ra-border);
-  background: var(--ra-bg);
+  background: color-mix(in srgb, var(--ra-bg) 88%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.25);
+  backdrop-filter: blur(14px) saturate(1.25);
   color: var(--ra-text);
   font-family: var(--font-sans, 'Segoe UI', system-ui, -apple-system, sans-serif);
   box-shadow: var(--ra-shadow);
   opacity: 0;
-  transform: translateY(-14px) scale(0.98);
+  transform: translate(24px, -16px) scale(0.96);
   transition:
-    opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 280ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
   pointer-events: auto;
 }
 
+/* Rounded status stripe down the left edge */
+.ra-toast::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--ra-accent-bright), var(--ra-accent-deep));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ra-accent) 55%, transparent);
+}
+
+/* Entrance — spring in from the top-right */
 .ra-in {
   opacity: 1;
-  transform: translateY(0) scale(1);
+  transform: translate(0, 0) scale(1);
 }
 
+/* Exit — fade + slide back out toward the top-right */
 .ra-out {
   opacity: 0;
-  transform: translateY(-14px) scale(0.98);
-  transition-duration: 200ms;
+  transform: translate(26px, -14px) scale(0.95);
+  transition-duration: 220ms;
 }
 
+.ra-out .ra-progress-fill,
+.ra-out .ra-ring-fill {
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+/* ─── Icon badge ─── */
 .ra-icon {
+  position: relative;
   flex: 0 0 auto;
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   display: grid;
   place-items: center;
-  border-radius: 10px;
-  background: var(--ra-accent-soft);
-  color: var(--ra-accent);
+  border-radius: 13px;
+  background: linear-gradient(145deg, var(--ra-accent-bright), var(--ra-accent));
+  box-shadow:
+    0 6px 16px -4px color-mix(in srgb, var(--ra-accent) 55%, transparent),
+    0 0 0 5px color-mix(in srgb, var(--ra-accent) 15%, transparent);
+  color: #ffffff;
+  animation: ra-badge-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) 0.05s backwards;
+}
+
+@keyframes ra-badge-in {
+  from { opacity: 0; transform: scale(0.55) rotate(-8deg); }
+  to   { opacity: 1; transform: scale(1) rotate(0deg); }
 }
 
 .ra-icon svg {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
+  z-index: 1;
 }
 
+/* Checkmark — pops 0 → 1.1 → 1 with draw-in */
+.ra-check {
+  stroke-dasharray: 26;
+  stroke-dashoffset: 26;
+  animation:
+    ra-check-draw 0.4s cubic-bezier(0.22, 1, 0.36, 1) 0.18s forwards,
+    ra-check-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 0.12s backwards;
+}
+
+@keyframes ra-check-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes ra-check-pop {
+  0%   { transform: scale(0) rotate(-14deg); }
+  55%  { transform: scale(1.18) rotate(2deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+/* ─── Celebratory sparkle burst (one-shot, under 500ms) ─── */
+.ra-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  translate: -50% -50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: ra-burst 0.46s ease-out 0.18s forwards;
+  z-index: 0;
+}
+.ra-burst::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: repeating-conic-gradient(
+    var(--ra-accent-bright) 0deg 7deg,
+    transparent 7deg 24deg
+  );
+  -webkit-mask: radial-gradient(closest-side, transparent 58%, #000 82%);
+  mask: radial-gradient(closest-side, transparent 58%, #000 82%);
+  opacity: 0.6;
+}
+.ra-burst::after {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 0% 50%, var(--ra-accent-bright) 3px, transparent 3.5px),
+    radial-gradient(circle at 100% 50%, var(--ra-accent-bright) 3px, transparent 3.5px),
+    radial-gradient(circle at 50% 0%, var(--ra-accent-bright) 3px, transparent 3.5px),
+    radial-gradient(circle at 50% 100%, var(--ra-accent-bright) 3px, transparent 3.5px),
+    radial-gradient(circle at 20% 28%, var(--ra-accent) 2.5px, transparent 3px),
+    radial-gradient(circle at 80% 72%, var(--ra-accent) 2.5px, transparent 3px);
+  opacity: 0.65;
+}
+
+@keyframes ra-burst {
+  0%   { opacity: 0; transform: scale(0.3); }
+  30%  { opacity: 0.9; }
+  100% { opacity: 0; transform: scale(1.3); }
+}
+
+/* ─── Body ─── */
 .ra-body {
   flex: 1 1 auto;
   min-width: 0;
 }
 
 .ra-title {
-  margin: 1px 0 2px;
-  font-size: 14px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
+  margin: 2px 0 3px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.012em;
 }
 
 .ra-message {
   margin: 0;
   font-size: 12.5px;
-  line-height: 1.45;
+  line-height: 1.5;
   color: var(--ra-muted);
 }
 
-.ra-user,
-.ra-count {
+.ra-user {
   color: var(--ra-accent);
-  font-weight: 650;
+  font-weight: 700;
+}
+
+.ra-redirect {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+/* ─── Mini countdown ring ─── */
+.ra-ring-wrap {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+}
+
+.ra-ring {
+  width: 18px;
+  height: 18px;
+  transform: rotate(-90deg);
+}
+
+.ra-ring-track {
+  fill: none;
+  stroke: var(--ra-border);
+  stroke-width: 2.5;
+}
+
+.ra-ring-fill {
+  fill: none;
+  stroke: var(--ra-accent);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 44; /* 2πr for r=7 */
+  stroke-dashoffset: 0;
+  animation-name: ra-ring-deplete;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes ra-ring-deplete {
+  from { stroke-dashoffset: 0; }
+  to   { stroke-dashoffset: 44; }
 }
 
 .ra-count {
+  position: absolute;
+  font-size: 8px;
+  font-weight: 800;
+  color: var(--ra-accent);
   font-variant-numeric: tabular-nums;
+  line-height: 1;
+  animation: ra-count-pulse 0.45s ease;
 }
 
+@keyframes ra-count-pulse {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.35); }
+  100% { transform: scale(1); }
+}
+
+/* ─── Manual dismiss ─── */
+.ra-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 26px;
+  height: 26px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ra-muted);
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+.ra-close:hover {
+  background: color-mix(in srgb, var(--color-text, #0f172a) 8%, transparent);
+  color: var(--ra-text);
+  transform: scale(1.08) rotate(90deg);
+}
+.ra-close svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* ─── Top progress bar ─── */
 .ra-progress {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: 2px;
+  height: 3px;
   background: var(--ra-border);
 }
 
+/* Rounded, gradient fill that drains full → empty over the exact
+   countdown duration; pauses while the toast is hovered. */
 .ra-progress-fill {
   display: block;
   height: 100%;
-  background: var(--ra-accent);
-  background: linear-gradient(90deg, var(--ra-accent), color-mix(in srgb, var(--ra-accent) 55%, transparent));
-  transform: scaleX(0);
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--ra-accent-bright),
+    var(--ra-accent),
+    color-mix(in srgb, var(--ra-accent) 50%, transparent)
+  );
+  transform: scaleX(1);
   transform-origin: left center;
-  transition: transform linear;
+  animation-name: ra-progress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+  box-shadow: 0 0 8px color-mix(in srgb, var(--ra-accent) 55%, transparent);
 }
 
-.ra-in .ra-progress-fill {
-  transform: scaleX(1);
+@keyframes ra-progress {
+  from { transform: scaleX(1); }
+  to   { transform: scaleX(0); }
+}
+
+/* Hover-pause keeps the progress bar AND the ring in sync */
+.ra-toast:hover .ra-progress-fill,
+.ra-toast.ra-paused .ra-progress-fill,
+.ra-toast:hover .ra-ring-fill,
+.ra-toast.ra-paused .ra-ring-fill {
+  animation-play-state: paused;
 }

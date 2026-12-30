@@ -5,6 +5,8 @@ import { canAccessAdminFeatures, getUserRole } from '../utils/roleUtils';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 import './BackupManagement.css';
 
 const BackupManagement = () => {
@@ -301,34 +303,35 @@ const BackupManagement = () => {
                       <td>{formatDate(backup.createdAt)}</td>
                       <td>{backup.createdBy || 'SYSTEM'}</td>
                       <td className="actions-cell">
-                        {backup.status === 'COMPLETED' && (
-                          <>
-                            <button
-                              className="btn-action btn-download"
-                              onClick={() => handleDownloadBackup(backup.id, backup.backupFileName)}
-                              title="Download Backup"
-                            >
-                              Download
-                            </button>
-                            <button
-                              className="btn-action btn-restore"
-                              onClick={() => handleRestoreBackup(backup.id)}
-                              disabled={restoringBackupId === backup.id}
-                              title="Restore Backup"
-                            >
-                              {restoringBackupId === backup.id ? 'Restoring…' : 'Restore'}
-                            </button>
-                          </>
-                        )}
-                        {backup.status !== 'RESTORED' && (
-                          <button
-                            className="btn-action btn-delete"
-                            onClick={() => handleDeleteBackup(backup.id)}
-                            title="Delete Backup"
-                          >
-                            Delete
-                          </button>
-                        )}
+                        <ActionMenu actions={(() => {
+                          const acts = [];
+                          if (backup.status === 'COMPLETED') {
+                            acts.push({
+                              key: 'download',
+                              label: 'Download',
+                              icon: actionIcons.download,
+                              onClick: () => handleDownloadBackup(backup.id, backup.backupFileName),
+                            });
+                            acts.push({
+                              key: 'restore',
+                              label: restoringBackupId === backup.id ? 'Restoring…' : 'Restore',
+                              icon: actionIcons.reset,
+                              disabled: restoringBackupId === backup.id,
+                              onClick: () => handleRestoreBackup(backup.id),
+                            });
+                          }
+                          if (backup.status !== 'RESTORED') {
+                            acts.push({
+                              key: 'delete',
+                              label: 'Delete',
+                              icon: actionIcons.trash,
+                              divider: true,
+                              danger: true,
+                              onClick: () => handleDeleteBackup(backup.id),
+                            });
+                          }
+                          return acts;
+                        })()} />
                       </td>
                     </tr>
                   ))}

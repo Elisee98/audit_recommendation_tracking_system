@@ -1,0 +1,66 @@
+package com.rra.report.security;
+
+import java.io.IOException;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Component;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+@Component
+public class JwtAuthFilter extends OncePerRequestFilter {
+
+    private final JwtUtil jwtUtil;
+
+    public JwtAuthFilter(JwtUtil jwtUtil) {
+        this.jwtUtil = jwtUtil;
+    }
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request,
+                                    HttpServletResponse response,
+                                    FilterChain filterChain) throws ServletException, IOException {
+
+        String header = request.getHeader("Authorization");
+
+        if (header != null && header.startsWith("Bearer ")) {
+            String token = header.substring(7);
+            if (jwtUtil.isValid(token)) {
+                String email = jwtUtil.extractEmail(token);
+                String role = jwtUtil.extractRole(token);
+                String department = jwtUtil.extractDepartment(token);
+                UsernamePasswordAuthenticationToken auth =
+                        new UsernamePasswordAuthenticationToken(
+                                email, null,
+                                java.util.Collections.singleton(
+                                        new org.springframework.security.core.authority.SimpleGrantedAuthority(
+                                                role != null ? "ROLE_" + role : "ROLE_USER")));
+                SecurityContextHolder.getContext().setAuthentication(auth);
+                request = new ClaimInjectingRequestWrapper(request, email, department);
+            }
+        }
+
+        filterChain.doFilter(request, response);
+    }
+
+    private static class ClaimInjectingRequestWrapper extends jakarta.servlet.http.HttpServletRequestWrapper {
+        private final String email;
+        private final String department;
+        ClaimInjectingRequestWrapper(HttpServletRequest request, String email, String department) {
+            super(request);
+            this.email = email;
+            this.department = department;
+        }
+        @Override
+        public String getHeader(String name) {
+            if ("X-User-Email".equalsIgnoreCase(name)) return email;
+            if ("X-User-Department".equalsIgnoreCase(name)) return department;
+            return super.getHeader(name);
+        }
+    }
+}

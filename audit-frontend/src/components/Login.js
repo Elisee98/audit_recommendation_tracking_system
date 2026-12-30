@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import '../App.css';
 import { authService } from '../services/api';
-import { ALL_DEPARTMENTS } from '../utils/departments';
+import { ALL_DEPARTMENTS, getSubUnitsForDepartment } from '../utils/departments';
 import ForgotPassword from './ForgotPassword';
 import PasswordReset from './PasswordReset';
 import Toast, { useToast } from './Toast';
@@ -79,6 +79,7 @@ function Login() {
     phone: '',
     password: '',
     department: '',
+    subUnit: '',
     requestedRole: '',
   });
   const [loading, setLoading] = useState(false);
@@ -112,8 +113,11 @@ function Login() {
     const { name, value } = e.target;
     setFormData((prev) => {
       const updated = { ...prev, [name]: value };
-      // Reset role whenever department changes so the selection stays valid
-      if (name === 'department') updated.requestedRole = '';
+      // Reset role and subUnit whenever department changes so the selection stays valid
+      if (name === 'department') {
+        updated.requestedRole = '';
+        updated.subUnit = '';
+      }
       return updated;
     });
     setError('');
@@ -173,13 +177,14 @@ function Login() {
           phone: formData.phone,
           password: formData.password,
           department: formData.department,
+          subUnit: formData.subUnit || null,
           requestedRole: formData.requestedRole || null,
         });
 
         // All signups now go through pending approval
         if (response.message && response.message.includes('Awaiting approval')) {
           setSuccess('Your signup request has been submitted and is pending approval.');
-          setFormData({ userId: '', email: '', phone: '', password: '', department: '', requestedRole: '' });
+          setFormData({ userId: '', email: '', phone: '', password: '', department: '', subUnit: '', requestedRole: '' });
           setConfirmPassword('');
           setConfirmPasswordError('');
           setLoading(false);
@@ -222,6 +227,11 @@ function Login() {
       if (response.department) {
         localStorage.setItem('userDepartment', response.department);
       }
+      if (response.subUnit) {
+        localStorage.setItem('userSubUnit', response.subUnit);
+      } else {
+        localStorage.removeItem('userSubUnit');
+      }
       if (response.userId) {
         localStorage.setItem('userId', response.userId);
       }
@@ -245,6 +255,7 @@ function Login() {
         phone: '',
         password: '',
         department: '',
+        subUnit: '',
         requestedRole: '',
       });
       setConfirmPassword('');
@@ -465,6 +476,28 @@ function Login() {
                 {departments.map((dept) => (
                   <option key={dept} value={dept}>
                     {dept}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {isSignup && formData.department && getSubUnitsForDepartment(formData.department).length > 0 && (
+            <label className="field">
+              <span className="icon">
+                <IconBuilding />
+              </span>
+              <select
+                name="subUnit"
+                value={formData.subUnit}
+                onChange={handleInputChange}
+                disabled={loading}
+                className="form-select"
+              >
+                <option value="">Select Your Unit (Optional)</option>
+                {getSubUnitsForDepartment(formData.department).map((sub) => (
+                  <option key={sub} value={sub}>
+                    {sub}
                   </option>
                 ))}
               </select>

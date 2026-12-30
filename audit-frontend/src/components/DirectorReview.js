@@ -5,7 +5,11 @@ import EvidenceUpload from './EvidenceUpload';
 import NotificationBell from './NotificationBell';
 import Toast, { useToast } from './Toast';
 import { isManagementRole, getDirectorTitle, getUserRole, trackForRole } from '../utils/roleUtils';
+import { statusBadgeMeta } from '../styles/statusTokens';
+import { ALL_DEPARTMENTS, getSubUnitsForDepartment, getSelectableUnits, RECOMMENDATION_DEPARTMENTS, departmentHasDivisions, getDivisionsForDepartment, getUnitOptionsFor, getSubOptionsForUnit } from '../utils/departments';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 import './DirectorReview.css';
 
 // Statuses the director should see/act on in the queue. Includes the parallel
@@ -13,6 +17,7 @@ import './DirectorReview.css';
 // director's verdict is final).
 const DIRECTOR_QUEUE_STATUSES = new Set([
   'PENDING_DISPATCH',
+  'FORWARDED_TO_INTERNAL_AUDIT',
   'SUBMITTED_FOR_VALIDATION',
   'AUDITOR_VALIDATED',
   'PROPOSED_TO_DIRECTOR',
@@ -41,10 +46,16 @@ const DirectorReview = () => {
   const [filterStatus, setFilterStatus] = useState(arrivedForDispatch ? 'DISPATCH' : 'ALL');
   const [filterDepartment, setFilterDepartment] = useState('ALL');
   const [dispatchDepartment, setDispatchDepartment] = useState('');
+  const [iaTargetDepartment, setIaTargetDepartment] = useState('');
+  const [iaTargetDivision, setIaTargetDivision] = useState('');
+  const [iaTargetUnit, setIaTargetUnit] = useState('');
+  const [iaTargetSubUnit, setIaTargetSubUnit] = useState('');
+  const [iaComment, setIaComment] = useState('');
   const [returnReason, setReturnReason] = useState('');
   const [showReturnForm, setShowReturnForm] = useState(false);
   const [showReassignForm, setShowReassignForm] = useState(false);
   const [reassignDepartment, setReassignDepartment] = useState('');
+  const [reassignSubUnit, setReassignSubUnit] = useState('');
   const [reassignReason, setReassignReason] = useState('');
   const [reassignRec, setReassignRec] = useState(null);
   const [sortField, setSortField] = useState('uploadedAt');
@@ -113,10 +124,15 @@ const DirectorReview = () => {
     setSelectedStatus(rec.validationStatus || '');
     setComment('');
     setDispatchDepartment(rec.responsibleDepartment || '');
+    setIaTargetDepartment(rec.responsibleDepartment || rec.targetDepartment || '');
+    setIaTargetDivision(rec.responsibleDivision || rec.targetDivision || '');
+    setIaTargetUnit(rec.responsibleUnit || rec.targetUnit || '');
+    setIaComment('');
     setReturnReason('');
     setShowReturnForm(false);
     setShowReassignForm(false);
     setReassignDepartment('');
+    setReassignSubUnit('');
     setReassignReason('');
     setDepartmentResponse(null);
     const ws = rec.workflowStatus;
@@ -161,6 +177,37 @@ const DirectorReview = () => {
       setSubmitting(true);
       await auditRecommendationService.dispatchToDepartment(rec.id);
       showToast({ type: 'success', message: 'Dispatched to department', subMessage: `${rec.recommendationNumber} is now with ${rec.responsibleDepartment}.` });
+      setSelectedRec(null);
+      fetchRecommendations();
+    } catch (err) {
+      showToast({ type: 'error', message: 'Dispatch failed', subMessage: err.message || 'Please try again.' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleIAReviewDispatch = async (rec) => {
+    if (!iaTargetDepartment) {
+      showToast({ type: 'warning', message: 'No department set', subMessage: 'Select the target department before dispatching.' });
+      return;
+    }
+    if (!iaTargetUnit) {
+      showToast({ type: 'warning', message: 'No unit set', subMessage: 'Select the target unit before dispatching.' });
+      return;
+    }
+    if (departmentHasDivisions(iaTargetDepartment) && !iaTargetDivision) {
+      showToast({ type: 'warning', message: 'No division set', subMessage: 'Select the target division before dispatching.' });
+      return;
+    }
+    try {
+      setSubmitting(true);
+      await auditRecommendationService.dispatchIaReview(rec.id, {
+        targetDepartment: iaTargetDepartment,
+        targetDivision: iaTargetDivision,
+        targetUnit: iaTargetSubUnit ? `${iaTargetUnit} - ${iaTargetSubUnit}` : iaTargetUnit,
+        comment: iaComment.trim(),
+      });
+      showToast({ type: 'success', message: 'Dispatched to department director', subMessage: `${rec.recommendationNumber} now awaits assignment by ${iaTargetDepartment}.` });
       setSelectedRec(null);
       fetchRecommendations();
     } catch (err) {
@@ -258,12 +305,13 @@ const DirectorReview = () => {
     }
     try {
       setSubmitting(true);
-      await auditRecommendationService.reassignRecommendation(target.id, reassignDepartment, reassignReason);
+      await auditRecommendationService.reassignRecommendation(target.id, reassignDepartment, reassignReason, reassignSubUnit || null);
       showToast({ type: 'success', message: 'Reassigned', subMessage: `${target.recommendationNumber} was cloned to ${reassignDepartment}. The new department can now respond.` });
       setSelectedRec(null);
       setReassignRec(null);
       setShowReassignForm(false);
       setReassignDepartment('');
+      setReassignSubUnit('');
       setReassignReason('');
       fetchRecommendations();
     } catch (err) {
@@ -276,6 +324,7 @@ const DirectorReview = () => {
   const openReassignDialog = (rec) => {
     setReassignRec(rec);
     setReassignDepartment('');
+    setReassignSubUnit('');
     setReassignReason('');
   };
 
@@ -283,36 +332,11 @@ const DirectorReview = () => {
     if (submitting) return;
     setReassignRec(null);
     setReassignDepartment('');
+    setReassignSubUnit('');
     setReassignReason('');
   };
 
   const departments = [...new Set(recommendations.map((r) => r.responsibleDepartment).filter(Boolean))].sort();
-
-  const ALL_DEPARTMENTS = [
-    'Commissioner General Office (CG Office)',
-    'Domestic Taxes Department (DTD)',
-    'Customs Services Department (CSD)',
-    'Finance Department (FIND)',
-    'Information Technology & Digital Transformation Department (ITDTD)',
-    'Legal Services and Board Affairs Department (LSBAD)',
-    'Strategy and Risk Analysis Department (SRAD)',
-    'Internal audit and Integrity Department (IAID)',
-    'Administration and Logistics Division (ALD)',
-    'Human Resource (HR)',
-    'Strategic Intelligence and Investigation Division (SIID)',
-    'Taxpayer Service and Communication Division (TPS)',
-    'Taxpayer Audit Division (TAD)',
-    'Provincial and Decentralized Revenue Division (PDRD)',
-    'Debt Management Division (DMD)',
-    'Registration, filing and Payment Division (RFPD)',
-    'Tax Control and Operational Support Division (TCOSD)',
-    'Customs Operations Divisions (COD)',
-    'Customs Operations Support Division (COSD)',
-    'Single Project Implementation Unit (SPIU)',
-    'Compliance Risk Analysis and Data Analytics Division (CRADAD)',
-    'Planning, Research and Statistics Division (PRSD)',
-    'Revenue Accounting Division (RAD)',
-  ];
 
   const reassignDepartments = [...new Set([...ALL_DEPARTMENTS, ...departments])].sort();
 
@@ -399,16 +423,6 @@ const DirectorReview = () => {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
-  const getStatusLabel = (status) => {
-    const map = {
-      FULLY_IMPLEMENTED: 'Fully Implemented',
-      PARTIALLY_IMPLEMENTED: 'Partially Implemented',
-      NOT_APPLICABLE: 'Not Applicable',
-      BEYOND_RRA_MANAGEMENT_CONTROL: 'Beyond RRA Management Control',
-    };
-    return map[status] || status?.replace(/_/g, ' ');
-  };
-
   // Loading state before role is determined
   if (!userRole) {
     return <div className="director-review-container"><div className="director-loading">Loading...</div></div>;
@@ -485,8 +499,8 @@ const DirectorReview = () => {
               </div>
               <div className="info-item">
                 <label>Current Implementation Status:</label>
-                <span className={`status-badge status-${selectedRec.implementationStatus?.toLowerCase()}`}>
-                  {selectedRec.implementationStatus?.replace(/_/g, ' ')}
+                <span className={`status-badge ${statusBadgeMeta(selectedRec.implementationStatus).className}`}>
+                  {statusBadgeMeta(selectedRec.implementationStatus).label}
                 </span>
               </div>
             </div>
@@ -508,6 +522,123 @@ const DirectorReview = () => {
               }}
             />
           </section>
+
+          {selectedRec.workflowStatus === 'FORWARDED_TO_INTERNAL_AUDIT' ? (
+            <section className="director-section status-selection">
+              <h2>Internal Audit Review & Dispatch</h2>
+              <p style={{ color: 'var(--color-text-secondary)', marginBottom: '1.25rem' }}>
+                Verify the target routing and dispatch the recommendation. It lands with the
+                department director, who then assigns it to auditee(s).
+              </p>
+
+              {/* Department */}
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+                  Target Department <span style={{ color: 'var(--danger)' }}>*</span>
+                </label>
+                <select
+                  value={iaTargetDepartment}
+                  onChange={(e) => { setIaTargetDepartment(e.target.value); setIaTargetDivision(''); setIaTargetUnit(''); setIaTargetSubUnit(''); }}
+                  style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box' }}
+                >
+                  <option value="">Select department…</option>
+                  {RECOMMENDATION_DEPARTMENTS.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Division - only for departments that are split into divisions */}
+              {departmentHasDivisions(iaTargetDepartment) && (
+                <div style={{ marginBottom: '1rem' }}>
+                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+                    Target Division <span style={{ color: 'var(--danger)' }}>*</span>
+                  </label>
+                  <select
+                    value={iaTargetDivision}
+                    onChange={(e) => { setIaTargetDivision(e.target.value); setIaTargetUnit(''); setIaTargetSubUnit(''); }}
+                    disabled={!iaTargetDepartment}
+                    style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box' }}
+                  >
+                    <option value="">Select division...</option>
+                    {getDivisionsForDepartment(iaTargetDepartment).map((div) => (
+                      <option key={div} value={div}>{div}</option>
+                    ))}
+                    {iaTargetDivision && !getDivisionsForDepartment(iaTargetDepartment).includes(iaTargetDivision) && (
+                      <option value={iaTargetDivision}>{iaTargetDivision}</option>
+                    )}
+                  </select>
+                </div>
+              )}
+
+              {/* Unit */}
+              <div style={{ marginBottom: '1rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+                  Target Unit <span style={{ color: 'var(--danger)' }}>*</span>
+                </label>
+                <select
+                  value={iaTargetUnit}
+                  onChange={(e) => { setIaTargetUnit(e.target.value); setIaTargetSubUnit(''); }}
+                  disabled={!iaTargetDepartment || (departmentHasDivisions(iaTargetDepartment) && !iaTargetDivision)}
+                  style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box' }}
+                >
+                  <option value="">Select unit...</option>
+                  {getUnitOptionsFor(iaTargetDepartment, iaTargetDivision).map((u) => (
+                    <option key={u} value={u}>{u}</option>
+                  ))}
+                  {iaTargetUnit && !getUnitOptionsFor(iaTargetDepartment, iaTargetDivision).includes(iaTargetUnit) && (
+                    <option value={iaTargetUnit}>{iaTargetUnit}</option>
+                  )}
+                </select>
+              </div>
+
+              {/* Team / Section - province -> district team, LGT unit -> section */}
+              {getSubOptionsForUnit(iaTargetUnit).length > 0 && (
+                <div style={{ marginBottom: '1rem' }}>
+                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+                    Target Team / Section <span style={{ color: 'var(--danger)' }}>*</span>
+                  </label>
+                  <select
+                    value={iaTargetSubUnit}
+                    onChange={(e) => setIaTargetSubUnit(e.target.value)}
+                    style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box' }}
+                  >
+                    <option value="">Select team / section...</option>
+                    {getSubOptionsForUnit(iaTargetUnit).map((s) => (
+                      <option key={s} value={s}>{s}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* Comment */}
+              <div style={{ marginBottom: '1.25rem' }}>
+                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', color: 'var(--color-text)' }}>
+                  Comment (optional)
+                </label>
+                <textarea
+                  value={iaComment}
+                  onChange={(e) => setIaComment(e.target.value)}
+                  rows={3}
+                  placeholder="Notes for the department director…"
+                  style={{ width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '2px solid var(--color-border-strong)', fontSize: '0.9rem', color: 'var(--color-text)', background: 'var(--color-surface)', resize: 'vertical', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+                <button className="btn-submit" onClick={() => handleIAReviewDispatch(selectedRec)} disabled={submitting || !iaTargetDepartment || !iaTargetUnit || (departmentHasDivisions(iaTargetDepartment) && !iaTargetDivision)}>
+                  {submitting ? 'Dispatching...' : 'Dispatch to Department Director'}
+                </button>
+                <button
+                  onClick={() => setShowReturnForm((v) => !v)}
+                  disabled={submitting}
+                  style={{ padding: '0.65rem 1.4rem', borderRadius: '8px', border: '2px solid var(--warning)', background: showReturnForm ? 'var(--warning)' : 'transparent', color: showReturnForm ? '#fff' : 'var(--warning)', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem', transition: 'all 0.2s' }}
+                >
+                  ↩ Return to Auditor
+                </button>
+              </div>
+            </section>
+          ) : null}
 
           {selectedRec.workflowStatus === 'PENDING_DISPATCH' ? (
             <section className="director-section status-selection">
@@ -634,8 +765,8 @@ const DirectorReview = () => {
                   {departmentResponse.auditorVerdict ? (
                     <>
                       <p style={{ margin: '0 0 0.5rem' }}>
-                        <span className={`status-badge status-${departmentResponse.auditorVerdict.toLowerCase()}`}>
-                          {departmentResponse.auditorVerdict.replace(/_/g, ' ')}
+                        <span className={`status-badge ${statusBadgeMeta(departmentResponse.auditorVerdict).className}`}>
+                          {statusBadgeMeta(departmentResponse.auditorVerdict).label}
                         </span>
                         {departmentResponse.auditorValidatedBy && (
                           <span style={{ marginLeft: '1rem', fontSize: '0.8rem', color: 'var(--color-text-muted)' }}>
@@ -877,7 +1008,7 @@ const DirectorReview = () => {
                   : ' and is not awaiting your action yet (it is with the department or auditor).'}
               </p>
 
-              {selectedRec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && (
+              {selectedRec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && selectedRec.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL' && (
                 <div style={{ marginTop: '1.5rem', borderTop: '1px solid var(--color-border)', paddingTop: '1.5rem' }}>
                   <h3 style={{ fontSize: '1rem', margin: '0 0 0.5rem', color: 'var(--color-heading)' }}>Reassign to Another Department</h3>
                   <p style={{ margin: '0 0 1.25rem', fontSize: '0.9rem', color: 'var(--color-text-secondary)' }}>
@@ -899,7 +1030,7 @@ const DirectorReview = () => {
                       </label>
                       <select
                         value={reassignDepartment}
-                        onChange={(e) => setReassignDepartment(e.target.value)}
+                        onChange={(e) => { setReassignDepartment(e.target.value); setReassignSubUnit(''); }}
                         style={{
                           width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px',
                           border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
@@ -913,6 +1044,28 @@ const DirectorReview = () => {
                             <option key={d} value={d}>{d}</option>
                           ))}
                       </select>
+
+                      {reassignDepartment && getSubUnitsForDepartment(reassignDepartment).length > 0 && (
+                        <>
+                          <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', marginTop: '1rem', color: 'var(--color-text)' }}>
+                            Target Unit
+                          </label>
+                          <select
+                            value={reassignSubUnit}
+                            onChange={(e) => setReassignSubUnit(e.target.value)}
+                            style={{
+                              width: '100%', padding: '0.6rem 0.85rem', borderRadius: '8px',
+                              border: '2px solid var(--color-border-strong)', fontSize: '0.9rem',
+                              color: 'var(--color-text)', background: 'var(--color-surface)', boxSizing: 'border-box',
+                            }}
+                          >
+                            <option value="">— Select unit —</option>
+                            {getSubUnitsForDepartment(reassignDepartment).map((s) => (
+                              <option key={s} value={s}>{s}</option>
+                            ))}
+                          </select>
+                        </>
+                      )}
 
                       <label style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem', marginBottom: '0.4rem', marginTop: '1rem', color: 'var(--color-text)' }}>
                         Reason (optional)
@@ -1157,7 +1310,7 @@ const DirectorReview = () => {
               </div>
             ) : (
               <>
-                <div className="recommendations-table table-scrollbar-safe" style={{ overflowX: 'auto', borderRadius: '12px', border: '2px solid var(--color-border)' }}>
+                <div className="recommendations-table table-scrollbar-safe" style={{ overflowX: 'auto', borderRadius: '14px', border: '1px solid var(--color-border)' }}>
                   <table>
                     <thead>
                       <tr>
@@ -1208,25 +1361,31 @@ const DirectorReview = () => {
                           </td>
                           <td>
                             {rec.validationStatus ? (
-                              <span className={`status-badge status-${rec.validationStatus?.toLowerCase()}`}>
-                                {getStatusLabel(rec.validationStatus)}
+                              <span className={`status-badge ${statusBadgeMeta(rec.validationStatus).className}`}>
+                                {statusBadgeMeta(rec.validationStatus).label}
                               </span>
                             ) : (
                               <span className="status-pending">Pending Review</span>
                             )}
                           </td>
                           <td>
-                            {rec.workflowStatus === 'PENDING_DISPATCH' ? (
-                              <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ background: 'var(--color-primary)', color: '#fff', borderColor: 'var(--color-primary)' }}>Dispatch</button>
-                            ) : rec.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || rec.workflowStatus === 'AUDITOR_VALIDATED' ? (
-                              <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ background: 'var(--brand-400)', color: '#fff', borderColor: 'var(--brand-400)' }}>Validate</button>
-                            ) : rec.workflowStatus === 'PROPOSED_TO_DIRECTOR' ? (
-                              <button className="btn-review" onClick={() => handleReviewClick(rec)}>Validate</button>
-                            ) : rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && rec.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL' ? (
-                              <button className="btn-review" onClick={() => openReassignDialog(rec)} style={{ background: 'var(--info)', color: '#fff', borderColor: 'var(--info)' }} title="Send a linked copy to another department">Reassign</button>
-                            ) : (
-                              <button className="btn-review" onClick={() => handleReviewClick(rec)} style={{ opacity: 0.75 }}>View</button>
-                            )}
+                            <div style={{ display: 'flex', justifyContent: 'center' }}>
+                              <ActionMenu actions={(() => {
+                                const acts = [];
+                                if (rec.workflowStatus === 'PENDING_DISPATCH') {
+                                  acts.push({ key: 'dispatch', label: 'Dispatch', icon: actionIcons.send, onClick: () => handleReviewClick(rec) });
+                                } else if (rec.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || rec.workflowStatus === 'AUDITOR_VALIDATED' || rec.workflowStatus === 'PROPOSED_TO_DIRECTOR') {
+                                  acts.push({ key: 'validate', label: 'Validate', icon: actionIcons.approve, onClick: () => handleReviewClick(rec) });
+                                }
+                                if (rec.workflowStatus === 'VALIDATED_BY_DIRECTOR' && rec.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL') {
+                                  acts.push({ key: 'reassign', label: 'Reassign', icon: actionIcons.reassign, divider: true, danger: true, onClick: () => openReassignDialog(rec) });
+                                }
+                                if (!acts.length) {
+                                  acts.push({ key: 'view', label: 'View', icon: actionIcons.view, onClick: () => handleReviewClick(rec) });
+                                }
+                                return acts;
+                              })()} />
+                            </div>
                           </td>
                         </tr>
                       ))}

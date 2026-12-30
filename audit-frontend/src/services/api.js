@@ -200,9 +200,15 @@ export const auditRecommendationService = {
   dispatchToDepartment: (id) =>
     apiRequest(`/audit-recommendations/${id}/dispatch`, { method: 'POST', sendJson: false, fallbackMsg: 'Failed to dispatch recommendation' }),
 
-  reassignRecommendation: (id, targetDepartment, reason = '') =>
+  dispatchIaReview: (id, data) =>
+    apiRequest(`/audit-recommendations/${id}/dispatch-ia-review`, { method: 'POST', body: data, fallbackMsg: 'Failed to dispatch via Internal Audit review' }),
+
+  assignAuditees: (id, data) =>
+    apiRequest(`/audit-recommendations/${id}/assign-auditees`, { method: 'POST', body: data, fallbackMsg: 'Failed to assign auditees' }),
+
+  reassignRecommendation: (id, targetDepartment, reason = '', subUnit = null) =>
     apiRequest(`/audit-recommendations/${id}/reassign`, {
-      method: 'POST', body: { targetDepartment, reason }, fallbackMsg: 'Failed to reassign recommendation',
+      method: 'POST', body: { targetDepartment, reason, subUnit }, fallbackMsg: 'Failed to reassign recommendation',
     }),
 
   getChangeLogs: (id) =>
@@ -227,22 +233,6 @@ export const reportExportService = {
     const scope = opts.auditScope && opts.auditScope !== 'ALL' ? `_${opts.auditScope.toLowerCase()}` : '';
     const fallback = `RRA_ARTS_${department ? sanitizeFilename(department) : 'all'}${scope}_${new Date().toISOString().slice(0, 10)}.pdf`;
     return fetchAndDownload(buildExportUrl('/reports/export/pdf', department, opts), fallback, 'Failed to export to PDF');
-  },
-
-  exportProgressSummaryToExcel(department = null) {
-    const fallback = `RRA_ARTS_ProgressSummary_${department ? sanitizeFilename(department) : 'all'}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-    const params = new URLSearchParams();
-    if (department) params.append('department', department);
-    const qs = params.toString();
-    return fetchAndDownload(`${API_BASE_URL}/reports/export/progress-summary/excel${qs ? `?${qs}` : ''}`, fallback, 'Failed to export progress summary to Excel');
-  },
-
-  exportProgressSummaryToPDF(department = null) {
-    const fallback = `RRA_ARTS_ProgressSummary_${department ? sanitizeFilename(department) : 'all'}_${new Date().toISOString().slice(0, 10)}.pdf`;
-    const params = new URLSearchParams();
-    if (department) params.append('department', department);
-    const qs = params.toString();
-    return fetchAndDownload(`${API_BASE_URL}/reports/export/progress-summary/pdf${qs ? `?${qs}` : ''}`, fallback, 'Failed to export progress summary to PDF');
   },
 };
 
@@ -323,7 +313,49 @@ export const evidenceService = {
 
   getDownloadUrl: (id) => `${API_BASE_URL}/evidence/${id}/download`,
 
-  async openFile(evidenceId) {
+  /** Best-effort MIME type for a file name — lets browsers preview it inline in a tab. */
+  mimeForFile(fileName) {
+    if (!fileName) return 'application/octet-stream';
+    const ext = fileName.split('.').pop().toLowerCase();
+    const map = {
+      pdf: 'application/pdf',
+      png: 'image/png',
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      gif: 'image/gif',
+      svg: 'image/svg+xml',
+      webp: 'image/webp',
+      bmp: 'image/bmp',
+      ico: 'image/x-icon',
+      txt: 'text/plain',
+      log: 'text/plain',
+      md: 'text/plain',
+      csv: 'text/csv',
+      html: 'text/html',
+      htm: 'text/html',
+      xml: 'text/xml',
+      doc: 'application/msword',
+      dot: 'application/msword',
+      docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      xls: 'application/vnd.ms-excel',
+      xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      ppt: 'application/vnd.ms-powerpoint',
+      pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      rtf: 'application/rtf',
+      zip: 'application/zip',
+      '7z': 'application/x-7z-compressed',
+      gz: 'application/gzip',
+    };
+    return map[ext] || 'application/octet-stream';
+  },
+
+  /**
+   * Open an evidence file for viewing. The blob is re-typed from the file name so
+   * the browser can render it inline (PDFs, images, plain text) in a new tab
+   * instead of always treating it as a download. Non-viewable types still
+   * fall back to the browser's native download behaviour.
+   */
+  async openFile(evidenceId, fileName) {
     try {
       const response = await fetch(`${API_BASE_URL}/evidence/${evidenceId}/download`, {
         method: 'GET',
@@ -331,11 +363,15 @@ export const evidenceService = {
       });
       if (!response.ok) throw new Error('Failed to fetch file');
       const blob = await response.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      window.open(blobUrl, '_blank', 'noopener,noreferrer');
-      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      const mime = blob.type || this.mimeForFile(fileName);
+      const viewable = new Blob([blob], { type: mime });
+      const blobUrl = URL.createObjectURL(viewable);
+      window.open(blobUrl, '_blank');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 120000);
     } catch {
-      // Silently fail — UI already shows a fallback
+      if (fileName) {
+        await this.downloadFile(evidenceId, fileName);
+      }
     }
   },
 
@@ -479,6 +515,11 @@ export const meetingRequestService = {
 
 export const userManagementService = {
   getAllUsers: () => apiRequest('/users', { fallbackMsg: 'Failed to fetch users' }),
+  /** DEPARTMENTAL_STAFF of the requester's own department (department director auditee picker). */
+  getDepartmentAuditees: () =>
+    apiRequest('/users/auditees', { fallbackMsg: 'Failed to load auditees for your department' }),
+  /** Internal/QMS auditors who can carry out an audit (audit-team picker on the recommendation form). */
+  getAuditors: () => apiRequest('/users/auditors', { fallbackMsg: 'Failed to load auditors' }),
   getUserById: (id) => apiRequest(`/users/${id}`, { fallbackMsg: 'Failed to fetch user' }),
   getUserByEmail: (email) =>
     apiRequest(`/users/email/${encodeURIComponent(email)}`, { fallbackMsg: 'Failed to fetch user' }),

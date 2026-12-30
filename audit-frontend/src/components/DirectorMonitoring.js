@@ -3,45 +3,14 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { auditRecommendationService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import { getUserRole, getUserEmail, trackForRole, getDirectorTitle, isManagementRole } from '../utils/roleUtils';
+import { STATUS_META, LEGEND, resolveStatus, STAGE_LABELS_AUDITOR as STAGE_LABELS } from '../utils/monitoring';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 import '../styles/statusBadges.css';
 import './AuditorMonitoring.css';
 
 const SUBMISSION_WORKFLOW = new Set(['DRAFT', 'PENDING_DISPATCH']);
-
-const STATUS_META = {
-  FULLY_IMPLEMENTED: { label: 'Fully implemented', className: 'am-badge-green' },
-  PARTIALLY_IMPLEMENTED: { label: 'Partially implemented', className: 'am-badge-yellow' },
-  IN_PROGRESS: { label: 'In progress', className: 'am-badge-yellow' },
-  NOT_IMPLEMENTED: { label: 'Not implemented', className: 'am-badge-red' },
-  BEYOND_RRA_MANAGEMENT_CONTROL: { label: 'Beyond RRA control', className: 'am-badge-purple' },
-  NOT_APPLICABLE: { label: 'Not applicable', className: 'am-badge-blue' },
-  PENDING: { label: 'Pending review', className: 'am-badge-grey' },
-};
-
-const STAGE_LABELS = {
-  DRAFT: 'New — being authored',
-  PENDING_DISPATCH: 'Pending — not yet dispatched',
-  ASSIGNED_TO_FOCAL_PERSON: 'Open — awaiting evidence',
-  RETURNED_BY_AUDITOR: 'Returned — awaiting resubmit',
-  RETURNED_TO_FOCAL_PERSON: 'Returned — awaiting resubmit',
-  SUBMITTED_FOR_VALIDATION: 'In validation',
-  RETURNED_TO_AUDITOR: 'Back at auditor',
-  PROPOSED_TO_DIRECTOR: 'At director',
-  VALIDATED_BY_DIRECTOR: 'Closed (final)',
-  ASSIGNED_TO_STAFF: 'With implementing staff',
-};
-
-const LEGEND = [
-  { key: 'FULLY_IMPLEMENTED', label: 'Fully implemented', className: 'am-badge-green' },
-  { key: 'PARTIALLY_IMPLEMENTED', label: 'Partially implemented', className: 'am-badge-yellow' },
-  { key: 'NOT_IMPLEMENTED', label: 'Not implemented', className: 'am-badge-red' },
-  { key: 'BEYOND_RRA_MANAGEMENT_CONTROL', label: 'Beyond RRA control', className: 'am-badge-purple' },
-  { key: 'NOT_APPLICABLE', label: 'Not applicable', className: 'am-badge-blue' },
-  { key: 'PENDING', label: 'Pending review', className: 'am-badge-grey' },
-];
-
-const resolveStatus = (r) => r.validationStatus || r.implementationStatus || 'PENDING';
 
 const isQmsRec = (rec) => (rec.recommendationType || '').toUpperCase().startsWith('QMS');
 
@@ -264,6 +233,18 @@ const DirectorMonitoring = () => {
                     const statusKey = resolveStatus(r);
                     const meta = STATUS_META[statusKey] || STATUS_META.PENDING;
                     const isReturned = r.workflowStatus === 'RETURNED_BY_AUDITOR' || r.workflowStatus === 'RETURNED_TO_FOCAL_PERSON';
+                    const acts = [
+                      { key: 'view', label: 'View', icon: actionIcons.view, onClick: () => navigate(`/recommendations/${r.id}`) },
+                    ];
+                    if (r.workflowStatus === 'PENDING_DISPATCH') {
+                      acts.push({ key: 'dispatch', label: 'Dispatch', icon: actionIcons.send, onClick: () => navigate('/director-review') });
+                    }
+                    if (r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || r.workflowStatus === 'AUDITOR_VALIDATED' || r.workflowStatus === 'PROPOSED_TO_DIRECTOR') {
+                      acts.push({ key: 'validate', label: 'Validate', icon: actionIcons.approve, onClick: () => navigate('/director-review') });
+                    }
+                    if (r.workflowStatus === 'VALIDATED_BY_DIRECTOR' && r.validationStatus !== 'BEYOND_RRA_MANAGEMENT_CONTROL') {
+                      acts.push({ key: 'reassign', label: 'Reassign', icon: actionIcons.reassign, divider: true, danger: true, onClick: () => navigate('/director-review') });
+                    }
                     return (
                       <tr key={r.id}>
                         <td>
@@ -292,24 +273,7 @@ const DirectorMonitoring = () => {
                           {r.initialDeadline ? new Date(r.initialDeadline).toLocaleDateString() : '—'}
                         </td>
                         <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                          <button className="am-btn am-btn-view" onClick={() => navigate(`/recommendations/${r.id}`)}>
-                            View
-                          </button>
-                          {r.workflowStatus === 'PENDING_DISPATCH' && (
-                            <button className="am-btn am-btn-primary" onClick={() => navigate('/director-review')}>
-                              Dispatch
-                            </button>
-                          )}
-                          {(r.workflowStatus === 'SUBMITTED_FOR_VALIDATION' || r.workflowStatus === 'AUDITOR_VALIDATED' || r.workflowStatus === 'PROPOSED_TO_DIRECTOR') && (
-                            <button className="am-btn am-btn-primary" onClick={() => navigate('/director-review')}>
-                              Validate
-                            </button>
-                          )}
-                          {r.workflowStatus === 'VALIDATED_BY_DIRECTOR' && (
-                            <button className="am-btn" style={{ background: 'var(--info)', color: '#fff' }} onClick={() => navigate('/director-review')}>
-                              Reassign
-                            </button>
-                          )}
+                          <ActionMenu actions={acts} />
                         </td>
                       </tr>
                     );

@@ -3,7 +3,10 @@ import { useNavigate } from 'react-router-dom';
 import { evidenceService } from '../services/api';
 import NotificationBell from './NotificationBell';
 import { getUserRole, canUploadRecommendations, canSubmitDepartmentEvidence, getUserEmail } from '../utils/roleUtils';
+import { ALL_DEPARTMENTS } from '../utils/departments';
 import Navbar from './Navbar';
+import ActionMenu from './ActionMenu';
+import { actionIcons } from './actionIcons';
 
 const STATUS_PENDING = 'Pending — awaiting recommendation';
 
@@ -72,31 +75,7 @@ const AuditorSentEvidencePage = () => {
     );
   }
 
-  const DEPTS = [
-    'Commissioner General Office (CG Office)',
-    'Domestic Taxes Department (DTD)',
-    'Customs Services Department (CSD)',
-    'Finance Department (FIND)',
-    'Information Technology & Digital Transformation Department (ITDTD)',
-    'Legal Services and Board Affairs Department (LSBAD)',
-    'Strategy and Risk Analysis Department (SRAD)',
-    'Internal audit and Integrity Department (IAID)',
-    'Administration and Logistics Division (ALD)',
-    'Human Resource (HR)',
-    'Strategic Intelligence and Investigation Division (SIID)',
-    'Taxpayer Service and Communication Division (TPS)',
-    'Taxpayer Audit Division (TAD)',
-    'Provincial and Decentralized Revenue Division (PDRD)',
-    'Debt Management Division (DMD)',
-    'Registration, filing and Payment Division (RFPD)',
-    'Tax Control and Operational Support Division (TCOSD)',
-    'Customs Operations Divisions (COD)',
-    'Customs Operations Support Division (COSD)',
-    'Single Project Implementation Unit (SPIU)',
-    'Compliance Risk Analysis and Data Analytics Division (CRADAD)',
-    'Planning, Research and Statistics Division (PRSD)',
-    'Revenue Accounting Division (RAD)',
-  ];
+  const DEPTS = ALL_DEPARTMENTS;
 
   return (
     <Navbar activePage="sent-evidence">
@@ -194,13 +173,13 @@ const EvidenceTable = ({ title, accentColor, accentBg, items, expandedId, setExp
       <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: 'var(--color-heading)' }}>{title}</h2>
     </div>
 
-    <div style={{ borderRadius: 12, border: '1.5px solid var(--color-border)', overflow: 'hidden', background: 'var(--color-surface)' }}>
+    <div style={{ borderRadius: 14, border: '1px solid var(--color-border)', overflow: 'hidden', background: 'var(--color-surface)' }}>
       <div className="table-scrollbar-safe" style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.875rem' }}>
           <thead>
             <tr style={{ background: 'var(--color-surface-alt)' }}>
               {['Department', 'File / Type', 'Submitted by', 'Date', 'Status', 'Actions'].map((h) => (
-                <th key={h} style={{ padding: '0.7rem 1rem', textAlign: 'left', fontWeight: 600, color: 'var(--color-text-muted)', whiteSpace: 'nowrap', borderBottom: '1.5px solid var(--color-border)' }}>
+                <th key={h} style={{ padding: '0.625rem 1rem', textAlign: 'left', fontWeight: 600, fontSize: '0.6875rem', textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap', borderBottom: '1px solid var(--color-border-strong, #cbd5e1)' }}>
                   {h}
                 </th>
               ))}
@@ -211,11 +190,11 @@ const EvidenceTable = ({ title, accentColor, accentBg, items, expandedId, setExp
               const isOpen = expandedId === ev.id;
               return (
                 <React.Fragment key={ev.id}>
-                  <tr style={{ borderBottom: '1px solid var(--color-border)', background: idx % 2 === 0 ? 'transparent' : 'var(--color-surface-alt)' }}>
-                    <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text)', fontWeight: 500 }}>
+                  <tr style={{ borderBottom: '1px solid var(--color-border)' }}>
+                    <td style={{ padding: '0.625rem 1rem', color: 'var(--color-text)', fontWeight: 500, fontSize: '0.8125rem' }}>
                       {ev.submitterDepartment || '—'}
                     </td>
-                    <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text)' }}>
+                    <td style={{ padding: '0.625rem 1rem', color: 'var(--color-text)', fontSize: '0.8125rem' }}>
                       {ev.fileName
                         ? <span style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                             <FileIcon />
@@ -223,13 +202,13 @@ const EvidenceTable = ({ title, accentColor, accentBg, items, expandedId, setExp
                           </span>
                         : <span style={{ color: 'var(--color-text-muted)', fontStyle: 'italic' }}>Text only</span>}
                     </td>
-                    <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text)' }}>
+                    <td style={{ padding: '0.625rem 1rem', color: 'var(--color-text)', fontSize: '0.8125rem' }}>
                       {ev.uploadedBy || '—'}
                     </td>
-                    <td style={{ padding: '0.75rem 1rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                    <td style={{ padding: '0.625rem 1rem', color: 'var(--color-text-muted)', whiteSpace: 'nowrap', fontSize: '0.8125rem' }}>
                       {fmtDate(ev.uploadedAt)}
                     </td>
-                    <td style={{ padding: '0.75rem 1rem' }}>
+                    <td style={{ padding: '0.625rem 1rem', fontSize: '0.8125rem' }}>
                       {ev.auditRecommendationId
                         ? <span style={{ display: 'inline-block', padding: '0.2rem 0.6rem', borderRadius: 20, fontSize: '0.78rem', fontWeight: 700, background: accentBg, color: accentColor, border: `1px solid ${accentColor}` }}>
                             Linked — {ev.linkedRecommendationNumber || `#${ev.auditRecommendationId}`}
@@ -238,23 +217,22 @@ const EvidenceTable = ({ title, accentColor, accentBg, items, expandedId, setExp
                             Pending
                           </span>}
                     </td>
-                    <td style={{ padding: '0.6rem 1rem', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-                        {ev.fileName && <ActionBtn onClick={() => evidenceService.openFile(ev.id)} title="Open file">Open</ActionBtn>}
-                        {ev.fileName && <ActionBtn onClick={() => evidenceService.downloadFile(ev.id, ev.fileName)} title="Download file">↓</ActionBtn>}
-                        <ActionBtn onClick={() => setExpandedId(isOpen ? null : ev.id)} title="Show/hide details">
-                          {isOpen ? '▲' : '▼'}
-                        </ActionBtn>
-                        {!ev.auditRecommendationId && (
-                          <ActionBtn primary onClick={() => navigate(`/audit-entry?standaloneEvidenceId=${ev.id}`)} title="Create recommendation">
-                            + Rec
-                          </ActionBtn>
-                        )}
-                        {ev.auditRecommendationId && (
-                          <ActionBtn onClick={() => navigate(`/reports?highlight=${ev.auditRecommendationId}`)} title="View linked recommendation">
-                            → Rec
-                          </ActionBtn>
-                        )}
+                    <td style={{ padding: '0.625rem 1rem', whiteSpace: 'nowrap', fontSize: '0.8125rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'center' }}>
+                        <ActionMenu actions={(() => {
+                          const acts = [];
+                          if (ev.fileName) {
+                            acts.push({ key: 'open', label: 'Open file', icon: actionIcons.openFile, onClick: () => evidenceService.openFile(ev.id) });
+                            acts.push({ key: 'download', label: 'Download', icon: actionIcons.download, onClick: () => evidenceService.downloadFile(ev.id, ev.fileName) });
+                          }
+                          acts.push({ key: 'details', label: isOpen ? 'Hide details' : 'Show details', icon: isOpen ? actionIcons.hideDetails : actionIcons.showDetails, onClick: () => setExpandedId(isOpen ? null : ev.id) });
+                          if (!ev.auditRecommendationId) {
+                            acts.push({ key: 'create', label: 'Create recommendation', icon: actionIcons.createRec, divider: true, onClick: () => navigate(`/audit-entry?standaloneEvidenceId=${ev.id}`) });
+                          } else {
+                            acts.push({ key: 'linked', label: 'View linked recommendation', icon: actionIcons.openRec, divider: true, onClick: () => navigate(`/reports?highlight=${ev.auditRecommendationId}`) });
+                          }
+                          return acts;
+                        })()} />
                       </div>
                     </td>
                   </tr>

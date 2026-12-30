@@ -19,6 +19,7 @@ audit-backend/audit/target/
 
 # ── Spring Boot secrets (never commit real credentials) ──
 audit-backend/audit/src/main/resources/application.properties
+microservices/*/src/main/resources/application-local.properties
 
 # ── IDE / OS ──────────────────────────────
 .idea/

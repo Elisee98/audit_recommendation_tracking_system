@@ -1,0 +1,33 @@
+# ── Build output ─────────────────────
+target/
+build/
+*.class
+*.jar
+*.war
+
+# ── Secrets — never commit ───────────
+.env
+.env.*
+!.env.example
+local-secrets.properties
+application-local.properties
+*.pem
+*.key
+
+# Runtime data (never commit)
+uploads/
+
+# Stray local build/debug artifacts
+cp.txt
+*.out.log
+*.err.log
+
+
+# ── IDE / OS ─────────────────────────
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
